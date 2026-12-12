@@ -1,0 +1,3 @@
+# Zeilenenden immer LF, auch beim Klonen unter Windows (Codemap-Schema und Paket verlangen es)
+* text=auto eol=lf
+*.zip binary
