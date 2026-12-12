@@ -11,6 +11,7 @@ Unter dem Polestar-Fenster erscheinen zwei Reihen Knöpfe:
 
 | Knopf | Was passiert |
 | --- | --- |
+| **Runde Pfeile** | Lädt die Oberfläche neu, wie `/reload`. |
 | **Gebiet prüfen** | Sucht im aktuellen Gebiet die Quests, die du schaffst, und öffnet einen Polestar-Reiter mit den Questgebern auf kurzem Weg. Passt das Gebiet nicht mehr (zu wenig Quests, weitgehend abgespielt oder unter deiner Stufe), schlägt es ein besseres vor. Solange ein Gebiet geführt wird, zeigt der Knopf einen grünen Haken und "Gebiet wird gespielt"; ein Klick prüft dann neu und meldet das Ergebnis im Chat. |
 | **Nächstes Gebiet** | Zeigt die Gebiete, die für diesen Charakter am besten passen, mit Questzahl, Stufenbereich und Anteil schon erledigter Quests. Hak eines an, dann geht es dort weiter. "Fertig" blendet ein Gebiet für diesen Charakter aus, "Mag ich nicht" für alle Charaktere. Gebiete unter deiner Stufe kommen nie vor. |
 | **Solo spielen** | Fest auf Solo: Polestar-Profil "Default", es zählen nur Quests, die du allein schaffst - auch wenn du in einer Gruppe bist. |
@@ -28,7 +29,34 @@ Dazu kommen:
 - **Questie-Fokus:** Fokussierst du im Questie-Tracker eine Quest (das Symbol links vom Questtitel), führt
   Polestar sofort dorthin, etwa zum Abgeben einer alten fertigen Quest. Danach geht es zurück zum vorigen Guide.
 - **Ein Reiter je Gebiet:** Hat Polestar für das Gebiet schon eine eigene Route offen, nimmt der SoftGuider
-  diese, statt einen zweiten Reiter zu öffnen. Es gibt höchstens einen Gebiet-Reiter des SoftGuiders.
+  diese, statt einen zweiten Reiter zu öffnen. Es gibt höchstens einen Gebiet-Reiter des SoftGuiders. Beim
+  Wechsel in ein neues Gebiet schließen die anderen Reiter; Polestar hält sie unter "Zuletzt geschlossen" bereit.
+
+## In der Gruppe
+
+- Eine Quest zählt nur, wenn sie für keinen in der Gruppe grau ist und für keinen zu hoch.
+- In der Automatik zählen in einer Gruppe auch Elite- und Gruppenquests. Quests, die ein Mitspieler schon im
+  Questlog hat, stehen vorn in der Route.
+- Wählt der Gruppenführer ein Gebiet, bekommen Mitspieler, die den SoftGuider ab Fassung 1.1.0 haben, die Frage
+  "Mitmachen?". Ein Ja öffnet bei ihnen dasselbe Gebiet.
+
+## Einstellungen
+
+Unter Spielmenü - Optionen - AddOns - "Sarevoc's PoleStar SoftGuider". Fährst du mit der Maus über eine Zeile,
+erklärt ein Tooltip, was sie tut und was empfohlen ist. Ab Werk steht alles auf den empfohlenen Werten, der Knopf
+"Empfohlene Einstellungen" stellt sie wieder her.
+
+Die meisten Zeilen gibt es je Spielweise einzeln, in drei Spalten **Solo**, **Gruppe** und **Gildengruppe**:
+
+| Bereich | Was sich einstellen lässt |
+| --- | --- |
+| Quests suchen | allein machbare, Elite- und Gruppen-, Dungeonquests; Quests der Mitspieler zuerst; Stufe passt für alle; höchstens Stufen über mir (Solo 3, Gruppe 4) |
+| Gebiet | besseres Gebiet vorschlagen; abgespielt ab 75 % erledigt; mindestens 5 passende Quests; auch andere Kontinente; neues Gebiet selbst prüfen (ab Werk aus) |
+| Gruppe | als Gruppenführer Gebiet vorgeben; "Mitmachen?" fragen; Vorgabe ohne Frage übernehmen (ab Werk aus); Polestar wartet auf Mitspieler |
+| Polestar | Profil je Spielweise; was Polestar mit Gruppenquests und abgebrochenen Quests tut |
+
+Für alle gemeinsam: Reiter beim Gebietswechsel schließen, dabei die Levelroute behalten, doppelte Reiter beim
+Einloggen schließen, Merkliste, Questie-Fokus, Knopfleiste anzeigen und wie viele Meldungen im Chat erscheinen.
 
 ## Voraussetzungen
 
@@ -61,11 +89,11 @@ Anleitung installieren. Danach liegt in `AddOns` ein Ordner `Polestar`.
 ### 3. Den SoftGuider installieren
 
 1. Unter [Releases](../../releases/latest) bei "Assets" die Datei `SarevocSoftGuider-<Fassung>.zip` laden,
-   zum Beispiel `SarevocSoftGuider-1.0.0.zip`.
+   zum Beispiel `SarevocSoftGuider-1.1.0.zip`.
    Nicht den grünen Knopf "Code" und nicht "Source code" nehmen: Darin stecken Entwicklerdateien, und der
    Ordner heißt so, dass WoW ihn nicht lädt.
 2. Die ZIP mit Rechtsklick und "Alle extrahieren" entpacken. Als Ziel den AddOns-Ordner wählen und dabei den
-   Namen löschen, den Windows hinten anhängt (`\SarevocSoftGuider-1.0.0`). Das Ziel endet also auf
+   Namen löschen, den Windows hinten anhängt (`\SarevocSoftGuider-1.1.0`). Das Ziel endet also auf
    `\Interface\AddOns`.
 3. Nachsehen, ob es stimmt. Richtig ist:
 
@@ -73,7 +101,7 @@ Anleitung installieren. Danach liegt in `AddOns` ein Ordner `Polestar`.
    AddOns\SarevocSoftGuider\SarevocSoftGuider.toc
    ```
 
-   Liegt dazwischen ein Ordner zu viel, etwa `AddOns\SarevocSoftGuider-1.0.0\SarevocSoftGuider\...`, schieb
+   Liegt dazwischen ein Ordner zu viel, etwa `AddOns\SarevocSoftGuider-1.1.0\SarevocSoftGuider\...`, schieb
    den inneren Ordner `SarevocSoftGuider` direkt nach `AddOns` und lösch den leeren äußeren.
 
 ### 4. Im Spiel einschalten
@@ -112,9 +140,10 @@ Der SoftGuider stellt Polestar einmal so ein, wie es zu ihm passt. Danach lässt
 du kannst alles in Polestars Einstellungen wieder ändern.
 
 - Fehlen die Polestar-Profile **"Gilde"** und **"Gruppe"**, legt er sie als Kopie von "Default" an.
-- Je Profil einmal, sobald es das erste Mal benutzt wird: Gruppenquests im Profil "Default" überspringen, in
-  "Gilde" machen, in "Gruppe" nachfragen. Abgebrochene Quests holt Polestar nicht zurück. "Gilde" fragt bei
-  Dungeons nach.
+- Je Profil einmal, sobald es das erste Mal benutzt wird, die Polestar-Werte aus den Einstellungen: Gruppenquests
+  im Profil "Default" überspringen, in "Gilde" machen, in "Gruppe" nachfragen. Abgebrochene Quests holt Polestar
+  nicht zurück. In Gruppen wartet Polestar auf die Mitspieler. Änderst du einen dieser Werte auf der
+  Einstellungsseite, setzt der SoftGuider ihn neu.
 - Die Ansicht einmal je Profil: transparent, Farbschema Nacht, Größe 85 %, Breite 346, Sternenpfad,
   aufgeräumtes Fenster (kein Hinweis "überlevelt", erledigte Ziele in einer Zeile, ohne Plan-Zeile und ohne
   "Noch offen").

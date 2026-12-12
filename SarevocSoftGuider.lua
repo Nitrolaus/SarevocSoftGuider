@@ -6,6 +6,8 @@
 --    Nimmt man eine solche Quest selbst wieder an, ist sie vergessen.
 -- 3. Knopfleiste unter dem Polestar-Fenster: "Gebiet prüfen", "Nächstes Gebiet", "Solo spielen", "Gruppe", "Dungeon".
 -- 4. Questie-Fokus fuehrt Polestar zu genau dieser Quest; einmalig aufgeraeumte Polestar-Ansicht je Profil.
+-- 5. Gruppenspiel: Stufenband der Gruppe, der Gruppenleiter gibt das Gebiet vor (Addon-Nachricht), beim Gebietswechsel schliessen die anderen Reiter.
+-- 6. Einstellungsseite in Interface - AddOns - Sarevoc's PoleStar SoftGuider: je Spalte Solo, Gruppe, Gildengruppe, dazu Allgemeines.
 -- /softguider zeigt die Lage, /softguider gebiet prueft das Gebiet, /softguider gebiete zeigt die Gebietswahl,
 -- /softguider leeren vergisst alle gemerkten Quests.
 -- Lizenz: GPLv3, siehe LICENSE.
@@ -19,9 +21,74 @@ local PROFILE = { solo = "Default", guild = "Gilde", group = "Gruppe" }
 local LABEL = { solo = "Allein", guild = "Gildengruppe", group = "Fremde Gruppe" }
 local TAG = "|cff4aa3ffSoftGuider|r: "
 
+-- Einstellungen: im Konto-Speicher unter SarevocSoftGuiderDB.settings. Je Spalte (solo, group, guild) eigene Werte;
+-- fehlende Schluessel fuellt S() aus DEFAULTS auf, auch bei bestehenden Nutzern. "-" der Seite = Schluessel fehlt.
+local DEFAULTS = {
+	modes = {
+		solo = { soloQuests = true, groupQuests = false, dungeonQuests = false, above = 3, suggestBetter = true,
+			worn = 75, minHere = 5, otherCont = true, autoCheck = false,
+			profile = "Default", psGroup = "skip", psLost = "skip" },
+		group = { soloQuests = true, groupQuests = true, dungeonQuests = false, memberFirst = true, bandAll = true,
+			above = 4, suggestBetter = true, worn = 75, minHere = 5, otherCont = true, autoCheck = false,
+			leadSend = true, leadAsk = true, leadAuto = false, psWait = true,
+			profile = "Gruppe", psGroup = "ask", psLost = "skip" },
+		guild = { soloQuests = true, groupQuests = true, dungeonQuests = false, memberFirst = true, bandAll = true,
+			above = 4, suggestBetter = true, worn = 75, minHere = 5, otherCont = true, autoCheck = false,
+			leadSend = true, leadAsk = true, leadAuto = false, psWait = true,
+			profile = "Gilde", psGroup = "do", psLost = "skip" },
+	},
+	closeTabs = true, keepRoute = false, tidyLogin = true, rememberDropped = true, rememberRepeat = true,
+	questieFocus = true, showBar = true, chat = "important",
+}
+
+local function acct()
+	SarevocSoftGuiderDB = type(SarevocSoftGuiderDB) == "table" and SarevocSoftGuiderDB or {}
+	return SarevocSoftGuiderDB
+end
+
+local function copyOf(t)
+	if type(t) ~= "table" then return t end
+	local out = {}
+	for k, v in pairs(t) do out[k] = copyOf(v) end
+	return out
+end
+
+local function fill(dst, src)
+	for k, v in pairs(src) do
+		if type(v) == "table" then
+			if type(dst[k]) ~= "table" then dst[k] = {} end
+			fill(dst[k], v)
+		elseif dst[k] == nil then
+			dst[k] = v
+		end
+	end
+end
+
+local filled -- die Einstellungstabelle, die schon aufgefuellt wurde (spart Arbeit bei vielen Aufrufen)
+local function S()
+	local acc = acct()
+	local s = acc.settings
+	if type(s) == "table" and s == filled then return s end
+	if type(s) ~= "table" then s = {}; acc.settings = s end
+	fill(s, DEFAULTS)
+	filled = s
+	return s
+end
+
+-- Chatmeldungen nach Stufe: "error" immer, "important" bei Wichtige und Alle, "all" nur bei Alle.
+local function say(level, msg)
+	local c = S().chat
+	if level == "error" or c == "all" or (c == "important" and level == "important") then
+		print(TAG .. msg)
+	end
+end
+
 local frame = CreateFrame("Frame")
 local lastState, pending, queued
 local turnedIn = {}
+local PREFIX = "SoftGuider"
+local lastSentMap, lastCount, lastResend = nil, 0, -1000
+local handleAddon, handleRoster, autoCheckZone -- unten gesetzt, sobald openZone steht
 
 local function guildInGroup()
 	if not IsInGuild() then return false end
@@ -41,6 +108,11 @@ local function currentState()
 	return guildInGroup() and "guild" or "group"
 end
 
+-- Die Einstellungen der Spalte, die gerade gilt.
+local function col()
+	return S().modes[currentState()]
+end
+
 -- Polestar-Ansicht wie beim Autor (transparent, Nacht, Sterne, aufgeraeumt), einmal je Profil gesetzt,
 -- danach in Polestars Einstellungen frei umstellbar. Neue Fassung: LOOK_VERSION erhoehen.
 local LOOK_VERSION = 1
@@ -58,15 +130,6 @@ local LOOK = {
 	["nav.worldTrail"] = true,
 }
 
--- Einmal je Profil nach dem LOOK: solo ueberspringt Gruppenquests, Gilde macht sie, fremde Gruppe fragt;
--- abgebrochene Quests holt Polestar nicht zurueck (passt zur Merkliste).
-local SETUP_VERSION = 1
-local SETUP = {
-	Default = { ["behavior.groupQuests"] = "skip", ["behavior.lostQuests"] = "skip" },
-	Gilde = { ["behavior.groupQuests"] = "do", ["behavior.lostQuests"] = "skip", ["behavior.dungeons"] = "ask" },
-	Gruppe = { ["behavior.groupQuests"] = "ask", ["behavior.lostQuests"] = "skip" },
-}
-
 local function applyLook()
 	local ns, P = Polestar, Polestar and Polestar.Profiles
 	if not (ns and ns.Set and ns.Get and P and P.Active and type(SarevocSoftGuiderDB) == "table") then return end
@@ -79,14 +142,26 @@ local function applyLook()
 		end
 		acc.look[name] = LOOK_VERSION
 	end
+end
+
+-- Polestars eigene Einstellungen je Spalte (psGroup, psLost, psWait): einmal je Profil gesetzt, solange es aktiv ist;
+-- die Einstellungsseite loescht das Merkzeichen, wenn ein Wert geaendert wird. Neue Fassung: SETUP_VERSION erhoehen.
+local SETUP_VERSION = 2
+
+local function applySetup()
+	local ns, P = Polestar, Polestar and Polestar.Profiles
+	if not (ns and ns.Set and ns.Get and P and P.Active) then return end
+	local state, c, name = currentState(), col(), P.Active()
+	if not name or name ~= (c.profile or PROFILE[state]) then return end
+	local acc = acct()
 	acc.setup = type(acc.setup) == "table" and acc.setup or {}
-	local S = SETUP[name]
-	if S and (acc.setup[name] or 0) < SETUP_VERSION then
-		for k, v in pairs(S) do
-			if ns.Get(k) ~= v then ns.Set(k, v) end
-		end
-		acc.setup[name] = SETUP_VERSION
+	if (tonumber(acc.setup[name]) or 0) >= SETUP_VERSION then return end
+	local want = { ["behavior.groupQuests"] = c.psGroup, ["behavior.lostQuests"] = c.psLost }
+	if state ~= "solo" and c.psWait ~= nil then want["party.waitForGroup"] = c.psWait and true or false end
+	for k, v in pairs(want) do
+		if ns.Get(k) ~= v then pcall(ns.Set, k, v) end
 	end
+	acc.setup[name] = SETUP_VERSION
 end
 
 local function apply()
@@ -97,21 +172,21 @@ local function apply()
 	if InCombatLockdown() then pending = true; return end
 	pending = false
 	local state = currentState()
-	local name = PROFILE[state]
+	local name = col().profile or PROFILE[state]
 	if not P.Exists(name) then
 		local created, why = false, nil
 		if P.New then
 			local ok, reason = P.New(name, "Default")
 			if ok then
 				created = true
-				print(TAG .. "Polestar-Profil \"" .. name .. "\" angelegt (Kopie von Default).")
+				say("important", "Polestar-Profil \"" .. name .. "\" angelegt (Kopie von Default).")
 			else
 				why = reason
 			end
 		end
 		if not created then
 			if state ~= lastState then
-				print(TAG .. LABEL[state] .. " - Profil \"" .. name .. "\" fehlt, nichts umgeschaltet."
+				say("error", LABEL[state] .. " - Profil \"" .. name .. "\" fehlt, nichts umgeschaltet."
 					.. (why and (" (" .. tostring(why) .. ")") or ""))
 			end
 			lastState = state
@@ -121,9 +196,10 @@ local function apply()
 	end
 	if P.Active() ~= name then P.Switch(name) end
 	applyLook()
+	applySetup()
 	if state ~= lastState then
 		local fixed = (SarevocSoftGuiderCharDB and SarevocSoftGuiderCharDB.mode) and " (fest gewählt)" or ""
-		print(TAG .. LABEL[state] .. fixed)
+		say("all", LABEL[state] .. fixed)
 		lastState = state
 	end
 end
@@ -135,9 +211,36 @@ local function schedule(delay)
 	C_Timer.After(delay or 1, apply)
 end
 
--- Gruppensuche: nur bei fest gewaehltem Modus "Gruppe".
-local function groupSearch()
-	return SarevocSoftGuiderCharDB ~= nil and SarevocSoftGuiderCharDB.mode == "group"
+-- Gruppenlage fuer die Texte: alles ausser Solo (Automatik in einer Gruppe oder fest "Gruppe").
+local function grouped()
+	return currentState() ~= "solo"
+end
+
+-- Die Einheiten der anderen Gruppenmitglieder (party1..n oder raid1..n).
+local function memberUnits()
+	local list = {}
+	if not IsInGroup() then return list end
+	local raid = IsInRaid()
+	local n = raid and GetNumGroupMembers() or GetNumSubgroupMembers()
+	for i = 1, n do list[#list + 1] = (raid and "raid" or "party") .. i end
+	return list
+end
+
+-- Stufenband: niedrigste und hoechste Stufe von Spieler und (verbundenen) Gruppenmitgliedern, wenn bandAll der Spalte gilt.
+local function levelBand(p)
+	local lo, hi = p.level, p.level
+	if col().bandAll and IsInGroup() then
+		for _, u in ipairs(memberUnits()) do
+			if UnitExists(u) and UnitIsConnected(u) and not UnitIsUnit(u, "player") then
+				local l = UnitLevel(u)
+				if l and l > 0 then
+					lo = math.min(lo, l)
+					hi = math.max(hi, l)
+				end
+			end
+		end
+	end
+	return lo, hi
 end
 
 local function db()
@@ -149,10 +252,23 @@ local function db()
 	return d
 end
 
+-- Gebiet an die Gruppe senden (Protokoll "1Z|<Gebiets-ID>"). Nur der Gruppenleiter, nur bei neuem Gebiet.
+local function broadcast(map)
+	if not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then return end
+	pcall(C_ChatInfo.SendAddonMessage, PREFIX, "1Z|" .. map, IsInRaid() and "RAID" or "PARTY")
+end
+
+local function sendZone(map)
+	if col().leadSend and IsInGroup() and UnitIsGroupLeader("player") and map ~= lastSentMap then
+		broadcast(map)
+		lastSentMap = map
+	end
+end
+
 -- Fuer "Gebiet prüfen" und "Nächstes Gebiet": diese Quest nicht vorschlagen.
 local function hidden(id)
-	local d = SarevocSoftGuiderCharDB
-	return d and ((d.dropped and d.dropped[id]) or (d.repeatDone and d.repeatDone[id])) and true or false
+	local d, s = SarevocSoftGuiderCharDB, S()
+	return d and ((s.rememberDropped and d.dropped and d.dropped[id]) or (s.rememberRepeat and d.repeatDone and d.repeatDone[id])) and true or false
 end
 
 local function isRepeatable(q)
@@ -165,9 +281,10 @@ local function isCompleted(q)
 	return C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted and C_QuestLog.IsQuestFlaggedCompleted(q) or false
 end
 
-frame:SetScript("OnEvent", function(_, event, a, b)
+frame:SetScript("OnEvent", function(_, event, a, b, c, d)
 	if event == "ADDON_LOADED" then
 		if a == "SarevocSoftGuider" then
+			if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
 			db()
 			SarevocSoftGuiderDB = type(SarevocSoftGuiderDB) == "table" and SarevocSoftGuiderDB or {}
 			local acc = SarevocSoftGuiderDB
@@ -178,6 +295,13 @@ frame:SetScript("OnEvent", function(_, event, a, b)
 		schedule(3)
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		if pending then schedule(0.5) end
+	elseif event == "CHAT_MSG_ADDON" then
+		if handleAddon then handleAddon(a, b, c, d) end
+	elseif event == "GROUP_ROSTER_UPDATE" then
+		if handleRoster then handleRoster() end
+		schedule(1)
+	elseif event == "ZONE_CHANGED_NEW_AREA" then
+		if autoCheckZone and col().autoCheck then C_Timer.After(2, autoCheckZone) end
 	elseif event == "QUEST_ACCEPTED" then
 		local q = b or a
 		if type(q) == "number" then
@@ -202,7 +326,8 @@ frame:SetScript("OnEvent", function(_, event, a, b)
 end)
 
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "GROUP_ROSTER_UPDATE", "PLAYER_GUILD_UPDATE",
-	"GUILD_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED" }) do
+	"GUILD_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "CHAT_MSG_ADDON",
+	"ZONE_CHANGED_NEW_AREA" }) do
 	frame:RegisterEvent(e)
 end
 
@@ -213,7 +338,6 @@ end
 -- ueber dem Spieler, Gruppen-, Elite-, Dungeon- und Raidquests, abgebrochene Quests, schon angenommene.
 ---------------------------------------------------------------------------
 
-local ABOVE = 3      -- Stufen ueber dem Spieler, die noch vorgeschlagen werden
 local MAX_STOPS = 10 -- Questgeber je Durchgang
 local GROUP_KINDS = { dungeon = true, raid = true, ["group-elite"] = true }
 
@@ -250,6 +374,42 @@ local function inDungeon(q, D)
 	return (mark and not mark.quest and not mark.breadcrumb) and true or false
 end
 
+-- Quest-Klasse nach den Einstellungen der Spalte: Raid nie; Dungeon, Gruppe (Elite) und Solo je nach Haken.
+local function allowedClass(q, C, D, code, c)
+	if q.kind == "raid" then return false end
+	if inDungeon(q, D) then return c.dungeonQuests and true or false end
+	if takesGroup(q, C, D, code) then return c.groupQuests and true or false end
+	return c.soloQuests and true or false
+end
+
+-- Hat einer der verbundenen Mitspieler diese Quest schon im Questlog?
+local function memberOnQuest(units, questId)
+	local fn = C_QuestLog and C_QuestLog.IsUnitOnQuest
+	if not fn then return false end
+	for _, u in ipairs(units) do
+		if UnitExists(u) and UnitIsConnected(u) and not UnitIsUnit(u, "player") then
+			local ok, on = pcall(fn, u, questId)
+			if ok and on == true then return true end
+		end
+	end
+	return false
+end
+
+-- Haengt die Questgeber aus `list` jeweils nach dem naechsten vom Standpunkt aus an `route` (hoechstens MAX_STOPS).
+local function takeNearest(list, route, cx, cy)
+	while #list > 0 and #route < MAX_STOPS do
+		local best, bestD
+		for i, e in ipairs(list) do
+			local d = (e.x - cx) ^ 2 + (e.y - cy) ^ 2
+			if not bestD or d < bestD then best, bestD = i, d end
+		end
+		local e = table.remove(list, best)
+		route[#route + 1] = e
+		cx, cy = e.x, e.y
+	end
+	return cx, cy
+end
+
 -- Der Questgeber im Gebiet `map` (nur NPCs, die der Spieler ansprechen darf) oder nil.
 local function giverIn(q, map, C, Lk, p)
 	for _, id in ipairs(q.start and q.start.npc or {}) do
@@ -272,23 +432,21 @@ local function zoneGuide(map)
 	map = tonumber(map)
 	if not map then return nil, "unknown" end
 	local p = Lk.PlayerInfo()
+	local bandLo, bandHi = levelBand(p)
 	local QDB = ns.QuestDB
-	local grey = QDB and QDB.GreyLevel and QDB.GreyLevel(p.level) or 0
+	local grey = QDB and QDB.GreyLevel and QDB.GreyLevel(bandHi) or 0
 	local ids, givers, list = {}, {}, {}
-	local grp = groupSearch()
+	local c = col()
+	local units = (c.memberFirst and IsInGroup()) and memberUnits() or nil
 	C.Each("quest", function(id) ids[#ids + 1] = id end)
 	for _, id in ipairs(ids) do
 		local q = C.Quest(id)
 		local fits = false
 		if type(q) == "table" and q.level and not q.unseen and not hidden(id)
-			and q.level > grey and q.level <= p.level + ABOVE
+			and q.level > grey and q.level <= bandLo + c.above
 			and not K.IsOnQuest(id) and not Lk.QuestBlock(q, p)
 			and prereqsDone(q, K) then
-			if grp then
-				fits = not inDungeon(q, ns.Dungeons)
-			else
-				fits = not takesGroup(q, C, ns.Dungeons, p.code)
-			end
+			fits = allowedClass(q, C, ns.Dungeons, p.code, c)
 		end
 		if fits then
 			local g = giverIn(q, map, C, Lk, p)
@@ -312,21 +470,25 @@ local function zoneGuide(map)
 		local _, px, py = K.GetPlayerMapPosition()
 		cx, cy = px, py
 	end
+	-- memberFirst: Questgeber mit Quests, die ein Mitspieler schon hat, kommen zuerst (unter sich nach Naehe).
+	local prio, rest = {}, {}
+	for _, e in ipairs(list) do
+		local mine = false
+		if units then
+			for _, q in ipairs(e.quests) do
+				if memberOnQuest(units, q.id) then mine = true; break end
+			end
+		end
+		if mine then prio[#prio + 1] = e else rest[#rest + 1] = e end
+	end
 	if not cx then
-		table.sort(list, function(a, b) return #a.quests > #b.quests end)
-		cx, cy = list[1].x, list[1].y
+		local first = #prio > 0 and prio or rest
+		table.sort(first, function(a, b) return #a.quests > #b.quests end)
+		cx, cy = first[1].x, first[1].y
 	end
 	local route = {}
-	while #list > 0 and #route < MAX_STOPS do
-		local best, bestD
-		for i, e in ipairs(list) do
-			local d = (e.x - cx) ^ 2 + (e.y - cy) ^ 2
-			if not bestD or d < bestD then best, bestD = i, d end
-		end
-		local e = table.remove(list, best)
-		route[#route + 1] = e
-		cx, cy = e.x, e.y
-	end
+	cx, cy = takeNearest(prio, route, cx, cy)
+	takeNearest(rest, route, cx, cy)
 	local steps = {}
 	for _, e in ipairs(route) do
 		local goals, levels = {}, {}
@@ -335,7 +497,7 @@ local function zoneGuide(map)
 				map = e.map, x = e.x, y = e.y, f = e.f, minLevel = q.minLevel }
 			levels[#levels + 1] = tostring(q.level)
 		end
-		local lead = grp and "Mit Gruppe machbar, Stufe " or "Allein machbar, Stufe "
+		local lead = grouped() and "Mit Gruppe machbar, Stufe " or "Allein machbar, Stufe "
 		steps[#steps + 1] = { title = e.name or "Questgeber",
 			note = lead .. table.concat(levels, ", ") .. ".",
 			goals = goals }
@@ -345,8 +507,6 @@ local function zoneGuide(map)
 end
 
 -- Alle Gebiete des Kontinents im Vergleich: je Gebiet passende Allein-Quests (gruene halb) und erledigte.
-local MIN_HERE = 5    -- weniger passende Quests: ein besseres Gebiet anbieten
-local WORN = 0.75     -- ab diesem Anteil erledigter Quests gilt ein Gebiet als abgespielt
 
 local function continentOf(map)
 	if not map then return nil end
@@ -377,16 +537,17 @@ local function survey()
 	local ns = Polestar
 	local C, Lk, K = ns.Codex, ns.Lookup, ns.Compat
 	local p = Lk.PlayerInfo()
-	local grey = ns.QuestDB and ns.QuestDB.GreyLevel and ns.QuestDB.GreyLevel(p.level) or 0
+	local bandLo, bandHi = levelBand(p)
+	local grey = ns.QuestDB and ns.QuestDB.GreyLevel and ns.QuestDB.GreyLevel(bandHi) or 0
 	local zones = {}
-	local grp = groupSearch()
+	local c = col()
 	C.Each("quest", function(id)
 		local q = C.Quest(id)
 		if type(q) ~= "table" or not q.level or q.unseen then return end
 		-- Nur Quests, die ein Gebiet zum Leveln machen: keine Klassen-, Berufs-, Fest-, PvP- und wiederholbaren Quests.
 		if q.kind and q.kind ~= "solo" and not GROUP_KINDS[q.kind] then return end
 		local block = Lk.QuestBlock(q, p)
-		local open = not block and not hidden(id) and q.level > grey and q.level <= p.level + ABOVE
+		local open = not block and not hidden(id) and q.level > grey and q.level <= bandLo + c.above
 			and not K.IsOnQuest(id) and prereqsDone(q, K)
 		if not open and block ~= "done" then return end
 		-- Das Gebiet, unter dem das Questlog die Quest fuehrt; sonst wo der Questgeber steht.
@@ -396,11 +557,11 @@ local function survey()
 		if not z then z = { map = map, n = 0, w = 0, g = 0, done = 0 }; zones[map] = z end
 		if not open then
 			z.done = z.done + 1
-		elseif takesGroup(q, C, ns.Dungeons, p.code) and (not grp or inDungeon(q, ns.Dungeons)) then
+		elseif not allowedClass(q, C, ns.Dungeons, p.code, c) then
 			z.g = z.g + 1
 		else
 			z.n = z.n + 1
-			z.w = z.w + ((q.level >= p.level - 2) and 1 or 0.5)
+			z.w = z.w + ((q.level >= bandHi - 2) and 1 or 0.5)
 		end
 	end)
 	for _, z in pairs(zones) do z.share = z.done / math.max(1, z.done + z.n + z.g) end
@@ -422,28 +583,31 @@ end
 
 -- Gebiete ausser `here` nach Eignung fuer den Spieler allein: passende Quests (gruene halb) mal Anteil noch offen;
 -- Gebiet weit ueber der Stufe halb, anderer Kontinent etwas weniger. Nur Gebiete mit Stufenangabe in
--- Polestar (keine Hauptstaedte), nicht unter der Stufe, mindestens MIN_HERE Quests, weniger als WORN erledigt.
+-- Polestar (keine Hauptstaedte), nicht unter der Stufe, mindestens minHere Quests, weniger als worn Prozent erledigt.
 local function ranked(zones, here)
 	local cont = continentOf(here)
-	local p = Polestar.Lookup.PlayerInfo()
+	local bandLo, bandHi = levelBand(Polestar.Lookup.PlayerInfo())
 	local withLevels = Polestar.Maps and Polestar.Maps.GetZoneLevels
+	local cc = col()
 	local list = {}
 	for m, z in pairs(zones) do
 		local lo, hi = levelsOf(m)
 		-- Nie ein Gebiet unter der Stufe: hoechste Gebietsstufe mehr als 2 unter dem Charakter.
-		if m ~= here and z.n >= MIN_HERE and z.share < WORN and (lo or not withLevels) and not (hi and hi < p.level - 2) then
-			local f = 1
-			if lo and p.level < lo - 2 then f = f * 0.5 end
+		if m ~= here and z.n >= cc.minHere and z.share < cc.worn / 100 and (lo or not withLevels) and not (hi and hi < bandHi - 2) then
 			local c = continentOf(m)
 			z.other = (cont and c and c ~= cont) and true or false
-			if z.other then
-				f = f * 0.85
-				local info = C_Map.GetMapInfo(c)
-				z.contName = info and info.name or "?"
+			if cc.otherCont or not z.other then
+				local f = 1
+				if lo and bandLo < lo - 2 then f = f * 0.5 end
+				if z.other then
+					f = f * 0.85
+					local info = C_Map.GetMapInfo(c)
+					z.contName = info and info.name or "?"
+				end
+				z.lo, z.hi = lo, hi
+				z.score = z.w * (1 - z.share) * f
+				list[#list + 1] = z
 			end
-			z.lo, z.hi = lo, hi
-			z.score = z.w * (1 - z.share) * f
-			list[#list + 1] = z
 		end
 	end
 	table.sort(list, function(a, b) return a.score > b.score end)
@@ -498,6 +662,7 @@ end
 -- Beim Einloggen einmal aufraeumen. Behalten wird der Gebiet-Reiter des zuletzt gewaehlten Gebiets, sonst
 -- der aktive, sonst der letzte - Gebiete, die "Fertig" oder "Mag ich nicht" sind, nie.
 local function tidyAtLogin()
+	if not S().tidyLogin then return end
 	local E = Polestar and Polestar.Engine
 	if not (E and E.GetTabs) then return end
 	local tabs, active = E.GetTabs()
@@ -511,25 +676,59 @@ local function tidyAtLogin()
 		end
 	end
 	local closed = tidyTabs(byWant or byActive or last)
-	if #closed > 0 then print(TAG .. "doppelte Gebiet-Reiter geschlossen: " .. table.concat(closed, ", ") .. ".") end
+	if #closed > 0 then say("all", "doppelte Gebiet-Reiter geschlossen: " .. table.concat(closed, ", ") .. ".") end
+end
+
+local focus = {} -- Questie-Fokus (siehe unten), hier oben, weil openZone den Fokus-Reiter schont
+
+-- Beim Gebietswechsel: alle Reiter ausser dem Gebiets-Reiter (und dem Questie-Fokus-Reiter) schliessen;
+-- nicht leise, damit sie unter Polestars "Zuletzt geschlossen" wieder zu holen sind.
+local function closeOtherTabs(keepGid)
+	if not S().closeTabs then return end
+	local E = Polestar and Polestar.Engine
+	if not (keepGid and E and E.GetTabs and E.CloseTab and E.SelectTab) then return end
+	local tabs = E.GetTabs()
+	local found = false
+	for _, t in ipairs(tabs) do if t.guideId == keepGid then found = true end end
+	if not found then return end
+	local n = 0
+	local keepRoute = S().keepRoute
+	for i = #tabs, 1, -1 do
+		local gid = tabs[i].guideId
+		local route = keepRoute and type(gid) == "string" and gid:sub(1, 7) ~= "lookup/"
+		if gid ~= keepGid and not (focus.gid and gid == focus.gid) and not route then
+			E.CloseTab(i, false)
+			n = n + 1
+		end
+	end
+	if n == 0 then return end
+	for i, t in ipairs(E.GetTabs()) do
+		if t.guideId == keepGid then E.SelectTab(i); break end
+	end
+	say("all", n .. " andere Reiter geschlossen (Polestar: Zuletzt geschlossen).")
 end
 
 local function noneMessage()
-	if groupSearch() then
-		return TAG .. "Hier gibt es keine passenden Quests mehr, die ihr als Gruppe schafft."
+	if grouped() then
+		return "Hier gibt es keine passenden Quests mehr, die ihr als Gruppe schafft."
 	end
-	return TAG .. "Hier gibt es keine passenden Quests mehr, die du allein schaffst."
+	return "Hier gibt es keine passenden Quests mehr, die du allein schaffst."
 end
 
 local function openZone(map)
+	local prev = db().playing
 	-- Hat Polestar fuer dieses Gebiet schon eine Route offen, gilt die (die Route bleibt erhalten).
 	local E = Polestar.Engine
 	local r = E and E.GetTabs and routeTab(map)
 	if r then
+		local rt = E.GetTabs()[r]
+		local keepGid = rt and rt.guideId
 		E.SelectTab(r)
 		tidyTabs(nil)
 		db().playing = map
-		print(TAG .. zoneName(map) .. ": Polestar hat dafür schon eine Route offen, die gilt.")
+		say("all", zoneName(map) .. ": Polestar hat dafür schon eine Route offen, die gilt.")
+		sendZone(map)
+		if prev ~= map then closeOtherTabs(keepGid) end
 		return true
 	end
 	local ok, err = Polestar.Lookup.Guide("sgzone", map)
@@ -539,14 +738,16 @@ local function openZone(map)
 	if ok then
 		tidyTabs(map)
 		db().playing = map
+		sendZone(map)
+		if prev ~= map then closeOtherTabs("lookup/sgzone/" .. map) end
 		return true
 	end
 	if err == "noguide" then
-		print(noneMessage())
+		say("important", noneMessage())
 	elseif err == "tabs" then
-		print(TAG .. "Alle sechs Polestar-Reiter sind belegt - schließ einen und versuch es noch einmal.")
+		say("error", "Alle sechs Polestar-Reiter sind belegt - schließ einen und versuch es noch einmal.")
 	else
-		print(TAG .. "Gebiet prüfen ging nicht (" .. tostring(err) .. ").")
+		say("error", "Gebiet prüfen ging nicht (" .. tostring(err) .. ").")
 	end
 	return false
 end
@@ -561,17 +762,76 @@ StaticPopupDialogs.SAREVOCSOFTGUIDER_ZONE = {
 		if data.hereN > 0 then
 			openZone(data.here)
 		else
-			print(noneMessage())
+			say("important", noneMessage())
 		end
 	end,
 	timeout = 0, whileDead = true, hideOnEscape = true, noCancelOnEscape = true, preferredIndex = 3,
 }
 
+StaticPopupDialogs.SAREVOCSOFTGUIDER_LEAD = {
+	text = "%s gibt das Gebiet vor: %s.\n\nMitmachen?",
+	button1 = "Mitmachen",
+	button2 = "Nein",
+	OnAccept = function(_, data) if data then openZone(data.map) end end,
+	timeout = 60, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+
+-- Der Gruppenleiter gibt ein Gebiet vor: fragen, ob man mitmacht.
+handleAddon = function(prefix, text, _, sender)
+	if prefix ~= PREFIX or type(text) ~= "string" then return end
+	local map = tonumber(text:match("^1Z|(%d+)$"))
+	if not map then return end
+	local K = Polestar and Polestar.Compat
+	if not (K and K.SenderIsUnit) then return end
+	if K.SenderIsUnit(sender, "player") then return end
+	local d = db()
+	if d.mode == "solo" or map == d.playing then return end
+	for _, u in ipairs(memberUnits()) do
+		if K.SenderIsUnit(sender, u) then
+			if not UnitIsGroupLeader(u) then return end
+			local full, first
+			if K.UnitFullName then full, first = K.UnitFullName(u) end
+			local who = first or UnitName(u) or "?"
+			local c = col()
+			if c.leadAuto then
+				if openZone(map) then
+					say("important", who .. " gibt das Gebiet vor: " .. zoneName(map) .. " - übernommen.")
+				end
+			elseif c.leadAsk then
+				StaticPopup_Show("SAREVOCSOFTGUIDER_LEAD", who, zoneName(map), { map = map })
+			end
+			return
+		end
+	end
+end
+
+-- Gruppenaenderung: ohne Gruppe alles zuruecksetzen; waechst die Gruppe, der Leiter schickt das Gebiet nach 3 s noch einmal.
+handleRoster = function()
+	if not IsInGroup() then
+		lastSentMap, lastCount = nil, 0
+		return
+	end
+	local n = GetNumGroupMembers()
+	local grew = n > lastCount
+	lastCount = n
+	local map = db().playing
+	if not (grew and map and UnitIsGroupLeader("player") and col().leadSend) then return end
+	local now = GetTime()
+	if now - lastResend < 10 then return end
+	lastResend = now
+	C_Timer.After(3, function()
+		if IsInGroup() and UnitIsGroupLeader("player") then
+			broadcast(map)
+			lastSentMap = map
+		end
+	end)
+end
+
 local function checkZone()
 	local ns = Polestar
-	if not (ns and ns.Lookup and ns.Lookup.Guide and ns.Compat and ns.Codex) then print(TAG .. "Polestar ist noch nicht bereit."); return end
+	if not (ns and ns.Lookup and ns.Lookup.Guide and ns.Compat and ns.Codex) then say("error", "Polestar ist noch nicht bereit."); return end
 	local map = ns.Compat.GetUnitZone and ns.Compat.GetUnitZone("player")
-	if not map then print(TAG .. "Gebiet nicht erkannt (in einer Instanz?)."); return end
+	if not map then say("error", "Gebiet nicht erkannt (in einer Instanz?)."); return end
 	if ns.Codex.Load then ns.Codex.Load() end
 	local zones = survey()
 	local here = zones[map] or { n = 0, w = 0, share = 0 }
@@ -580,12 +840,15 @@ local function checkZone()
 		if not zoneHidden(z.map) then best = z; break end
 	end
 	local _, hiHere = levelsOf(map)
-	local low = hiHere and hiHere < ns.Lookup.PlayerInfo().level - 2
-	local thin = here.n < MIN_HERE or here.share >= WORN or zoneHidden(map) or low
-	if thin and best then
+	local bandLo, bandHi = levelBand(ns.Lookup.PlayerInfo())
+	local bandTxt = bandLo ~= bandHi and (" (Stufen " .. bandLo .. "-" .. bandHi .. ")") or ""
+	local low = hiHere and hiHere < bandHi - 2
+	local cc = col()
+	local thin = here.n < cc.minHere or here.share >= cc.worn / 100 or zoneHidden(map) or low
+	if thin and best and cc.suggestBetter then
 		local K = ns.Compat
 		local name = function(m) return K.MapName and K.MapName(m) or tostring(m) end
-		local who = groupSearch() and "deine Gruppe" or "dich allein"
+		local who = grouped() and ("deine Gruppe" .. bandTxt) or "dich allein"
 		local text = ("%s: %d passende Quests für " .. who .. ", %d %% der Quests dort hast du schon erledigt.\n\n" ..
 			"Besser passt %s: %d Quests, %d %% erledigt.\n\nDorthin führen?"):format(
 			name(map), here.n, math.floor(here.share * 100 + 0.5), name(best.map), best.n, math.floor(best.share * 100 + 0.5))
@@ -595,11 +858,34 @@ local function checkZone()
 	-- Jeder Klick meldet das Ergebnis, auch wenn das Gebiet schon gespielt wird (sonst sieht man nicht,
 	-- dass neu geprueft und der Reiter neu gebaut wurde).
 	if here.n > 0 then
-		local who = groupSearch() and "eure Gruppe" or "dich allein"
-		print(TAG .. ("%s neu geprüft: %d passende Quests für %s, %d %% der Quests dort hast du schon erledigt."):format(
+		local who = grouped() and ("eure Gruppe" .. bandTxt) or "dich allein"
+		say("important", ("%s neu geprüft: %d passende Quests für %s, %d %% der Quests dort hast du schon erledigt."):format(
 			zoneName(map), here.n, who, math.floor(here.share * 100 + 0.5)))
 	end
 	openZone(map)
+end
+
+-- Neues Gebiet selbst pruefen (autoCheck): meldet beim Betreten die Zahl der passenden Quests im Chat und aendert
+-- keine Reiter. Nicht in Instanzen (keine Karte), je Gebiet hoechstens einmal in 60 s.
+local lastAuto = {}
+autoCheckZone = function()
+	if not col().autoCheck then return end
+	if IsInInstance and IsInInstance() then return end
+	local ns = Polestar
+	if not (ns and ns.Lookup and ns.Lookup.PlayerInfo and ns.Compat and ns.Codex) then return end
+	local map = ns.Compat.GetUnitZone and ns.Compat.GetUnitZone("player")
+	if not map then return end
+	local now = GetTime()
+	if lastAuto[map] and now - lastAuto[map] < 60 then return end
+	lastAuto[map] = now
+	if ns.Codex.Load then ns.Codex.Load() end
+	local ok, zones = pcall(survey)
+	if not (ok and type(zones) == "table") then return end
+	local here = zones[map] or { n = 0 }
+	local bandLo, bandHi = levelBand(ns.Lookup.PlayerInfo())
+	local bandTxt = bandLo ~= bandHi and (" (Stufen " .. bandLo .. "-" .. bandHi .. ")") or ""
+	local who = grouped() and ("eure Gruppe" .. bandTxt) or "dich allein"
+	say("important", ("%s: %d passende Quests für %s (Gebiet prüfen öffnet die Route)."):format(zoneName(map), here.n, who))
 end
 
 ---------------------------------------------------------------------------
@@ -629,10 +915,10 @@ local function refreshPicker()
 	for i, r in ipairs(f.rows) do
 		local z = shown[i]
 		if z then
-			local grp = groupSearch()
+			local grp = grouped()
 			local txt = zoneName(z.map) .. (z.other and (" (" .. z.contName .. ")") or "") .. ": " .. z.n
 				.. (grp and " Quests mit Gruppe" or " Quests allein")
-			if z.g > 0 then txt = txt .. ", +" .. z.g .. (grp and " Dungeon" or " Gruppe") end
+			if z.g > 0 then txt = txt .. ", +" .. z.g .. (col().groupQuests and " Dungeon" or " Gruppe") end
 			if z.lo then txt = txt .. " - Stufe " .. z.lo .. "-" .. z.hi end
 			txt = txt .. " - " .. math.floor(z.share * 100 + 0.5) .. " % erledigt"
 			r.text:SetText(txt)
@@ -728,7 +1014,7 @@ end
 
 local function nextZone()
 	local ns = Polestar
-	if not (ns and ns.Lookup and ns.Lookup.Guide and ns.Compat and ns.Codex) then print(TAG .. "Polestar ist noch nicht bereit."); return end
+	if not (ns and ns.Lookup and ns.Lookup.Guide and ns.Compat and ns.Codex) then say("error", "Polestar ist noch nicht bereit."); return end
 	if ns.Codex.Load then ns.Codex.Load() end
 	local map = ns.Compat.GetUnitZone and ns.Compat.GetUnitZone("player")
 	local f = makePicker()
@@ -765,6 +1051,12 @@ local function refreshModeButtons()
 	local m = SarevocSoftGuiderCharDB and SarevocSoftGuiderCharDB.mode
 	soloBtn:SetText((m == "solo" and READY or "") .. "Solo spielen")
 	groupBtn:SetText((m == "group" and READY or "") .. "Gruppe")
+end
+
+-- Knopfleiste nach S().showBar zeigen oder verbergen (ganz, samt Neu-laden-Knopf); Modusknoepfe auffrischen.
+local function refreshBar()
+	if bar then bar:SetShown(S().showBar and true or false) end
+	refreshModeButtons()
 end
 
 -- Fester Modus: nil = Automatik. apply() kuemmert sich selbst um die Kampfsperre.
@@ -836,15 +1128,15 @@ local function openDungeons()
 	local Dg = ns and ns.Dungeons
 	local DS = ns and ns.UI and ns.UI.DungeonsSection
 	if not (Dg and Dg.Load and Dg.List and DS and DS.Pick and DS.Picked and DS.Choice and DS.PickUpAll and DS.HandInAll) then
-		print(TAG .. "Polestars Dungeon-Teil fehlt.")
+		say("error", "Polestars Dungeon-Teil fehlt.")
 		return
 	end
 	local ok, why = Dg.Load()
 	if not ok then
 		if why == "off" then
-			print(TAG .. "Dungeons sind in Polestar ausgeschaltet.")
+			say("error", "Dungeons sind in Polestar ausgeschaltet.")
 		else
-			print(TAG .. "Dungeons gerade nicht ladbar (" .. tostring(why) .. ").")
+			say("error", "Dungeons gerade nicht ladbar (" .. tostring(why) .. ").")
 		end
 		return
 	end
@@ -912,24 +1204,39 @@ local function makeBar()
 	local gf = _G.PolestarGuideFrame
 	if bar or not gf then return bar ~= nil end
 	bar = CreateFrame("Frame", "SarevocSoftGuiderBar", gf)
-	bar:SetSize(294, 48)
+	bar:SetSize(318, 48)
 	bar:SetPoint("TOPLEFT", gf, "BOTTOMLEFT", 0, -2)
+	-- Oberflaeche neu laden (wie /reload), links vor dem Gebiet-Knopf.
+	local rl = CreateFrame("Button", nil, bar)
+	rl:SetSize(22, 22)
+	rl:SetPoint("TOPLEFT", 0, -1)
+	rl:SetNormalTexture("Interface\\Buttons\\UI-RefreshButton")
+	rl:SetPushedTexture("Interface\\Buttons\\UI-RefreshButton")
+	rl:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	rl:SetScript("OnClick", function() ReloadUI() end)
+	rl:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:AddLine("Oberfläche neu laden")
+		GameTooltip:AddLine("Wie /reload: lädt alle Addons neu, zum Beispiel nach einem Update.", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	rl:SetScript("OnLeave", GameTooltip_Hide)
 	local n = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
 	n:SetSize(130, 22)
-	n:SetPoint("TOPLEFT", 164, -1)
+	n:SetPoint("TOPLEFT", 188, -1)
 	n:SetText("Nächstes Gebiet")
 	n:SetScript("OnClick", nextZone)
 	n:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine("Nächstes Gebiet")
-		local who = groupSearch() and "mit Gruppe" or "allein"
+		local who = grouped() and "mit Gruppe" or "allein"
 		GameTooltip:AddLine("Zeigt die Gebiete, die für diesen Charakter " .. who .. " am besten passen. Hak eines an, dann geht es dort weiter.", 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
 	n:SetScript("OnLeave", GameTooltip_Hide)
 	local b = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
 	b:SetSize(160, 22)
-	b:SetPoint("TOPLEFT", 0, -1)
+	b:SetPoint("TOPLEFT", 24, -1)
 	b:SetText("Gebiet prüfen")
 	b:SetScript("OnClick", checkZone)
 	b:SetScript("OnEnter", function(self)
@@ -939,7 +1246,7 @@ local function makeBar()
 			GameTooltip:AddLine("Polestar führt dich dort zu den Questgebern. Ein Klick prüft das Gebiet noch einmal.", 1, 1, 1, true)
 		else
 			GameTooltip:AddLine("Gebiet prüfen")
-			local who = groupSearch() and "die ihr als Gruppe schafft" or "die du allein schaffst"
+			local who = grouped() and "die ihr als Gruppe schafft" or "die du allein schaffst"
 			GameTooltip:AddLine("Sucht hier Quests, " .. who .. ", und führt dich zu den Questgebern.", 1, 1, 1, true)
 		end
 		GameTooltip:Show()
@@ -991,7 +1298,7 @@ local function makeBar()
 	groupBtn:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine("Gruppe")
-		GameTooltip:AddLine("Fest auf Gruppe: Profil Gilde oder Gruppe je nach Mitspielern, Gruppenquests zählen bei der Gebietssuche mit (Dungeonquests nicht).", 1, 1, 1, true)
+		GameTooltip:AddLine("Fest auf Gruppe: Profil Gilde oder Gruppe je nach Mitspielern, Gruppenquests zählen bei der Gebietssuche mit (Dungeonquests nicht), auch ohne Gruppe. In der Automatik zählen sie nur in einer Gruppe.", 1, 1, 1, true)
 		modeLines("group", "solo", "fest Solo")
 		GameTooltip:Show()
 	end)
@@ -1003,6 +1310,7 @@ local function makeBar()
 		GameTooltip:AddLine("Dungeons für deine Stufe zum Anhaken. Polestar führt zu ihren Questgebern und zum Eingang, nach dem Lauf zum Abgeben.", 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
+	bar:SetShown(S().showBar and true or false)
 	refreshModeButtons()
 	return true
 end
@@ -1017,8 +1325,6 @@ end
 -- diese Quest und fuehrt hin (fertige Quest: zum Abgeben). Nach dem Abgeben oder Entfokussieren wird der
 -- Reiter geschlossen und der vorige Guide wieder gewaehlt.
 ---------------------------------------------------------------------------
-
-local focus = {}
 
 local function tabIndexOf(gid)
 	local E = Polestar.Engine
@@ -1039,6 +1345,7 @@ local function endFocus()
 end
 
 local function focusQuest(questId)
+	if not S().questieFocus then return end
 	local ns = Polestar
 	if type(questId) ~= "number" or not (ns and ns.Lookup and ns.Lookup.Guide and ns.Engine and ns.Engine.GetTabs) then return end
 	if questId == focus.quest then return end
@@ -1057,9 +1364,9 @@ local function focusQuest(questId)
 	if gid then
 		focus.gid, focus.quest, focus.own = gid, questId, not had[gid]
 	elseif err == "tabs" then
-		print(TAG .. "Alle sechs Polestar-Reiter sind belegt - schließ einen, dann führt Polestar zur Questie-Quest.")
+		say("error", "Alle sechs Polestar-Reiter sind belegt - schließ einen, dann führt Polestar zur Questie-Quest.")
 	else
-		print(TAG .. "Zu dieser Quest kann Polestar nicht führen (" .. tostring(err) .. ").")
+		say("error", "Zu dieser Quest kann Polestar nicht führen (" .. tostring(err) .. ").")
 	end
 end
 
@@ -1074,6 +1381,362 @@ local function hookQuestie()
 		focusQuest(questId)
 	end)
 	hooksecurefunc(TU, "UnFocus", endFocus)
+end
+
+---------------------------------------------------------------------------
+-- Einstellungsseite (Interface - AddOns): Spalten Solo | Gruppe | Gildengruppe aus den Bausteinen des Spiels.
+-- Jede Aenderung wird sofort in S() geschrieben; settingsChanged() wendet sie an.
+---------------------------------------------------------------------------
+
+local SET_NAME = "Sarevoc's PoleStar SoftGuider"
+local STATES = { "solo", "group", "guild" }
+local STATE_TITLE = { solo = "Solo", group = "Gruppe", guild = "Gildengruppe" }
+local COLX = { 278, 418, 558 } -- linke Kante der drei Spaltenzellen
+local CELL = 56                -- Mitte einer Zelle von ihrer linken Kante
+local ROWH = 28
+local PS_KEYS = { psGroup = true, psLost = true, psWait = true }
+
+local PS_ITEMS = { { value = "skip", text = "Weglassen" }, { value = "ask", text = "Fragen" }, { value = "do", text = "Machen" } }
+-- behavior.lostQuests kennt kein "do", sondern "back" (die Route geht zurueck).
+local PS_LOST_ITEMS = { { value = "skip", text = "Weglassen" }, { value = "ask", text = "Fragen" }, { value = "back", text = "Zurückholen" } }
+local CHAT_ITEMS = { { value = "important", text = "Wichtige" }, { value = "all", text = "Alle" }, { value = "none", text = "Keine" } }
+
+-- Profile zur Auswahl: die drei Standardnamen plus alle, die Polestar kennt.
+local function profileItems()
+	local list, seen = {}, {}
+	local function add(n)
+		if type(n) == "string" and not seen[n] then
+			seen[n] = true
+			list[#list + 1] = { value = n, text = n }
+		end
+	end
+	add("Default"); add("Gruppe"); add("Gilde")
+	local P = Polestar and Polestar.Profiles
+	if P and P.List then
+		local ok, names = pcall(P.List)
+		if ok and type(names) == "table" then
+			for _, n in ipairs(names) do add(n) end
+		end
+	end
+	return list
+end
+
+local function settingsChanged()
+	lastState = nil
+	apply()
+	refreshBar()
+end
+
+-- Ein Polestar-Wert einer Spalte wurde geaendert: Merkzeichen ihres Profils loeschen, bei aktivem Profil gleich setzen.
+local function setupChanged(state)
+	local c = S().modes[state]
+	local name = c and (c.profile or PROFILE[state])
+	local acc = acct()
+	if name and type(acc.setup) == "table" then acc.setup[name] = nil end
+	applySetup()
+end
+
+-- cols: je Spalte "1" (gibt es) oder "0" ("-"); kind: check, num, drop.
+local ROWS = {
+	{ section = "Quests suchen", heads = true },
+	{ key = "soloQuests", kind = "check", cols = "111", label = "Allein machbare Quests",
+		tip = "Normale Quests ohne Elite-Gegner. Der Grundstock jeder Suche.", rec = "überall an" },
+	{ key = "groupQuests", kind = "check", cols = "111", label = "Elite- und Gruppenquests",
+		tip = "Quests mit Elite-Gegnern oder empfohlener Gruppengröße. Allein meist zu schwer.",
+		rec = "nur in Gruppe und Gildengruppe" },
+	{ key = "dungeonQuests", kind = "check", cols = "111", label = "Dungeonquests",
+		tip = "Quests, die in einen Dungeon führen. Die sammelt der Knopf \"Dungeon\" gezielt für einen Lauf.",
+		rec = "aus" },
+	{ key = "memberFirst", kind = "check", cols = "011", label = "Was Mitspieler schon haben, zuerst",
+		tip = "Quests, die ein Mitspieler schon im Questlog hat, stehen vorn in der Route.", rec = "an" },
+	{ key = "bandAll", kind = "check", cols = "011", label = "Stufe passt für alle Mitspieler",
+		tip = "Eine Quest zählt nur, wenn sie für keinen grau ist und für keinen zu hoch.", rec = "an" },
+	{ key = "above", kind = "num", cols = "111", lo = 0, hi = 10, step = 1, label = "Höchstens Stufen über mir",
+		tip = "Bis zu so vielen Stufen über dir, in der Gruppe über dem Niedrigsten. In der Gruppe ist eine Stufe mehr voreingestellt, weil ihr zusammen schneller seid.",
+		rec = "Solo 3, Gruppe 4" },
+	{ section = "Gebiet", heads = true },
+	{ key = "suggestBetter", kind = "check", cols = "111", label = "Besseres Gebiet vorschlagen",
+		tip = "Ist das Gebiet abgespielt oder zu dünn, fragt \"Gebiet prüfen\", ob es woanders weitergehen soll.",
+		rec = "an" },
+	{ key = "worn", kind = "num", cols = "111", lo = 50, hi = 95, step = 5, suffix = " %", label = "Abgespielt ab % erledigt",
+		tip = "Ab diesem Anteil erledigter Quests gilt ein Gebiet als abgespielt.", rec = "75" },
+	{ key = "minHere", kind = "num", cols = "111", lo = 1, hi = 15, step = 1, label = "Mindestens passende Quests",
+		tip = "Gibt es in einem Gebiet weniger passende Quests, gilt es als zu dünn.", rec = "5" },
+	{ key = "otherCont", kind = "check", cols = "111", label = "Auch andere Kontinente",
+		tip = "Bei der Gebietswahl auch Gebiete auf anderen Kontinenten anbieten, mit kleinem Abschlag.", rec = "an" },
+	{ key = "autoCheck", kind = "check", cols = "111", label = "Neues Gebiet selbst prüfen",
+		tip = "Prüft beim Betreten eines Gebiets ohne Klick, meldet im Chat und ändert keine Reiter.", rec = "aus" },
+	{ section = "Gruppe", heads = true },
+	{ key = "leadSend", kind = "check", cols = "011", label = "Als Gruppenführer Gebiet vorgeben",
+		tip = "Mitspieler mit SoftGuider bekommen eine Frage.", rec = "an" },
+	{ key = "leadAsk", kind = "check", cols = "011", label = "Vorgabe des Führers: Mitmachen?",
+		tip = "Fragt dich, ob du bei der Vorgabe des Gruppenführers mitmachst.", rec = "an" },
+	{ key = "leadAuto", kind = "check", cols = "011", label = "Vorgabe ohne Frage übernehmen",
+		tip = "Die Vorgabe des Führers gilt sofort, ohne Frage. Nur für feste Gruppen.", rec = "aus" },
+	{ key = "psWait", kind = "check", cols = "011", label = "Polestar wartet auf Mitspieler",
+		tip = "Schaltet Polestars Einstellung party.waitForGroup. Wirkt nur mit Polestar bei den Mitspielern.", rec = "an" },
+	{ section = "Polestar", heads = true },
+	{ key = "profile", kind = "drop", cols = "111", items = profileItems, label = "Profil",
+		tip = "Das Polestar-Profil, das in dieser Spielweise gilt.", rec = "Default / Gruppe / Gilde" },
+	{ key = "psGroup", kind = "drop", cols = "111", items = PS_ITEMS, label = "Gruppenquests in Polestar",
+		tip = "Setzt Polestars Einstellung behavior.groupQuests: Weglassen (skip), Fragen (ask) oder Machen (do).",
+		rec = "Solo Weglassen, Gruppe Fragen, Gildengruppe Machen" },
+	{ key = "psLost", kind = "drop", cols = "111", items = PS_LOST_ITEMS, label = "Abgebrochene Quests in Polestar",
+		tip = "Was Polestars Route mit einer abgebrochenen Quest tut: Weglassen übergeht sie, Fragen lässt das Fenster fragen, Zurückholen geht zurück zu ihr.",
+		rec = "Weglassen" },
+}
+
+-- Allgemein: eine Einstellung fuer alle Spalten.
+local GENERAL = {
+	{ key = "closeTabs", label = "Beim Gebietswechsel Reiter schließen",
+		tip = "Beim Wechsel in ein neues Gebiet schließt SoftGuider die anderen Polestar-Reiter (unter Zuletzt geschlossen wieder zu holen).",
+		rec = "an" },
+	{ key = "keepRoute", label = "Levelroute dabei behalten",
+		tip = "Beim Schließen der Reiter bleibt die Levelroute offen.", rec = "aus" },
+	{ key = "tidyLogin", label = "Doppelte Reiter beim Einloggen schließen",
+		tip = "Schließt beim Einloggen doppelte Gebiet-Reiter.", rec = "an" },
+	{ key = "rememberDropped", label = "Abgebrochene Quests merken",
+		tip = "Abgebrochene Quests werden nicht wieder vorgeschlagen.", rec = "an" },
+	{ key = "rememberRepeat", label = "Erledigte Wiederholbare merken",
+		tip = "Abgegebene wiederholbare Quests werden nicht wieder vorgeschlagen.", rec = "an" },
+	{ key = "questieFocus", label = "Questie-Fokus führt Polestar",
+		tip = "Fokussierst du eine Quest in Questie, führt Polestar zu genau dieser Quest.", rec = "an" },
+	{ key = "showBar", label = "Knopfleiste anzeigen",
+		tip = "Zeigt die Knopfleiste unter dem Polestar-Fenster (samt Neu-laden-Knopf).", rec = "an" },
+}
+local CHAT_TIP = { title = "Chatmeldungen",
+	text = "Welche Meldungen SoftGuider im Chat zeigt: Wichtige (Ergebnisse und Fehler), Alle oder Keine (dann nur Fehler).",
+	rec = "Wichtige" }
+
+local function showTip(self)
+	local t = self.tipData
+	if not t then return end
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:AddLine(t.title, 1, 1, 1)
+	GameTooltip:AddLine(t.text, nil, nil, nil, true)
+	if t.rec then GameTooltip:AddLine("Empfohlen: " .. t.rec, 0.12, 1, 0, true) end
+	GameTooltip:Show()
+end
+
+local function hideTip() GameTooltip:Hide() end
+
+local function tipOn(f, t)
+	f.tipData = t
+	f:HookScript("OnEnter", showTip)
+	f:HookScript("OnLeave", hideTip)
+end
+
+local function buildSettings()
+	local canvas = CreateFrame("Frame")
+	local scroll = CreateFrame("ScrollFrame", nil, canvas, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", 4, -4)
+	scroll:SetPoint("BOTTOMRIGHT", -26, 4)
+	local content = CreateFrame("Frame", nil, scroll)
+	content:SetSize(700, 900)
+	scroll:SetScrollChild(content)
+	local refreshers = {}
+	local function refreshAll()
+		for _, f in ipairs(refreshers) do f() end
+	end
+
+	local function label(text, x, y, width, font)
+		local fs = content:CreateFontString(nil, "ARTWORK", font or "GameFontHighlight")
+		fs:SetPoint("TOPLEFT", content, "TOPLEFT", x, y)
+		fs:SetWidth(width)
+		fs:SetJustifyH("LEFT")
+		if fs.SetWordWrap then fs:SetWordWrap(false) end
+		fs:SetText(text)
+		return fs
+	end
+
+	local function centered(text, x, y, font)
+		local fs = content:CreateFontString(nil, "ARTWORK", font)
+		fs:SetPoint("TOP", content, "TOPLEFT", x, y)
+		fs:SetText(text)
+		return fs
+	end
+
+	local function makeCheck(x, y, get, set, tip)
+		local cb = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
+		cb:SetScale(0.8)
+		cb:SetPoint("TOPLEFT", content, "TOPLEFT", x / 0.8, y / 0.8)
+		cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
+		tipOn(cb, tip)
+		refreshers[#refreshers + 1] = function() cb:SetChecked(get() and true or false) end
+	end
+
+	local function makeStepper(x, y, get, set, r, tip)
+		local f = CreateFrame("Frame", nil, content)
+		f:SetSize(84, 22)
+		f:SetPoint("TOPLEFT", content, "TOPLEFT", x, y)
+		f:EnableMouse(true)
+		tipOn(f, tip)
+		local txt = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+		txt:SetPoint("CENTER")
+		local function show() txt:SetText((tonumber(get()) or r.lo) .. (r.suffix or "")) end
+		local function button(tex, side, delta)
+			local b = CreateFrame("Button", nil, f)
+			b:SetSize(22, 22)
+			b:SetPoint(side)
+			b:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-" .. tex .. "-Up")
+			b:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-" .. tex .. "-Down")
+			b:SetScript("OnClick", function()
+				local v = (tonumber(get()) or r.lo) + delta * r.step
+				set(math.max(r.lo, math.min(r.hi, v)))
+				show()
+			end)
+			tipOn(b, tip)
+		end
+		button("PrevPage", "LEFT", -1)
+		button("NextPage", "RIGHT", 1)
+		refreshers[#refreshers + 1] = show
+	end
+
+	local ddCount = 0
+	local function makeDrop(x, y, items, get, set, tip)
+		ddCount = ddCount + 1
+		local name = "SarevocSoftGuiderSettingsDD" .. ddCount
+		local dd = CreateFrame("Frame", name, content, "UIDropDownMenuTemplate")
+		dd:SetPoint("TOPLEFT", content, "TOPLEFT", x - 16, y + 4)
+		UIDropDownMenu_SetWidth(dd, 96)
+		local function list() return type(items) == "function" and items() or items end
+		local function textOf(v)
+			for _, it in ipairs(list()) do
+				if it.value == v then return it.text end
+			end
+			return tostring(v)
+		end
+		UIDropDownMenu_Initialize(dd, function()
+			for _, it in ipairs(list()) do
+				local info = UIDropDownMenu_CreateInfo and UIDropDownMenu_CreateInfo() or {}
+				info.text = it.text
+				info.value = it.value
+				info.checked = get() == it.value
+				info.func = function()
+					set(it.value)
+					UIDropDownMenu_SetText(dd, it.text)
+				end
+				UIDropDownMenu_AddButton(info)
+			end
+		end)
+		tipOn(dd, tip)
+		local btn = _G[name .. "Button"] or dd.Button
+		if btn then tipOn(btn, tip) end
+		refreshers[#refreshers + 1] = function() UIDropDownMenu_SetText(dd, textOf(get())) end
+	end
+
+	local function hitFrame(x, y, w, tip)
+		local f = CreateFrame("Frame", nil, content)
+		f:SetSize(w, ROWH)
+		f:SetPoint("TOPLEFT", content, "TOPLEFT", x, y)
+		f:EnableMouse(true)
+		tipOn(f, tip)
+	end
+
+	local y = -8
+	label(SET_NAME, 8, y, 500, "GameFontNormalLarge")
+	y = y - 36
+	for _, r in ipairs(ROWS) do
+		if r.section then
+			y = y - 8
+			label(r.section, 8, y, 260, "GameFontNormal")
+			if r.heads then
+				for i, st in ipairs(STATES) do centered(STATE_TITLE[st], COLX[i] + CELL, y, "GameFontNormal") end
+			end
+			y = y - 24
+		else
+			local tip = { title = r.label, text = r.tip, rec = r.rec }
+			hitFrame(0, y, 690, tip)
+			label(r.label, 8, y - 8, 260)
+			for i, st in ipairs(STATES) do
+				local x = COLX[i]
+				if r.cols:sub(i, i) == "1" then
+					local function get() return S().modes[st][r.key] end
+					local function set(v)
+						S().modes[st][r.key] = v
+						if PS_KEYS[r.key] then setupChanged(st) end
+						settingsChanged()
+					end
+					if r.kind == "check" then
+						makeCheck(x + CELL - 13, y - 1, get, set, tip)
+					elseif r.kind == "num" then
+						makeStepper(x + CELL - 42, y - 3, get, set, r, tip)
+					else
+						makeDrop(x, y, r.items, get, set, tip)
+					end
+				else
+					centered("-", x + CELL, y - 8, "GameFontDisable")
+				end
+			end
+			y = y - ROWH
+		end
+	end
+
+	y = y - 8
+	label("Allgemein", 8, y, 260, "GameFontNormal")
+	y = y - 24
+	for i, g in ipairs(GENERAL) do
+		local right = i > 4
+		local x = right and 350 or 8
+		local gy = y - ((right and i - 5 or i - 1) * ROWH)
+		local tip = { title = g.label, text = g.tip, rec = g.rec }
+		hitFrame(x, gy, 330, tip)
+		label(g.label, x + 28, gy - 8, 295)
+		makeCheck(x, gy - 1, function() return S()[g.key] end, function(v)
+			S()[g.key] = v
+			settingsChanged()
+		end, tip)
+	end
+	y = y - 4 * ROWH
+	local chatTip = CHAT_TIP
+	hitFrame(0, y, 690, chatTip)
+	label("Chatmeldungen", 8, y - 8, 260)
+	makeDrop(COLX[1], y, CHAT_ITEMS, function() return S().chat end, function(v)
+		S().chat = v
+		settingsChanged()
+	end, chatTip)
+	y = y - ROWH - 12
+
+	local reset = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+	reset:SetSize(190, 24)
+	reset:SetPoint("TOPLEFT", content, "TOPLEFT", 8, y)
+	reset:SetText("Empfohlene Einstellungen")
+	reset:SetScript("OnClick", function()
+		local acc = acct()
+		acc.settings = copyOf(DEFAULTS)
+		acc.setup = {}
+		S()
+		refreshAll()
+		settingsChanged()
+	end)
+	tipOn(reset, { title = "Empfohlene Einstellungen",
+		text = "Setzt alle Einstellungen dieser Seite auf die empfohlenen Werte zurück." })
+	y = y - 40
+	content:SetHeight(-y + 10)
+
+	-- Passt die Seite nicht in die Breite des Einstellungsfensters, wird sie verkleinert statt abgeschnitten.
+	local function fit()
+		local w = scroll:GetWidth()
+		if w and w > 0 then content:SetScale(math.min(1, w / 700)) end
+	end
+	canvas:SetScript("OnShow", function()
+		fit()
+		refreshAll()
+	end)
+	canvas:SetScript("OnSizeChanged", fit)
+	return canvas
+end
+
+-- Seite bei Blizzards Einstellungen anmelden (Canvas wie bei Polestar); fehlt die Schnittstelle, gibt es keine Seite.
+local function registerSettings()
+	if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
+	local ok, canvas = pcall(buildSettings)
+	if not (ok and canvas) then
+		say("error", "Einstellungsseite konnte nicht gebaut werden (" .. tostring(canvas) .. ").")
+		return
+	end
+	local ok2, category = pcall(Settings.RegisterCanvasLayoutCategory, canvas, SET_NAME)
+	if ok2 and category then pcall(Settings.RegisterAddOnCategory, category) end
 end
 
 local setup = CreateFrame("Frame")
@@ -1094,6 +1757,7 @@ setup:SetScript("OnEvent", function(_, event, name)
 		end
 		C_Timer.After(2, waitForWindow)
 		hookQuestie()
+		registerSettings()
 	elseif event == "QUEST_TURNED_IN" and focus.quest and name == focus.quest then
 		C_Timer.After(1, endFocus)
 	end

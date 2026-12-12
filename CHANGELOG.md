@@ -1,5 +1,22 @@
 # Änderungen
 
+## 1.1.0 - 2026-12-12
+
+- **Einstellungsseite** unter Spielmenü - Optionen - AddOns: Haken und Werte je Spielweise (Solo, Gruppe,
+  Gildengruppe), Tooltip an jeder Zeile, alles ab Werk auf den empfohlenen Werten. Der Knopf "Empfohlene
+  Einstellungen" setzt zurück.
+- **Spielen in der Gruppe:** Eine Quest zählt nur, wenn sie für keinen grau und für keinen zu hoch ist. In der
+  Automatik zählen in einer Gruppe Elite- und Gruppenquests mit. Quests, die ein Mitspieler schon hat, kommen
+  zuerst.
+- **Gruppenführer gibt das Gebiet vor:** Mitspieler mit SoftGuider bekommen die Frage "Mitmachen?".
+- **Reiter:** Beim Wechsel in ein neues Gebiet schließen die anderen Polestar-Reiter (bei Polestar unter
+  "Zuletzt geschlossen" wieder zu holen).
+- **Neu-laden-Knopf** mit den runden Pfeilen vorn in der Knopfleiste, wie `/reload`.
+- Neu und abschaltbar: neues Gebiet selbst prüfen, Vorgabe ohne Frage übernehmen, Levelroute behalten,
+  Knopfleiste ausblenden, Menge der Chatmeldungen.
+- Polestars Verhalten bei Gruppenquests, abgebrochenen Quests und "Warten auf Mitspieler" kommt jetzt aus den
+  Einstellungen und wird einmal neu gesetzt.
+
 ## 1.0.0 - 2026-12-12
 
 Erste öffentliche Fassung.

@@ -20,11 +20,15 @@ und Voreinstellungen.
 - Läuft die private Fassung (`JuPolestar`) mit, bleibt der SoftGuider aus.
 - Texte deutsch; als Striche nur `-` und `_`.
 
-## Was gebaut ist (1.0.0)
+## Was gebaut ist (1.1.0)
 
-Knöpfe "Gebiet prüfen", "Nächstes Gebiet", "Solo spielen", "Gruppe", "Dungeon"; Profilumschaltung nach Lage
-oder fest; Merkliste; Questie-Fokus; ein Reiter je Gebiet; einmalige Ansicht. Einzelheiten in `README.md`,
-Fundorte im Code in `CODEMAP.csv`.
+Knöpfe "Neu laden", "Gebiet prüfen", "Nächstes Gebiet", "Solo spielen", "Gruppe", "Dungeon"; Profilumschaltung
+nach Lage oder fest; Merkliste; Questie-Fokus; ein Reiter je Gebiet, andere schließen beim Gebietswechsel;
+einmalige Ansicht; Gruppenspiel mit Stufe für alle und Gebietsvorgabe des Gruppenführers; Einstellungsseite mit
+Spalten Solo, Gruppe, Gildengruppe. Einzelheiten in `README.md`, Fundorte im Code in `CODEMAP.csv`.
+
+Im Spiel noch nicht geprüft: Breite der Einstellungsseite und der Auswahlfelder, `C_QuestLog.IsUnitOnQuest`
+auf dem Forever-Client.
 
 ## Offen
 
