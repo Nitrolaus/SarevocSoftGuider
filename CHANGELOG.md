@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.1.5 - 2026-12-12
+
+- Zahnrad-Knopf unter den grünen Pfeilen: öffnet die Einstellungsseite.
+
 ## 1.1.4 - 2026-12-12
 
 - Neu-laden-Knopf: Die grünen Pfeile sind dicker und haben einen dunklen Rand, damit sie auf jedem Untergrund

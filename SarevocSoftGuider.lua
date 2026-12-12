@@ -89,6 +89,7 @@ local turnedIn = {}
 local PREFIX = "SoftGuider"
 local lastSentMap, lastCount, lastResend = nil, 0, -1000
 local handleAddon, handleRoster, autoCheckZone -- unten gesetzt, sobald openZone steht
+local settingsCategory -- die Einstellungsseite; setzt registerSettings, der Zahnrad-Knopf oeffnet sie
 
 local function guildInGroup()
 	if not IsInGuild() then return false end
@@ -1211,6 +1212,17 @@ local function openDungeons()
 	f:Show()
 end
 
+-- Zahnrad-Knopf: oeffnet die eigene Einstellungsseite (Optionen - AddOns); im Kampf sperrt das Spiel das Fenster.
+local function openSettings()
+	if not (settingsCategory and Settings and Settings.OpenToCategory) then
+		say("error", "Die Einstellungsseite gibt es hier nicht (Spielmenü - Optionen - AddOns).")
+		return
+	end
+	if InCombatLockdown() then say("error", "Im Kampf lassen sich die Einstellungen nicht öffnen."); return end
+	local id = settingsCategory.GetID and settingsCategory:GetID() or settingsCategory.ID
+	if not pcall(Settings.OpenToCategory, id) then say("error", "Die Einstellungsseite ließ sich nicht öffnen.") end
+end
+
 local function makeBar()
 	local gf = _G.PolestarGuideFrame
 	if bar or not gf then return bar ~= nil end
@@ -1267,6 +1279,29 @@ local function makeBar()
 		GameTooltip:Show()
 	end)
 	rl:SetScript("OnLeave", GameTooltip_Hide)
+	-- Zahnrad unter den Pfeilen (Spielbild, golden wie die Knopfschrift, dunkler Rand): oeffnet die Einstellungen.
+	local gear = CreateFrame("Button", nil, bar)
+	gear:SetSize(22, 22)
+	gear:SetPoint("TOPLEFT", 0, -25)
+	local function cog(layer, size, r, g, b, a)
+		local t = gear:CreateTexture(nil, layer)
+		t:SetTexture("Interface\\WorldMap\\Gear_64.png")
+		t:SetTexCoord(0, 0.5, 0, 0.5)
+		t:SetVertexColor(r, g, b, a)
+		t:SetSize(size, size)
+		t:SetPoint("CENTER")
+	end
+	cog("BORDER", 19, 0, 0, 0, 0.9)
+	cog("ARTWORK", 16, 1, 0.82, 0, 1)
+	gear:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	gear:SetScript("OnClick", openSettings)
+	gear:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:AddLine("Einstellungen")
+		GameTooltip:AddLine("Öffnet die Einstellungsseite: wie der SoftGuider allein, in der Gruppe und in der Gildengruppe sucht und führt.", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	gear:SetScript("OnLeave", GameTooltip_Hide)
 	local n = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
 	n:SetSize(132, 22)
 	n:SetPoint("TOPLEFT", 186, -1)
@@ -1326,7 +1361,7 @@ local function makeBar()
 			GameTooltip:AddLine("Jetzt: " .. (m == other and otherText or "Automatik nach Gruppe"), 1, 1, 1, true)
 		end
 	end
-	soloBtn = modeButton("Solo spielen", 104, 0)
+	soloBtn = modeButton("Solo spielen", 104, 24)
 	soloBtn:SetScript("OnClick", function()
 		if db().mode == "solo" then setMode(nil) else setMode("solo") end
 	end)
@@ -1337,7 +1372,7 @@ local function makeBar()
 		modeLines("solo", "group", "fest Gruppe")
 		GameTooltip:Show()
 	end)
-	groupBtn = modeButton("Gruppe", 104, 106)
+	groupBtn = modeButton("Gruppe", 90, 130)
 	groupBtn:SetScript("OnClick", function()
 		if db().mode == "group" then setMode(nil) else setMode("group") end
 	end)
@@ -1348,7 +1383,7 @@ local function makeBar()
 		modeLines("group", "solo", "fest Solo")
 		GameTooltip:Show()
 	end)
-	local dg = modeButton("Dungeon", 106, 212)
+	local dg = modeButton("Dungeon", 96, 222)
 	dg:SetScript("OnClick", openDungeons)
 	dg:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1793,7 +1828,10 @@ local function registerSettings()
 		return
 	end
 	local ok2, category = pcall(Settings.RegisterCanvasLayoutCategory, canvas, SET_NAME)
-	if ok2 and category then pcall(Settings.RegisterAddOnCategory, category) end
+	if ok2 and category then
+		pcall(Settings.RegisterAddOnCategory, category)
+		settingsCategory = category
+	end
 end
 
 local setup = CreateFrame("Frame")

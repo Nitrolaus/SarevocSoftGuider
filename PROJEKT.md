@@ -21,9 +21,9 @@ und Voreinstellungen.
 - Läuft die private Fassung (`JuPolestar`) mit, bleibt der SoftGuider aus.
 - Texte deutsch; als Striche nur `-` und `_`.
 
-## Was gebaut ist (1.1.4)
+## Was gebaut ist (1.1.5)
 
-Knöpfe "Neu laden", "Gebiet prüfen", "Nächstes Gebiet", "Solo spielen", "Gruppe", "Dungeon"; Profilumschaltung
+Knöpfe "Neu laden", "Einstellungen" (Zahnrad), "Gebiet prüfen", "Nächstes Gebiet", "Solo spielen", "Gruppe", "Dungeon"; Profilumschaltung
 nach Lage oder fest; Merkliste; Questie-Fokus; ein Reiter je Gebiet, andere schließen, sobald ein Gebiet läuft;
 einmalige Ansicht; Gruppenspiel mit Stufe für alle und Gebietsvorgabe des Gruppenführers; Einstellungsseite mit
 Spalten Solo, Gruppe, Gildengruppe. Einzelheiten in `README.md`, Fundorte im Code in `CODEMAP.csv`.
