@@ -21,7 +21,7 @@ und Voreinstellungen.
 - Läuft die private Fassung (`JuPolestar`) mit, bleibt der SoftGuider aus.
 - Texte deutsch; als Striche nur `-` und `_`.
 
-## Was gebaut ist (1.1.7)
+## Was gebaut ist (1.1.8)
 
 Knöpfe "Neu laden", "Einstellungen" (Zahnrad), "Gebiet prüfen", "Nächstes Gebiet", "Solo spielen", "Gruppe", "Dungeon"; Profilumschaltung
 nach Lage oder fest; Merkliste; Questie-Fokus; ein Reiter je Gebiet, andere schließen, sobald ein Gebiet läuft;

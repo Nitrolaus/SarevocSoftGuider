@@ -91,11 +91,11 @@ Anleitung installieren. Danach liegt in `AddOns` ein Ordner `Polestar`.
 ### 3. Den SoftGuider installieren
 
 1. Unter [Releases](../../releases/latest) bei "Assets" die Datei `SarevocSoftGuider-<Fassung>.zip` laden,
-   zum Beispiel `SarevocSoftGuider-1.1.7.zip`.
+   zum Beispiel `SarevocSoftGuider-1.1.8.zip`.
    Nicht den grünen Knopf "Code" und nicht "Source code" nehmen: Darin stecken Entwicklerdateien, und der
    Ordner heißt so, dass WoW ihn nicht lädt.
 2. Die ZIP mit Rechtsklick und "Alle extrahieren" entpacken. Als Ziel den AddOns-Ordner wählen und dabei den
-   Namen löschen, den Windows hinten anhängt (`\SarevocSoftGuider-1.1.7`). Das Ziel endet also auf
+   Namen löschen, den Windows hinten anhängt (`\SarevocSoftGuider-1.1.8`). Das Ziel endet also auf
    `\Interface\AddOns`.
 3. Nachsehen, ob es stimmt. Richtig ist:
 
@@ -103,7 +103,7 @@ Anleitung installieren. Danach liegt in `AddOns` ein Ordner `Polestar`.
    AddOns\SarevocSoftGuider\SarevocSoftGuider.toc
    ```
 
-   Liegt dazwischen ein Ordner zu viel, etwa `AddOns\SarevocSoftGuider-1.1.7\SarevocSoftGuider\...`, schieb
+   Liegt dazwischen ein Ordner zu viel, etwa `AddOns\SarevocSoftGuider-1.1.8\SarevocSoftGuider\...`, schieb
    den inneren Ordner `SarevocSoftGuider` direkt nach `AddOns` und lösch den leeren äußeren.
 
 ### 4. Im Spiel einschalten
@@ -148,7 +148,7 @@ du kannst alles in Polestars Einstellungen wieder ändern.
   Einstellungsseite, setzt der SoftGuider ihn neu.
 - Die Ansicht einmal je Profil: transparent, Farbschema Nacht, Größe 85 %, Breite 346, Sternenpfad,
   aufgeräumtes Fenster (kein Hinweis "überlevelt", erledigte Ziele in einer Zeile, ohne Plan-Zeile und ohne
-  "Noch offen").
+  "Noch offen"), Dungeon-Fenster ohne Hintergrund.
 
 ## Befehle
 

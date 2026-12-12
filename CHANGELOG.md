@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.1.8 - 2026-12-12
+
+- Polestars Dungeon-Fenster (Quests hier) ist durchsichtig: ohne Hintergrund und Rand, die Schrift mit Umriss. Das setzt der SoftGuider einmal je Profil; in Polestars Einstellungen unter Aussehen, Tracker lässt es sich wieder ändern.
+
 ## 1.1.7 - 2026-12-12
 
 - Dungeon-Modus: Ist ein Dungeon angehakt, springt der grüne Haken auf den Knopf Dungeon und alle anderen Reiter gehen zu. Solo spielen, Gruppe und jedes Gebiet beenden den Modus.

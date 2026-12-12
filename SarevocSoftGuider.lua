@@ -116,7 +116,7 @@ end
 
 -- Polestar-Ansicht wie beim Autor (transparent, Nacht, Sterne, aufgeraeumt), einmal je Profil gesetzt,
 -- danach in Polestars Einstellungen frei umstellbar. Neue Fassung: LOOK_VERSION erhoehen.
-local LOOK_VERSION = 1
+local LOOK_VERSION = 2
 local LOOK = {
 	["ui.outlevelNotice"] = false,      -- Banner "fuer diesen Guide ueberlevelt"
 	["guideWindow.foldDone"] = true,    -- erledigte Ziele zu einer Zeile buendeln
@@ -130,6 +130,8 @@ local LOOK = {
 	["nav.lineStyle"] = "sparkle",
 	["nav.worldTrail"] = true,
 }
+-- Stand 2 (12.12.2026): Polestars Dungeon-Fenster ("Quests hier") ohne Hintergrund und Rand, Schrift mit Umriss.
+local LOOK_2 = { ["trackers.dungeon.style"] = "transparent" }
 
 local function applyLook()
 	local ns, P = Polestar, Polestar and Polestar.Profiles
@@ -137,9 +139,14 @@ local function applyLook()
 	local name = P.Active() or "?"
 	local acc = SarevocSoftGuiderDB
 	acc.look = type(acc.look) == "table" and acc.look or {}
-	if (acc.look[name] or 0) < LOOK_VERSION then
-		for k, v in pairs(LOOK) do
-			if ns.Get(k) ~= v then ns.Set(k, v) end
+	local have = acc.look[name] or 0
+	if have < LOOK_VERSION then
+		for _, stand in ipairs({ { 1, LOOK }, { 2, LOOK_2 } }) do
+			if have < stand[1] then
+				for k, v in pairs(stand[2]) do
+					if ns.Get(k) ~= v then ns.Set(k, v) end
+				end
+			end
 		end
 		acc.look[name] = LOOK_VERSION
 	end
