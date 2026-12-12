@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.1.7 - 2026-12-12
+
+- Dungeon-Modus: Ist ein Dungeon angehakt, springt der grüne Haken auf den Knopf Dungeon und alle anderen Reiter gehen zu. Solo spielen, Gruppe und jedes Gebiet beenden den Modus.
+- Ein Dungeon ohne Quests für dich lässt sich jetzt wählen und spielen: Er bekommt einen eigenen Reiter mit dem Weg zum Eingang. Die Liste zeigt auch Dungeons, für die du keine Quests hast.
+- Das Dungeon-Fenster führt mit einem Knopf Zum Dungeon; das Anhaken selbst setzt schon alles um.
+
 ## 1.1.6 - 2026-12-12
 
 - Dungeon: "Quests einsammeln" und "Abgeben" im Dungeon-Fenster schließen alle anderen Reiter, auch Polestar-Routen. So bleibt nur das sichtbar, was für den Dungeon gilt. Die Reiter sind unter Polestars "Zuletzt geschlossen" wieder zu holen. Wer das nicht will, schaltet "Beim Gebietswechsel Reiter schließen" in den Einstellungen aus.

@@ -710,6 +710,46 @@ local function closeOtherTabs(keepGid, all)
 	say("all", n .. " andere Reiter geschlossen (Polestar: Zuletzt geschlossen).")
 end
 
+-- Dungeon-Modus: gilt, solange ein Dungeon angehakt ist und nichts anderes gewaehlt wurde.
+-- Der gruene Haken der Knopfleiste steht dann auf "Dungeon" und die anderen Reiter sind zu. Solo spielen, Gruppe
+-- und jedes Gebiet beenden ihn; die Auswahl selbst bleibt (Polestars Abgeben nach dem Lauf braucht sie).
+local DUNGEON_PLANNER = "sgdungeon"
+local modeRefresh -- gesetzt, sobald die Modusknoepfe stehen (refreshModeButtons)
+
+local function chosenDungeons()
+	local DS = Polestar and Polestar.UI and Polestar.UI.DungeonsSection
+	local ok, list = pcall(function() return DS.Choice.list() end)
+	return (ok and type(list) == "table") and list or {}
+end
+
+local function dungeonOn()
+	return (db().dungeon and #chosenDungeons() > 0) and true or false
+end
+
+local function setDungeonOn(on)
+	db().dungeon = on and true or nil
+	if modeRefresh then modeRefresh() end
+end
+
+-- Ein Dungeon ohne Quests zum Einsammeln: ein Reiter mit dem Weg zum Eingang (Planer, wie der des Gebiets).
+local function dungeonGuide(key)
+	local ns = Polestar
+	local Dg = ns and ns.Dungeons
+	if not (Dg and Dg.Load and Dg.Get and Dg.Load()) then return nil, "missing" end
+	local d = Dg.Get(key)
+	local e = d and d.entrance
+	if not (e and e.map and e.x and e.y) then return nil, "unknown" end
+	local enemy = Dg.EnemyEntrance and Dg.EnemyEntrance(key)
+	return {
+		title = "Dungeon: " .. d.name,
+		steps = { {
+			title = d.name,
+			note = enemy or "Keine Quests zum Einsammeln. Polestar führt dich zum Eingang.",
+			goals = { { t = "goto", text = d.name, map = e.map, x = e.x, y = e.y, f = e.f == "e" and "e" or nil, entrance = true, run = key } },
+		} },
+	}
+end
+
 local function noneMessage()
 	if grouped() then
 		return "Hier gibt es keine passenden Quests mehr, die ihr als Gruppe schafft."
@@ -718,6 +758,8 @@ local function noneMessage()
 end
 
 local function openZone(map)
+	-- Ein Gebiet zu spielen beendet den Dungeon-Modus.
+	if dungeonOn() then setDungeonOn(false) end
 	-- Hat Polestar fuer dieses Gebiet schon eine Route offen, gilt die (die Route bleibt erhalten).
 	local E = Polestar.Engine
 	local r = E and E.GetTabs and routeTab(map)
@@ -1057,14 +1099,18 @@ local function closeForPlayed()
 	closeOtherTabs(gid)
 end
 
-local bar, soloBtn, groupBtn
+local bar, soloBtn, groupBtn, dgBtn
 
 local function refreshModeButtons()
 	if not (bar and soloBtn and groupBtn) then return end
 	local m = SarevocSoftGuiderCharDB and SarevocSoftGuiderCharDB.mode
-	soloBtn:SetText((m == "solo" and READY or "") .. "Solo spielen")
-	groupBtn:SetText((m == "group" and READY or "") .. "Gruppe")
+	local dg = dungeonOn()
+	soloBtn:SetText((m == "solo" and not dg and READY or "") .. "Solo spielen")
+	groupBtn:SetText((m == "group" and not dg and READY or "") .. "Gruppe")
+	if dgBtn then dgBtn:SetText((dg and READY or "") .. "Dungeon") end
 end
+
+modeRefresh = refreshModeButtons
 
 -- Knopfleiste nach S().showBar zeigen oder verbergen (ganz, samt Neu-laden-Knopf); Modusknoepfe auffrischen.
 local function refreshBar()
@@ -1128,12 +1174,54 @@ local function makeDungeonFrame()
 	f.pick = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
 	f.pick:SetSize(140, 22)
 	f.pick:SetPoint("RIGHT", f.hand, "LEFT", -4, 0)
-	f.pick:SetText("Quests einsammeln")
+	f.pick:SetText("Zum Dungeon")
 	f.note = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	f.note:SetPoint("BOTTOMLEFT", 12, 14)
 	f.note:SetText("Die Auswahl gilt auch in Polestars Dungeon-Übersicht.")
 	dungeonFrame = f
 	return f
+end
+
+-- Zum Dungeon: Polestars Führung zu den Questgebern und zum Eingang. Hat keiner der gewählten Dungeons eine Quest
+-- zum Einsammeln, bekommt der erste einen eigenen Reiter mit dem Weg zum Eingang. Danach sind alle anderen Reiter
+-- zu und der grüne Haken steht auf "Dungeon". Gibt den Reiter zurueck, sonst nil.
+local function goDungeon()
+	local ns = Polestar
+	local Dg = ns and ns.Dungeons
+	local DS = ns and ns.UI and ns.UI.DungeonsSection
+	if not (Dg and Dg.PickUpAll and DS and DS.Picked and ns.Lookup and ns.Lookup.Guide) then
+		say("error", "Polestars Dungeon-Teil fehlt.")
+		return nil
+	end
+	local keys = DS.Picked()
+	if #keys == 0 then return nil end
+	setDungeonOn(true)
+	-- Sind alle sechs Reiter belegt, geht der letzte zu, damit Platz ist (unter Zuletzt geschlossen zu holen).
+	local function open(fn)
+		local gid, why = fn()
+		if not gid and why == "tabs" and S().closeTabs then
+			local E = ns.Engine
+			if E and E.GetTabs and E.CloseTab then E.CloseTab(#E.GetTabs(), false) end
+			gid, why = fn()
+		end
+		return gid, why
+	end
+	local gid, why = open(function() return Dg.PickUpAll(keys) end)
+	if not gid and why == "nothing" then
+		gid, why = open(function() return ns.Lookup.Guide(DUNGEON_PLANNER, keys[1]) end)
+		if gid == true then gid = "lookup/" .. DUNGEON_PLANNER .. "/" .. keys[1] end
+		if gid then
+			local d = Dg.Get and Dg.Get(keys[1])
+			say("important", (d and d.name or "Der Dungeon") .. ": keine Quests zum Einsammeln. Polestar führt dich zum Eingang.")
+		end
+	end
+	if not gid then
+		say("error", "Zum Dungeon ging nicht (" .. tostring(why) .. ").")
+		return nil
+	end
+	if ns.Set then pcall(ns.Set, "ui.shown", true) end
+	closeOtherTabs(gid, true)
+	return gid
 end
 
 local function openDungeons()
@@ -1161,8 +1249,7 @@ local function openDungeons()
 		local keep = DS.Choice.has(d.key)
 		if not keep and d.kind ~= "raid" and d.minLevel
 			and lvl >= (d.floor or d.minLevel) and lvl <= (d.maxLevel or d.minLevel)
-			and not (Dg.EnemyCapital and Dg.EnemyCapital(d.key, side))
-			and ((q[side] or 0) > 0 or ((q.A or 0) == 0 and (q.H or 0) == 0)) then
+			and not (Dg.EnemyCapital and Dg.EnemyCapital(d.key, side)) then
 			keep = true
 		end
 		if keep then
@@ -1183,12 +1270,11 @@ local function openDungeons()
 		f.hand:SetEnabled(any)
 	end
 	f.pick:SetScript("OnClick", function()
-		local gid = DS.PickUpAll()
-		if gid then closeOtherTabs(gid, true); f:Hide() end
+		if goDungeon() then f:Hide() end
 	end)
 	f.hand:SetScript("OnClick", function()
 		local gid = DS.HandInAll()
-		if gid then closeOtherTabs(gid, true); f:Hide() end
+		if gid then setDungeonOn(true); closeOtherTabs(gid, true); f:Hide() end
 	end)
 	for i, r in ipairs(f.rows) do
 		local d = list[i]
@@ -1202,6 +1288,7 @@ local function openDungeons()
 			r.check:SetScript("OnClick", function(self)
 				DS.Pick(d.key, self:GetChecked() and true or false)
 				updateButtons()
+				if #chosenDungeons() > 0 then goDungeon() else setDungeonOn(false) end
 			end)
 			r:Show()
 		else
@@ -1364,7 +1451,8 @@ local function makeBar()
 	end
 	soloBtn = modeButton("Solo spielen", 104, 24)
 	soloBtn:SetScript("OnClick", function()
-		if db().mode == "solo" then setMode(nil) else setMode("solo") end
+		if dungeonOn() then setDungeonOn(false); setMode("solo")
+		elseif db().mode == "solo" then setMode(nil) else setMode("solo") end
 	end)
 	soloBtn:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1375,7 +1463,8 @@ local function makeBar()
 	end)
 	groupBtn = modeButton("Gruppe", 90, 130)
 	groupBtn:SetScript("OnClick", function()
-		if db().mode == "group" then setMode(nil) else setMode("group") end
+		if dungeonOn() then setDungeonOn(false); setMode("group")
+		elseif db().mode == "group" then setMode(nil) else setMode("group") end
 	end)
 	groupBtn:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1384,12 +1473,13 @@ local function makeBar()
 		modeLines("group", "solo", "fest Solo")
 		GameTooltip:Show()
 	end)
-	local dg = modeButton("Dungeon", 96, 222)
+	dgBtn = modeButton("Dungeon", 96, 222)
+	local dg = dgBtn
 	dg:SetScript("OnClick", openDungeons)
 	dg:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine("Dungeon")
-		GameTooltip:AddLine("Dungeons für deine Stufe zum Anhaken. Polestar führt zu ihren Questgebern und zum Eingang, nach dem Lauf zum Abgeben. Beim Einsammeln und Abgeben schließt SoftGuider die anderen Reiter, damit nur das für den Dungeon zu sehen ist.", 1, 1, 1, true)
+		GameTooltip:AddLine("Dungeons für deine Stufe zum Anhaken. Ist einer angehakt, springt der grüne Haken hierher, alle anderen Reiter gehen zu, und Polestar führt zu den Questgebern und zum Eingang - hat der Dungeon keine Quests für dich, nur zum Eingang. Nach dem Lauf führt Abgeben zu den Abgaben. Solo spielen, Gruppe oder ein Gebiet beenden den Dungeon-Modus.", 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
 	bar:SetShown(S().showBar and true or false)
@@ -1404,7 +1494,9 @@ local function waitForWindow()
 		tidyAtLogin()
 		-- Neu-laden-Knopf: nach dem Neuladen das Gebiet neu pruefen.
 		local d = db()
-		if d.recheck then
+		if dungeonOn() then
+			d.recheck = nil
+		elseif d.recheck then
 			d.recheck = nil
 			C_Timer.After(1, checkZone)
 		else
@@ -1582,7 +1674,7 @@ local ROWS = {
 -- Allgemein: eine Einstellung fuer alle Spalten.
 local GENERAL = {
 	{ key = "closeTabs", label = "Beim Gebietswechsel Reiter schließen",
-		tip = "Beim Wechsel in ein neues Gebiet schließt SoftGuider die anderen Polestar-Reiter (unter Zuletzt geschlossen wieder zu holen). Dasselbe beim Einsammeln und Abgeben im Dungeon-Fenster.",
+		tip = "Beim Wechsel in ein neues Gebiet schließt SoftGuider die anderen Polestar-Reiter (unter Zuletzt geschlossen wieder zu holen). Dasselbe, wenn du einen Dungeon wählst.",
 		rec = "an" },
 	{ key = "keepRoute", label = "Levelroute dabei behalten",
 		tip = "Beim Schließen der Reiter bleibt die Levelroute offen.", rec = "aus" },
@@ -1843,6 +1935,7 @@ setup:SetScript("OnEvent", function(_, event, name)
 	if event == "ADDON_LOADED" and name == "SarevocSoftGuider" then
 		if Polestar and Polestar.Lookup and Polestar.Lookup.RegisterPlanner then
 			Polestar.Lookup.RegisterPlanner("sgzone", zoneGuide)
+			Polestar.Lookup.RegisterPlanner(DUNGEON_PLANNER, dungeonGuide)
 		end
 	elseif event == "PLAYER_LOGIN" then
 		if originalActive() then

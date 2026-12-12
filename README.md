@@ -17,7 +17,7 @@ Unter dem Polestar-Fenster erscheinen zwei Reihen Knöpfe:
 | **Nächstes Gebiet** | Zeigt die Gebiete, die für diesen Charakter am besten passen, mit Questzahl, Stufenbereich und Anteil schon erledigter Quests. Hak eines an, dann geht es dort weiter. "Fertig" blendet ein Gebiet für diesen Charakter aus, "Mag ich nicht" für alle Charaktere. Gebiete unter deiner Stufe kommen nie vor. |
 | **Solo spielen** | Fest auf Solo: Polestar-Profil "Default", es zählen nur Quests, die du allein schaffst - auch wenn du in einer Gruppe bist. |
 | **Gruppe** | Fest auf Gruppe: Profil "Gilde" oder "Gruppe" je nach Mitspielern; Elite- und Gruppenquests zählen mit, Dungeonquests nicht. |
-| **Dungeon** | Die Dungeons für deine Stufe zum Anhaken. "Quests einsammeln" führt zu allen Questgebern und zum Eingang, "Abgeben" nach dem Lauf zu den Abgaben. Dabei schließt SoftGuider die anderen Reiter, damit nur die Dungeon-Führung offen bleibt (unter Polestars "Zuletzt geschlossen" wieder zu holen). Die Auswahl ist dieselbe wie in Polestars Dungeon-Übersicht. |
+| **Dungeon** | Die Dungeons für deine Stufe zum Anhaken, auch solche ohne Quests für dich. Ist einer angehakt, springt der grüne Haken auf diesen Knopf, alle anderen Reiter gehen zu (unter Polestars "Zuletzt geschlossen" wieder zu holen), und Polestar führt zu den Questgebern und zum Eingang; hat der Dungeon keine Quests für dich, gibt es einen Reiter mit dem Weg zum Eingang. "Abgeben" führt nach dem Lauf zu den Abgaben. "Solo spielen", "Gruppe" und jedes Gebiet beenden den Dungeon-Modus. Die Auswahl ist dieselbe wie in Polestars Dungeon-Übersicht. |
 
 Der aktive Modus trägt einen grünen Haken. Noch ein Klick auf ihn schaltet zurück auf die **Automatik**:
 allein das Profil "Default", in einer Gruppe mit Gildenmitglied "Gilde", sonst "Gruppe". Im Kampf wird erst
@@ -91,11 +91,11 @@ Anleitung installieren. Danach liegt in `AddOns` ein Ordner `Polestar`.
 ### 3. Den SoftGuider installieren
 
 1. Unter [Releases](../../releases/latest) bei "Assets" die Datei `SarevocSoftGuider-<Fassung>.zip` laden,
-   zum Beispiel `SarevocSoftGuider-1.1.6.zip`.
+   zum Beispiel `SarevocSoftGuider-1.1.7.zip`.
    Nicht den grünen Knopf "Code" und nicht "Source code" nehmen: Darin stecken Entwicklerdateien, und der
    Ordner heißt so, dass WoW ihn nicht lädt.
 2. Die ZIP mit Rechtsklick und "Alle extrahieren" entpacken. Als Ziel den AddOns-Ordner wählen und dabei den
-   Namen löschen, den Windows hinten anhängt (`\SarevocSoftGuider-1.1.6`). Das Ziel endet also auf
+   Namen löschen, den Windows hinten anhängt (`\SarevocSoftGuider-1.1.7`). Das Ziel endet also auf
    `\Interface\AddOns`.
 3. Nachsehen, ob es stimmt. Richtig ist:
 
@@ -103,7 +103,7 @@ Anleitung installieren. Danach liegt in `AddOns` ein Ordner `Polestar`.
    AddOns\SarevocSoftGuider\SarevocSoftGuider.toc
    ```
 
-   Liegt dazwischen ein Ordner zu viel, etwa `AddOns\SarevocSoftGuider-1.1.6\SarevocSoftGuider\...`, schieb
+   Liegt dazwischen ein Ordner zu viel, etwa `AddOns\SarevocSoftGuider-1.1.7\SarevocSoftGuider\...`, schieb
    den inneren Ordner `SarevocSoftGuider` direkt nach `AddOns` und lösch den leeren äußeren.
 
 ### 4. Im Spiel einschalten
