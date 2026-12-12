@@ -1,0 +1,51 @@
+name: Fehler melden
+description: Etwas funktioniert nicht wie beschrieben.
+labels: ["Fehler"]
+body:
+  - type: input
+    id: fassung
+    attributes:
+      label: Fassung des SoftGuiders
+      description: Steht in der Addon-Liste oder in der Datei SarevocSoftGuider.toc.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: polestar
+    attributes:
+      label: Fassung von Polestar
+      placeholder: "0.4.5.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: bereich
+    attributes:
+      label: Bereich
+      options:
+        - Gebiet prüfen
+        - Nächstes Gebiet
+        - Solo spielen / Gruppe / Profile
+        - Dungeon
+        - Merkliste
+        - Questie-Fokus
+        - Ansicht
+        - Etwas anderes
+    validations:
+      required: true
+  - type: textarea
+    id: was
+    attributes:
+      label: Was ist passiert, und was hättest du erwartet?
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Schritte
+      description: Was hast du nacheinander gemacht? Stufe des Charakters und Gebiet helfen.
+  - type: textarea
+    id: fehler
+    attributes:
+      label: Lua-Fehlermeldung
+      description: Falls WoW eine Fehlermeldung zeigt, hier einfügen.
+      render: text

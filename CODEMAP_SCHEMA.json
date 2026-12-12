@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "mapVersion": "1.0",
+  "project": "Sarevoc's PoleStar SoftGuider",
+  "canonicalCsv": "CODEMAP.csv",
+  "idPrefix": "SG",
+  "hintAreaPrefix": "Hinweis",
+  "origin": "Spalten und Werte nach der gemeinsamen Codemap-Vorlage des Autors; Hinweise (Datenweg, wo man was aendert, Fallen) als eigene Zeilen mit Area \"Hinweis: ...\".",
+  "format": {
+    "encoding": "UTF-8 ohne BOM",
+    "lineEnding": "LF",
+    "separator": ",",
+    "quoting": "jedes Feld in doppelten Anfuehrungszeichen, ein Anfuehrungszeichen im Feld verdoppelt",
+    "pathSeparator": ";",
+    "pathStyle": "relativ zum Projektordner, mit Schraegstrich; ein Ordner endet mit /",
+    "dateFormat": "JJJJ-MM-TT"
+  },
+  "sources": {
+    "patterns": [
+      "*.lua",
+      "*.toc",
+      "*.ps1"
+    ],
+    "exclude": [
+      "\\.git\\",
+      "\\dist\\"
+    ]
+  },
+  "columns": [
+    "Id",
+    "Area",
+    "Function",
+    "Status",
+    "Confidence",
+    "Process",
+    "Layer",
+    "PrimaryPath",
+    "PrimarySymbol",
+    "Input",
+    "Output",
+    "Writes",
+    "Privileges",
+    "RuntimeGate",
+    "UiPage",
+    "MigrationRequired",
+    "LastVerified",
+    "Notes"
+  ],
+  "requiredColumns": [
+    "Id",
+    "Area",
+    "Function",
+    "Status",
+    "Confidence",
+    "Process",
+    "Layer",
+    "PrimaryPath",
+    "PrimarySymbol",
+    "Input",
+    "Output",
+    "Writes",
+    "Privileges",
+    "RuntimeGate",
+    "UiPage",
+    "MigrationRequired",
+    "LastVerified",
+    "Notes"
+  ],
+  "statusValues": [
+    "CONFIRMED_RUNTIME",
+    "CONFIRMED_SOURCE",
+    "CONFIRMED_BUILD",
+    "PARTIAL",
+    "PLANNED",
+    "NOT_IMPLEMENTED",
+    "GATE_CLOSED",
+    "DEFERRED",
+    "HISTORICAL"
+  ],
+  "confidenceValues": [
+    "CONFIRMED",
+    "HIGH",
+    "MEDIUM",
+    "OPEN"
+  ],
+  "rules": [
+    "Id ist eindeutig und bleibt; Form KUERZEL-BEREICH-NAME, nur Grossbuchstaben, Ziffern und Bindestrich.",
+    "Jede Quelldatei nach sources steht in PrimaryPath mindestens einer Zeile.",
+    "Jeder Pfad in PrimaryPath existiert; ein Ordner endet mit / und deckt keine Quelldatei ab.",
+    "Funktionszeilen tragen LastVerified als Datum; Hinweiszeilen duerfen ohne Pfad und Datum sein.",
+    "CONFIRMED_RUNTIME nur, wenn es am laufenden Programm gesehen wurde; gebaut und durchgerechnet ist CONFIRMED_BUILD.",
+    "Writes und Privileges genau: Sie sind die Grenzen des Programms.",
+    "Ein Nachweis zur Laufzeit wiegt mehr als die Codemap. Eine fehlende Zeile beweist nicht, dass es eine Funktion nicht gibt.",
+    "Neue oder umbenannte Seiten, Fenster, Schnittstellen, Faeden und Schreibzugriffe brauchen eine Zeile im selben Arbeitsgang.",
+    "Als Striche nur - und _; keine typografischen Anfuehrungszeichen."
+  ]
+}

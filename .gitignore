@@ -1,0 +1,75 @@
+# Was hier steht, darf nie in das Repository geraten: Geheimnisse, Zwischenstände, Pakete.
+
+# ---------------------------------------------------------------- Geheimnisse
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+*.pem
+*.key
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.ppk
+*.kdbx
+
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+id_ecdsa
+
+.npmrc
+.netrc
+_netrc
+.pgpass
+
+credentials
+credentials.*
+secrets/
+.secrets/
+.aws/
+.ssh/
+.gnupg/
+
+*.tfvars
+!*.tfvars.example
+terraform.tfstate
+terraform.tfstate.*
+
+# ---------------------------------------------------------------- Abhängigkeiten
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+target/
+vendor/
+
+# ---------------------------------------------------------------- Bauartefakte
+dist/
+build/
+out/
+bin/
+obj/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# ---------------------------------------------------------------- Werkzeugreste
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------------------------------------------------------------- Lokales
+tmp/
+.cache/
+coverage/

@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: Sarevoc's PoleStar SoftGuider
+## Notes: Sanfte Führung für Polestar: Gebiet prüfen, nächstes Gebiet, Solo oder Gruppe, Dungeons sammeln, Questie-Fokus.
+## Author: Sarevoc
+## Version: 1.0.0
+## Dependencies: Polestar
+## OptionalDeps: Questie
+## SavedVariables: SarevocSoftGuiderDB
+## SavedVariablesPerCharacter: SarevocSoftGuiderCharDB
+## X-License: GPL-3.0
+SarevocSoftGuider.lua

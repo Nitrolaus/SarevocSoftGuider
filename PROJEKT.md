@@ -1,0 +1,39 @@
+# Sarevoc's PoleStar SoftGuider - Projekt
+
+## Was es ist
+
+Ein WoW-Addon (Lua, Classic-Client von WoW Forever, Interface 16001), das auf Polestar aufsetzt. Es schlägt
+Gebiete, Quests und Dungeons vor, die zum Charakter passen, und lässt Polestar hinführen. Es ist die
+Weitergabe-Fassung einer privaten Fassung des Autors; beide unterscheiden sich in Namen, gespeicherten Daten
+und Voreinstellungen.
+
+## Grenzen, die nicht verhandelbar sind
+
+- Polestar wird nie verändert. Der SoftGuider benutzt nur Polestars öffentliche Schnittstellen
+  (`Polestar.Lookup`, `Polestar.Engine`, `Polestar.Profiles`, `Polestar.Dungeons`, `Polestar.UI.DungeonsSection`).
+- Kein Netz, kein Spielen an Stelle des Spielers: Er führt, er handelt nicht. Quests nimmt der Spieler oder
+  Polestar nach dessen eigenen Einstellungen an.
+- Polestar-Einstellungen werden nur einmal je Profil gesetzt (Ansicht `LOOK`, Verhalten `SETUP`) und danach
+  nie wieder überschrieben.
+- Gespeichert wird nur in den eigenen SavedVariables `SarevocSoftGuiderDB` (Konto) und
+  `SarevocSoftGuiderCharDB` (Charakter).
+- Läuft die private Fassung (`JuPolestar`) mit, bleibt der SoftGuider aus.
+- Texte deutsch; als Striche nur `-` und `_`.
+
+## Was gebaut ist (1.0.0)
+
+Knöpfe "Gebiet prüfen", "Nächstes Gebiet", "Solo spielen", "Gruppe", "Dungeon"; Profilumschaltung nach Lage
+oder fest; Merkliste; Questie-Fokus; ein Reiter je Gebiet; einmalige Ansicht. Einzelheiten in `README.md`,
+Fundorte im Code in `CODEMAP.csv`.
+
+## Offen
+
+- Englische Texte, falls das Addon einmal breiter verteilt wird (etwa über CurseForge).
+
+## Wie gearbeitet wird
+
+- Änderungen zuerst in der privaten Fassung erproben, dann hierher übernehmen.
+- Vor jeder Fassung: Lua-Syntax prüfen, `tools\codemap-pruefen.ps1 -Projekt .` laufen lassen, Fassung in
+  `SarevocSoftGuider.toc` und `CHANGELOG.md` nachziehen.
+- Paket mit `tools\paket.ps1`: ZIP mit dem Ordner `SarevocSoftGuider` (TOC, Lua, LICENSE, README.md), als
+  Release-Anhang auf GitHub.
