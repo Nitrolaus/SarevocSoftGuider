@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.1.1 - 2026-12-12
+
+- Der Knopf mit den runden Pfeilen lädt die Oberfläche neu und prüft danach das Gebiet neu.
+- Läuft ein Gebiet, schließen die anderen Polestar-Reiter bei jeder Gebietsprüfung und nach Einloggen oder
+  Neuladen, nicht nur beim Wechsel in ein neues Gebiet. Ein Questie-Fokus-Reiter bleibt offen.
+
 ## 1.1.0 - 2026-12-12
 
 - **Einstellungsseite** unter Spielmenü - Optionen - AddOns: Haken und Werte je Spielweise (Solo, Gruppe,

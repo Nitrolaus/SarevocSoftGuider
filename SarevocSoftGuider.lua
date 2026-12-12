@@ -716,7 +716,6 @@ local function noneMessage()
 end
 
 local function openZone(map)
-	local prev = db().playing
 	-- Hat Polestar fuer dieses Gebiet schon eine Route offen, gilt die (die Route bleibt erhalten).
 	local E = Polestar.Engine
 	local r = E and E.GetTabs and routeTab(map)
@@ -728,7 +727,7 @@ local function openZone(map)
 		db().playing = map
 		say("all", zoneName(map) .. ": Polestar hat dafür schon eine Route offen, die gilt.")
 		sendZone(map)
-		if prev ~= map then closeOtherTabs(keepGid) end
+		closeOtherTabs(keepGid)
 		return true
 	end
 	local ok, err = Polestar.Lookup.Guide("sgzone", map)
@@ -739,7 +738,7 @@ local function openZone(map)
 		tidyTabs(map)
 		db().playing = map
 		sendZone(map)
-		if prev ~= map then closeOtherTabs("lookup/sgzone/" .. map) end
+		closeOtherTabs("lookup/sgzone/" .. map)
 		return true
 	end
 	if err == "noguide" then
@@ -1044,6 +1043,18 @@ local function playedZone()
 	return route
 end
 
+-- Laeuft ein Gebiet, bleiben nur sein Reiter und der Questie-Fokus offen - auch nach Einloggen und Neuladen.
+local function closeForPlayed()
+	local m = playedZone()
+	if not m then return end
+	local gid
+	for _, t in ipairs(Polestar.Engine.GetTabs()) do
+		local z, own = zoneOfGuide(t.guideId)
+		if z == m and (own or not gid) then gid = t.guideId end
+	end
+	closeOtherTabs(gid)
+end
+
 local bar, soloBtn, groupBtn
 
 local function refreshModeButtons()
@@ -1213,11 +1224,15 @@ local function makeBar()
 	rl:SetNormalTexture("Interface\\Buttons\\UI-RefreshButton")
 	rl:SetPushedTexture("Interface\\Buttons\\UI-RefreshButton")
 	rl:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-	rl:SetScript("OnClick", function() ReloadUI() end)
+	-- Merkt sich den Wunsch; nach dem Neuladen prueft waitForWindow das Gebiet neu.
+	rl:SetScript("OnClick", function()
+		db().recheck = true
+		ReloadUI()
+	end)
 	rl:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:AddLine("Oberfläche neu laden")
-		GameTooltip:AddLine("Wie /reload: lädt alle Addons neu, zum Beispiel nach einem Update.", 1, 1, 1, true)
+		GameTooltip:AddLine("Neu laden und Gebiet prüfen")
+		GameTooltip:AddLine("Lädt die Oberfläche neu wie /reload und prüft danach das Gebiet neu.", 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
 	rl:SetScript("OnLeave", GameTooltip_Hide)
@@ -1317,7 +1332,18 @@ end
 
 -- Das Fenster entsteht erst, wenn Polestar es braucht: bis dahin alle 2 Sekunden nachsehen.
 local function waitForWindow()
-	if makeBar() then C_Timer.After(3, tidyAtLogin) else C_Timer.After(2, waitForWindow) end
+	if not makeBar() then C_Timer.After(2, waitForWindow); return end
+	C_Timer.After(3, function()
+		tidyAtLogin()
+		-- Neu-laden-Knopf: nach dem Neuladen das Gebiet neu pruefen.
+		local d = db()
+		if d.recheck then
+			d.recheck = nil
+			C_Timer.After(1, checkZone)
+		else
+			closeForPlayed()
+		end
+	end)
 end
 
 ---------------------------------------------------------------------------

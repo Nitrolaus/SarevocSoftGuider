@@ -13,17 +13,18 @@ und Voreinstellungen.
   (`Polestar.Lookup`, `Polestar.Engine`, `Polestar.Profiles`, `Polestar.Dungeons`, `Polestar.UI.DungeonsSection`).
 - Kein Netz, kein Spielen an Stelle des Spielers: Er führt, er handelt nicht. Quests nimmt der Spieler oder
   Polestar nach dessen eigenen Einstellungen an.
-- Polestar-Einstellungen werden nur einmal je Profil gesetzt (Ansicht `LOOK`, Verhalten `SETUP`) und danach
-  nie wieder überschrieben.
+- Polestar-Einstellungen werden nur einmal je Profil gesetzt (Ansicht `LOOK`, Verhalten aus der
+  Einstellungsspalte über `applySetup`) und danach nur neu gesetzt, wenn die Einstellungsseite einen dieser Werte
+  ändert.
 - Gespeichert wird nur in den eigenen SavedVariables `SarevocSoftGuiderDB` (Konto) und
   `SarevocSoftGuiderCharDB` (Charakter).
 - Läuft die private Fassung (`JuPolestar`) mit, bleibt der SoftGuider aus.
 - Texte deutsch; als Striche nur `-` und `_`.
 
-## Was gebaut ist (1.1.0)
+## Was gebaut ist (1.1.1)
 
 Knöpfe "Neu laden", "Gebiet prüfen", "Nächstes Gebiet", "Solo spielen", "Gruppe", "Dungeon"; Profilumschaltung
-nach Lage oder fest; Merkliste; Questie-Fokus; ein Reiter je Gebiet, andere schließen beim Gebietswechsel;
+nach Lage oder fest; Merkliste; Questie-Fokus; ein Reiter je Gebiet, andere schließen, sobald ein Gebiet läuft;
 einmalige Ansicht; Gruppenspiel mit Stufe für alle und Gebietsvorgabe des Gruppenführers; Einstellungsseite mit
 Spalten Solo, Gruppe, Gildengruppe. Einzelheiten in `README.md`, Fundorte im Code in `CODEMAP.csv`.
 

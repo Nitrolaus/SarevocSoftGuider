@@ -11,7 +11,7 @@ Unter dem Polestar-Fenster erscheinen zwei Reihen Knöpfe:
 
 | Knopf | Was passiert |
 | --- | --- |
-| **Runde Pfeile** | Lädt die Oberfläche neu, wie `/reload`. |
+| **Runde Pfeile** | Lädt die Oberfläche neu wie `/reload` und prüft danach das Gebiet neu. |
 | **Gebiet prüfen** | Sucht im aktuellen Gebiet die Quests, die du schaffst, und öffnet einen Polestar-Reiter mit den Questgebern auf kurzem Weg. Passt das Gebiet nicht mehr (zu wenig Quests, weitgehend abgespielt oder unter deiner Stufe), schlägt es ein besseres vor. Solange ein Gebiet geführt wird, zeigt der Knopf einen grünen Haken und "Gebiet wird gespielt"; ein Klick prüft dann neu und meldet das Ergebnis im Chat. |
 | **Nächstes Gebiet** | Zeigt die Gebiete, die für diesen Charakter am besten passen, mit Questzahl, Stufenbereich und Anteil schon erledigter Quests. Hak eines an, dann geht es dort weiter. "Fertig" blendet ein Gebiet für diesen Charakter aus, "Mag ich nicht" für alle Charaktere. Gebiete unter deiner Stufe kommen nie vor. |
 | **Solo spielen** | Fest auf Solo: Polestar-Profil "Default", es zählen nur Quests, die du allein schaffst - auch wenn du in einer Gruppe bist. |
@@ -29,8 +29,9 @@ Dazu kommen:
 - **Questie-Fokus:** Fokussierst du im Questie-Tracker eine Quest (das Symbol links vom Questtitel), führt
   Polestar sofort dorthin, etwa zum Abgeben einer alten fertigen Quest. Danach geht es zurück zum vorigen Guide.
 - **Ein Reiter je Gebiet:** Hat Polestar für das Gebiet schon eine eigene Route offen, nimmt der SoftGuider
-  diese, statt einen zweiten Reiter zu öffnen. Es gibt höchstens einen Gebiet-Reiter des SoftGuiders. Beim
-  Wechsel in ein neues Gebiet schließen die anderen Reiter; Polestar hält sie unter "Zuletzt geschlossen" bereit.
+  diese, statt einen zweiten Reiter zu öffnen. Es gibt höchstens einen Gebiet-Reiter des SoftGuiders. Läuft
+  ein Gebiet, schließen die anderen Reiter, bei jeder Gebietsprüfung und nach dem Einloggen; Polestar hält sie
+  unter "Zuletzt geschlossen" bereit.
 
 ## In der Gruppe
 
@@ -89,11 +90,11 @@ Anleitung installieren. Danach liegt in `AddOns` ein Ordner `Polestar`.
 ### 3. Den SoftGuider installieren
 
 1. Unter [Releases](../../releases/latest) bei "Assets" die Datei `SarevocSoftGuider-<Fassung>.zip` laden,
-   zum Beispiel `SarevocSoftGuider-1.1.0.zip`.
+   zum Beispiel `SarevocSoftGuider-1.1.1.zip`.
    Nicht den grünen Knopf "Code" und nicht "Source code" nehmen: Darin stecken Entwicklerdateien, und der
    Ordner heißt so, dass WoW ihn nicht lädt.
 2. Die ZIP mit Rechtsklick und "Alle extrahieren" entpacken. Als Ziel den AddOns-Ordner wählen und dabei den
-   Namen löschen, den Windows hinten anhängt (`\SarevocSoftGuider-1.1.0`). Das Ziel endet also auf
+   Namen löschen, den Windows hinten anhängt (`\SarevocSoftGuider-1.1.1`). Das Ziel endet also auf
    `\Interface\AddOns`.
 3. Nachsehen, ob es stimmt. Richtig ist:
 
@@ -101,7 +102,7 @@ Anleitung installieren. Danach liegt in `AddOns` ein Ordner `Polestar`.
    AddOns\SarevocSoftGuider\SarevocSoftGuider.toc
    ```
 
-   Liegt dazwischen ein Ordner zu viel, etwa `AddOns\SarevocSoftGuider-1.1.0\SarevocSoftGuider\...`, schieb
+   Liegt dazwischen ein Ordner zu viel, etwa `AddOns\SarevocSoftGuider-1.1.1\SarevocSoftGuider\...`, schieb
    den inneren Ordner `SarevocSoftGuider` direkt nach `AddOns` und lösch den leeren äußeren.
 
 ### 4. Im Spiel einschalten
