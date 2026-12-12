@@ -684,7 +684,8 @@ local focus = {} -- Questie-Fokus (siehe unten), hier oben, weil openZone den Fo
 
 -- Beim Gebietswechsel: alle Reiter ausser dem Gebiets-Reiter (und dem Questie-Fokus-Reiter) schliessen;
 -- nicht leise, damit sie unter Polestars "Zuletzt geschlossen" wieder zu holen sind.
-local function closeOtherTabs(keepGid)
+-- all = true (Dungeon-Fuehrung): auch Polestar-Routen und der Questie-Fokus-Reiter gehen zu.
+local function closeOtherTabs(keepGid, all)
 	if not S().closeTabs then return end
 	local E = Polestar and Polestar.Engine
 	if not (keepGid and E and E.GetTabs and E.CloseTab and E.SelectTab) then return end
@@ -693,11 +694,11 @@ local function closeOtherTabs(keepGid)
 	for _, t in ipairs(tabs) do if t.guideId == keepGid then found = true end end
 	if not found then return end
 	local n = 0
-	local keepRoute = S().keepRoute
+	local keepRoute = S().keepRoute and not all
 	for i = #tabs, 1, -1 do
 		local gid = tabs[i].guideId
 		local route = keepRoute and type(gid) == "string" and gid:sub(1, 7) ~= "lookup/"
-		if gid ~= keepGid and not (focus.gid and gid == focus.gid) and not route then
+		if gid ~= keepGid and not (not all and focus.gid and gid == focus.gid) and not route then
 			E.CloseTab(i, false)
 			n = n + 1
 		end
@@ -1183,11 +1184,11 @@ local function openDungeons()
 	end
 	f.pick:SetScript("OnClick", function()
 		local gid = DS.PickUpAll()
-		if gid then f:Hide() end
+		if gid then closeOtherTabs(gid, true); f:Hide() end
 	end)
 	f.hand:SetScript("OnClick", function()
 		local gid = DS.HandInAll()
-		if gid then f:Hide() end
+		if gid then closeOtherTabs(gid, true); f:Hide() end
 	end)
 	for i, r in ipairs(f.rows) do
 		local d = list[i]
@@ -1388,7 +1389,7 @@ local function makeBar()
 	dg:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine("Dungeon")
-		GameTooltip:AddLine("Dungeons für deine Stufe zum Anhaken. Polestar führt zu ihren Questgebern und zum Eingang, nach dem Lauf zum Abgeben.", 1, 1, 1, true)
+		GameTooltip:AddLine("Dungeons für deine Stufe zum Anhaken. Polestar führt zu ihren Questgebern und zum Eingang, nach dem Lauf zum Abgeben. Beim Einsammeln und Abgeben schließt SoftGuider die anderen Reiter, damit nur das für den Dungeon zu sehen ist.", 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
 	bar:SetShown(S().showBar and true or false)
@@ -1581,7 +1582,7 @@ local ROWS = {
 -- Allgemein: eine Einstellung fuer alle Spalten.
 local GENERAL = {
 	{ key = "closeTabs", label = "Beim Gebietswechsel Reiter schließen",
-		tip = "Beim Wechsel in ein neues Gebiet schließt SoftGuider die anderen Polestar-Reiter (unter Zuletzt geschlossen wieder zu holen).",
+		tip = "Beim Wechsel in ein neues Gebiet schließt SoftGuider die anderen Polestar-Reiter (unter Zuletzt geschlossen wieder zu holen). Dasselbe beim Einsammeln und Abgeben im Dungeon-Fenster.",
 		rec = "an" },
 	{ key = "keepRoute", label = "Levelroute dabei behalten",
 		tip = "Beim Schließen der Reiter bleibt die Levelroute offen.", rec = "aus" },

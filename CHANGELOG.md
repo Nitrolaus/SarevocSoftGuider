@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.1.6 - 2026-12-12
+
+- Dungeon: "Quests einsammeln" und "Abgeben" im Dungeon-Fenster schließen alle anderen Reiter, auch Polestar-Routen. So bleibt nur das sichtbar, was für den Dungeon gilt. Die Reiter sind unter Polestars "Zuletzt geschlossen" wieder zu holen. Wer das nicht will, schaltet "Beim Gebietswechsel Reiter schließen" in den Einstellungen aus.
+
 ## 1.1.5 - 2026-12-12
 
 - Zahnrad-Knopf unter den grünen Pfeilen: öffnet die Einstellungsseite.
