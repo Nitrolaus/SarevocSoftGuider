@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.1.9 - 2026-12-12
+
+- Dungeon-Fenster: Neuer Knopf Dungeon beenden. Er beendet nur den Dungeon-Modus (der grüne Haken springt zurück), die Auswahl bleibt für Abgeben.
+
 ## 1.1.8 - 2026-12-12
 
 - Polestars Dungeon-Fenster (Quests hier) ist durchsichtig: ohne Hintergrund und Rand, die Schrift mit Umriss. Das setzt der SoftGuider einmal je Profil; in Polestars Einstellungen unter Aussehen, Tracker lässt es sich wieder ändern.
