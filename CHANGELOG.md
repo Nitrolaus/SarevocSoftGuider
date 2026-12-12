@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.1.11 - 2026-12-12
+
+- Aufräumen nach dem Einloggen wartet jetzt, bis Polestar die Reiter des SoftGuiders zurückgeholt hat (höchstens etwa 30 Sekunden). Bisher lief es zu früh und ließ alte Reiter stehen, etwa einen schon offenen Dun-Morogh-Guide.
+
 ## 1.1.10 - 2026-12-12
 
 - Polestar lädt beim Einloggen keinen eigenen Guide mehr, wenn kein Reiter übrig ist. Bisher tauchte dann jedes Mal der erste Guide des Volkes auf, etwa Dun Morogh. Die Reiter macht der SoftGuider. Wer es zurück will: in Polestar unter Willkommen "Load a guide for me when I log in".

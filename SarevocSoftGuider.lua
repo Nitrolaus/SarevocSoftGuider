@@ -1517,10 +1517,18 @@ end
 -- Das Fenster entsteht erst, wenn Polestar es braucht: bis dahin alle 2 Sekunden nachsehen.
 local function waitForWindow()
 	if not makeBar() then C_Timer.After(2, waitForWindow); return end
-	C_Timer.After(3, function()
+	-- Polestar holt die Reiter des Addons (lookup/...) erst einige Sekunden nach dem Einloggen zurueck; vorher
+	-- gibt es nichts aufzuraeumen (1.1.11). Darum warten, bis ein Gebiet-Reiter da ist, hoechstens etwa 30 s.
+	local tries = 0
+	local function tidy()
+		tries = tries + 1
+		local d = db()
+		if not d.recheck and not dungeonOn() and not playedZone() and tries < 15 then
+			C_Timer.After(2, tidy)
+			return
+		end
 		tidyAtLogin()
 		-- Neu-laden-Knopf: nach dem Neuladen das Gebiet neu pruefen.
-		local d = db()
 		if dungeonOn() then
 			d.recheck = nil
 		elseif d.recheck then
@@ -1529,7 +1537,8 @@ local function waitForWindow()
 		else
 			closeForPlayed()
 		end
-	end)
+	end
+	C_Timer.After(3, tidy)
 end
 
 ---------------------------------------------------------------------------
