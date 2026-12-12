@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.1.2 - 2026-12-12
+
+- Knopfleiste: beide Reihen gleich breit, gleiche Abstände, rechte Kanten bündig.
+
 ## 1.1.1 - 2026-12-12
 
 - Der Knopf mit den runden Pfeilen lädt die Oberfläche neu und prüft danach das Gebiet neu.
