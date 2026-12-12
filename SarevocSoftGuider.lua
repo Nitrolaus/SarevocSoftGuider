@@ -116,7 +116,7 @@ end
 
 -- Polestar-Ansicht wie beim Autor (transparent, Nacht, Sterne, aufgeraeumt), einmal je Profil gesetzt,
 -- danach in Polestars Einstellungen frei umstellbar. Neue Fassung: LOOK_VERSION erhoehen.
-local LOOK_VERSION = 2
+local LOOK_VERSION = 3
 local LOOK = {
 	["ui.outlevelNotice"] = false,      -- Banner "fuer diesen Guide ueberlevelt"
 	["guideWindow.foldDone"] = true,    -- erledigte Ziele zu einer Zeile buendeln
@@ -132,6 +132,9 @@ local LOOK = {
 }
 -- Stand 2 (12.12.2026): Polestars Dungeon-Fenster ("Quests hier") ohne Hintergrund und Rand, Schrift mit Umriss.
 local LOOK_2 = { ["trackers.dungeon.style"] = "transparent" }
+-- Stand 3 (12.12.2026): Polestar laedt beim Einloggen keinen Guide mehr, wenn kein Reiter uebrig ist
+-- (sonst oeffnet es den ersten Guide des Volkes, z. B. Dun Morogh). Die Reiter macht das Addon.
+local LOOK_3 = { ["behavior.autoSelectGuide"] = false }
 
 local function applyLook()
 	local ns, P = Polestar, Polestar and Polestar.Profiles
@@ -141,7 +144,7 @@ local function applyLook()
 	acc.look = type(acc.look) == "table" and acc.look or {}
 	local have = acc.look[name] or 0
 	if have < LOOK_VERSION then
-		for _, stand in ipairs({ { 1, LOOK }, { 2, LOOK_2 } }) do
+		for _, stand in ipairs({ { 1, LOOK }, { 2, LOOK_2 }, { 3, LOOK_3 } }) do
 			if have < stand[1] then
 				for k, v in pairs(stand[2]) do
 					if ns.Get(k) ~= v then ns.Set(k, v) end

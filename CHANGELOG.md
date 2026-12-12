@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.1.10 - 2026-12-12
+
+- Polestar lädt beim Einloggen keinen eigenen Guide mehr, wenn kein Reiter übrig ist. Bisher tauchte dann jedes Mal der erste Guide des Volkes auf, etwa Dun Morogh. Die Reiter macht der SoftGuider. Wer es zurück will: in Polestar unter Willkommen "Load a guide for me when I log in".
+
 ## 1.1.9 - 2026-12-12
 
 - Dungeon-Fenster: Neuer Knopf Dungeon beenden. Er beendet nur den Dungeon-Modus (der grüne Haken springt zurück), die Auswahl bleibt für Abgeben.
