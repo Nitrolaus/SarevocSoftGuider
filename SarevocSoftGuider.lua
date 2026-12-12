@@ -436,6 +436,22 @@ local function giverIn(q, map, C, Lk, p)
 	return nil
 end
 
+-- Der erste Questgeber irgendwo (fuer Quests, die das Questlog unter einem Gebiet fuehrt, deren Geber aber
+-- in einem anderen steht, z. B. Alterac-Quests aus Southshore) oder nil.
+local function giverAnywhere(q, C, Lk, p)
+	for _, id in ipairs(q.start and q.start.npc or {}) do
+		local npc = C.Npc(id)
+		if npc and npc.spawns and Lk.SideOK(npc.faction, p) then
+			for _, s in ipairs(npc.spawns) do
+				if s.map and s.x and s.y then
+					return { npc = id, name = npc.name, map = s.map, x = s.x, y = s.y, f = s.f == "e" and "e" or nil }
+				end
+			end
+		end
+	end
+	return nil
+end
+
 local function zoneGuide(map)
 	local ns = Polestar
 	local C, Lk, K = ns and ns.Codex, ns and ns.Lookup, ns and ns.Compat
@@ -461,6 +477,9 @@ local function zoneGuide(map)
 		end
 		if fits then
 			local g = giverIn(q, map, C, Lk, p)
+			-- Das Questlog fuehrt die Quest hier, ihr Geber steht aber woanders: trotzdem aufnehmen, sonst zaehlt
+			-- "Gebiet pruefen" sie und der Reiter bleibt leer.
+			if not g and q.logZone == map then g = giverAnywhere(q, C, Lk, p) end
 			if g then
 				local e = givers[g.npc]
 				if not e then
@@ -481,9 +500,16 @@ local function zoneGuide(map)
 		local _, px, py = K.GetPlayerMapPosition()
 		cx, cy = px, py
 	end
+	-- Geber in anderen Gebieten kommen zuerst (erst abholen), die mit den meisten Quests vorn; ihre
+	-- Koordinaten gehoeren zu einer anderen Karte und zaehlen nicht beim Weg nach Naehe.
+	local away, inside = {}, {}
+	for _, e in ipairs(list) do
+		if e.map == map then inside[#inside + 1] = e else away[#away + 1] = e end
+	end
+	table.sort(away, function(a, b) return #a.quests > #b.quests end)
 	-- memberFirst: Questgeber mit Quests, die ein Mitspieler schon hat, kommen zuerst (unter sich nach Naehe).
 	local prio, rest = {}, {}
-	for _, e in ipairs(list) do
+	for _, e in ipairs(inside) do
 		local mine = false
 		if units then
 			for _, q in ipairs(e.quests) do
@@ -492,14 +518,19 @@ local function zoneGuide(map)
 		end
 		if mine then prio[#prio + 1] = e else rest[#rest + 1] = e end
 	end
-	if not cx then
+	if not cx and #inside > 0 then
 		local first = #prio > 0 and prio or rest
 		table.sort(first, function(a, b) return #a.quests > #b.quests end)
 		cx, cy = first[1].x, first[1].y
 	end
 	local route = {}
-	cx, cy = takeNearest(prio, route, cx, cy)
-	takeNearest(rest, route, cx, cy)
+	for _, e in ipairs(away) do
+		if #route < MAX_STOPS then route[#route + 1] = e end
+	end
+	if cx then
+		cx, cy = takeNearest(prio, route, cx, cy)
+		takeNearest(rest, route, cx, cy)
+	end
 	local steps = {}
 	for _, e in ipairs(route) do
 		local goals, levels = {}, {}
@@ -509,8 +540,9 @@ local function zoneGuide(map)
 			levels[#levels + 1] = tostring(q.level)
 		end
 		local lead = grouped() and "Mit Gruppe machbar, Stufe " or "Allein machbar, Stufe "
+		local where = e.map ~= map and ("Steht in " .. (K.MapName and K.MapName(e.map) or "einem anderen Gebiet") .. ". ") or ""
 		steps[#steps + 1] = { title = e.name or "Questgeber",
-			note = lead .. table.concat(levels, ", ") .. ".",
+			note = where .. lead .. table.concat(levels, ", ") .. ".",
 			goals = goals }
 	end
 	local name = K.MapName and K.MapName(map) or tostring(map)

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.1.12 - 2026-12-12
+
+- Gebiet-Reiter: Quests, die das Questlog unter einem Gebiet führt, deren Questgeber aber in einem anderen Gebiet steht, kommen jetzt mit (etwa die Alterac-Quests aus Southshore, auch die Crushridge-Oger). Bisher zählte Gebiet prüfen sie, der Reiter blieb aber leer. Solche Questgeber stehen vorn in der Route, mit dem Hinweis, in welchem Gebiet sie stehen.
+
 ## 1.1.11 - 2026-12-12
 
 - Aufräumen nach dem Einloggen wartet jetzt, bis Polestar die Reiter des SoftGuiders zurückgeholt hat (höchstens etwa 30 Sekunden). Bisher lief es zu früh und ließ alte Reiter stehen, etwa einen schon offenen Dun-Morogh-Guide.
