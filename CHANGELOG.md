@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.1.4 - 2026-12-12
+
+- Neu-laden-Knopf: Die grünen Pfeile sind dicker und haben einen dunklen Rand, damit sie auf jedem Untergrund
+  zu sehen sind. In 1.1.3 waren sie kaum zu erkennen.
+
 ## 1.1.3 - 2026-12-12
 
 - Neu-laden-Knopf: zwei Pfeile im Kreis, hell- und dunkelgrün, kleiner als zuvor; selbst gezeichnet.
