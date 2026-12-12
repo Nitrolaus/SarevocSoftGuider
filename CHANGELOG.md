@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.1.3 - 2026-12-12
+
+- Neu-laden-Knopf: zwei Pfeile im Kreis, hell- und dunkelgrün, kleiner als zuvor; selbst gezeichnet.
+
 ## 1.1.2 - 2026-12-12
 
 - Knopfleiste: beide Reihen gleich breit, gleiche Abstände, rechte Kanten bündig.

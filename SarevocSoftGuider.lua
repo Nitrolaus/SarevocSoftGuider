@@ -1221,8 +1221,37 @@ local function makeBar()
 	local rl = CreateFrame("Button", nil, bar)
 	rl:SetSize(22, 22)
 	rl:SetPoint("TOPLEFT", 0, -1)
-	rl:SetNormalTexture("Interface\\Buttons\\UI-RefreshButton")
-	rl:SetPushedTexture("Interface\\Buttons\\UI-RefreshButton")
+	-- Zwei Pfeile im Kreis, selbst gezeichnet (hell- und dunkelgruen), 16 px in der Mitte des Knopfs.
+	-- Ohne Linien (alter Client) bleibt das Spielbild UI-RefreshButton.
+	if rl.CreateLine then
+		local LIGHT, DARK = { 0.12, 1, 0 }, { 0.06, 0.6, 0.12 }
+		local function seg(c, x1, y1, x2, y2)
+			local l = rl:CreateLine(nil, "ARTWORK")
+			l:SetThickness(2)
+			l:SetColorTexture(c[1], c[2], c[3], 1)
+			l:SetStartPoint("TOPLEFT", rl, 3 + x1, -(3 + y1))
+			l:SetEndPoint("TOPLEFT", rl, 3 + x2, -(3 + y2))
+		end
+		-- Bogen um (8, 8) mit Radius 5.3, Winkel in Grad, y waechst nach unten.
+		local function arc(c, from, to)
+			local px, py
+			for i = 0, 8 do
+				local a = math.rad(from + (to - from) * i / 8)
+				local x, y = 8 + 5.3 * math.cos(a), 8 + 5.3 * math.sin(a)
+				if px then seg(c, px, py, x, y) end
+				px, py = x, y
+			end
+		end
+		arc(LIGHT, -10.9, -134.2)
+		seg(LIGHT, 4, 1.8, 4, 4.6)
+		seg(LIGHT, 4, 4.6, 6.8, 4.6)
+		arc(DARK, 169.1, 45.8)
+		seg(DARK, 12, 14.2, 12, 11.4)
+		seg(DARK, 12, 11.4, 9.2, 11.4)
+	else
+		rl:SetNormalTexture("Interface\\Buttons\\UI-RefreshButton")
+		rl:SetPushedTexture("Interface\\Buttons\\UI-RefreshButton")
+	end
 	rl:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 	-- Merkt sich den Wunsch; nach dem Neuladen prueft waitForWindow das Gebiet neu.
 	rl:SetScript("OnClick", function()
