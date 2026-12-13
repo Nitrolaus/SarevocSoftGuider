@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.1.13 - 2026-12-13
+
+- Buchquests der Bibliothekare und Magierlehrer erscheinen erst, wenn das Buch in deinen Taschen liegt. Vorher fehlen sie im Gebiet-Reiter und in der Gebietszählung.
+- Einstellungsseite: Die Haken ließen sich nicht anklicken, weil die Tooltip-Fläche der Zeile darüber lag. Jetzt sind sie Kinder dieser Fläche und gehen wieder.
+- Bibliotheksbücher in der Nähe: Liegt ein offenes Buch weniger als rund 275 Meter entfernt, meldet der SoftGuider es einmal im Chat, mit Entfernung, Richtung und Abgabeort. Im Gebiet-Reiter steht es als erster Schritt, solange es näher als rund 410 Meter liegt.
+- Quests, die schon im Questlog stehen, zählen für ihr Gebiet mit (auch bei der Gebietswahl: "(3 im Questlog)") und stehen im Gebiet-Reiter als eigener Schritt mit Zielen und Abgabe. Der Reiter baut sich nach Annehmen, Abgeben und Abbrechen neu, ohne nach vorn zu springen.
+- Entfernungen in Metern: Polestar zeigt m und km, einmal je Profil gesetzt. Dazu stellt der SoftGuider einmal je Charakter TomToms Pfeil auf Meter und, falls OpenMap da ist, die Entfernung unter dem Wegpunktpfeil des Spiels. Danach lässt es sich dort wieder ändern.
+
 ## 1.1.12 - 2026-12-12
 
 - Gebiet-Reiter: Quests, die das Questlog unter einem Gebiet führt, deren Questgeber aber in einem anderen Gebiet steht, kommen jetzt mit (etwa die Alterac-Quests aus Southshore, auch die Crushridge-Oger). Bisher zählte Gebiet prüfen sie, der Reiter blieb aber leer. Solche Questgeber stehen vorn in der Route, mit dem Hinweis, in welchem Gebiet sie stehen.

@@ -116,7 +116,7 @@ end
 
 -- Polestar-Ansicht wie beim Autor (transparent, Nacht, Sterne, aufgeraeumt), einmal je Profil gesetzt,
 -- danach in Polestars Einstellungen frei umstellbar. Neue Fassung: LOOK_VERSION erhoehen.
-local LOOK_VERSION = 3
+local LOOK_VERSION = 4
 local LOOK = {
 	["ui.outlevelNotice"] = false,      -- Banner "fuer diesen Guide ueberlevelt"
 	["guideWindow.foldDone"] = true,    -- erledigte Ziele zu einer Zeile buendeln
@@ -135,6 +135,8 @@ local LOOK_2 = { ["trackers.dungeon.style"] = "transparent" }
 -- Stand 3 (12.12.2026): Polestar laedt beim Einloggen keinen Guide mehr, wenn kein Reiter uebrig ist
 -- (sonst oeffnet es den ersten Guide des Volkes, z. B. Dun Morogh). Die Reiter macht das Addon.
 local LOOK_3 = { ["behavior.autoSelectGuide"] = false }
+-- Stand 4 (13.12.2026): Polestars Entfernungen in m und km (Pfeil, Fenster, Spur).
+local LOOK_4 = { ["nav.distanceUnit"] = "metres" }
 
 local function applyLook()
 	local ns, P = Polestar, Polestar and Polestar.Profiles
@@ -144,7 +146,7 @@ local function applyLook()
 	acc.look = type(acc.look) == "table" and acc.look or {}
 	local have = acc.look[name] or 0
 	if have < LOOK_VERSION then
-		for _, stand in ipairs({ { 1, LOOK }, { 2, LOOK_2 }, { 3, LOOK_3 } }) do
+		for _, stand in ipairs({ { 1, LOOK }, { 2, LOOK_2 }, { 3, LOOK_3 }, { 4, LOOK_4 } }) do
 			if have < stand[1] then
 				for k, v in pairs(stand[2]) do
 					if ns.Get(k) ~= v then ns.Set(k, v) end
@@ -346,7 +348,9 @@ end
 -- Gebiet pruefen: Quests im aktuellen Gebiet, die der Spieler allein schafft, als eigener Polestar-Guide
 -- (Planer "sgzone"). Je Questgeber ein Schritt mit Annehmen-Zielen; Polestar fuehrt mit Pfeil und
 -- Sternen hin, angenommen wird selbst. Nicht dabei: graue Quests, mehr als 3 Stufen
--- ueber dem Spieler, Gruppen-, Elite-, Dungeon- und Raidquests, abgebrochene Quests, schon angenommene.
+-- ueber dem Spieler, Gruppen-, Elite-, Dungeon- und Raidquests, abgebrochene Quests und Buchquests der
+-- Sammelstellen, solange das Buch nicht in der Tasche liegt. Schon angenommene Quests dieses Gebiets stehen
+-- als eigener Schritt darin (Ziele, dann Abgabe) und zaehlen bei der Gebietswahl mit.
 ---------------------------------------------------------------------------
 
 local MAX_STOPS = 10 -- Questgeber je Durchgang
@@ -362,6 +366,27 @@ local function prereqsDone(q, K)
 		if K.IsQuestCompleted(id) then return true end
 	end
 	return false
+end
+
+-- Sammelstellen: Bibliothekare und Magierlehrer nehmen Buecher an, die in der Welt liegen. Ihre Buchquests
+-- (Mindeststufe 1, einziges Ziel: das Buch) bieten sie erst an, wenn das Buch in den Taschen liegt; vorher
+-- gehoeren sie nicht in den Gebiet-Reiter.
+local COLLECTORS = { [211022] = true, [211033] = true, [5497] = true, [7825] = true }
+
+-- Das Buch einer Buchquest (Item-ID) oder nil, wenn es keine ist.
+local function bookItem(q)
+	if q.minLevel ~= 1 or #(q.objectives or {}) ~= 1 then return nil end
+	local o = q.objectives[1]
+	if o.type ~= "item" or not o.id or (o.count or 1) ~= 1 then return nil end
+	for _, id in ipairs(q.start and q.start.npc or {}) do
+		if COLLECTORS[id] then return o.id end
+	end
+	return nil
+end
+
+local function waitsForBook(q, K)
+	local item = bookItem(q)
+	return item ~= nil and ((K.GetItemCount and K.GetItemCount(item)) or 0) < 1
 end
 
 -- Wie Polestar_FreeMode (groupKind/takesGroup): Gruppenquest nach Art, Dungeon-Markierung oder Elite-Ziel.
@@ -452,6 +477,135 @@ local function giverAnywhere(q, C, Lk, p)
 	return nil
 end
 
+local function firstSpawnMap(q, C, Lk, p)
+	for _, id in ipairs(q.start and q.start.npc or {}) do
+		local npc = C.Npc(id)
+		if npc and npc.spawns and npc.spawns[1] and Lk.SideOK(npc.faction, p) then
+			for _, s in ipairs(npc.spawns) do
+				if s.map == q.zone then return s.map end
+			end
+			return npc.spawns[1].map
+		end
+	end
+	return nil
+end
+
+-- Das Gebiet einer Quest: wo das Questlog sie fuehrt, sonst wo ihr Questgeber steht.
+local function questMap(q, C, Lk, p)
+	return q.logZone or firstSpawnMap(q, C, Lk, p)
+end
+
+---------------------------------------------------------------------------
+-- Quests im Questlog: Sie zaehlen fuer ihr Gebiet mit und stehen im Gebiet-Reiter als Polestars eigener
+-- Questschritt (Lookup.QuestStep: die Ziele mit Fundorten, dann die Abgabe).
+---------------------------------------------------------------------------
+
+-- Im Questlog und nicht gescheitert.
+local function inLog(id, K)
+	return K.IsOnQuest(id) and not (K.IsQuestFailed and K.IsQuestFailed(id))
+end
+
+-- Wohin der Schritt einer Quest im Log als Naechstes fuehrt, fuer die Reihenfolge im Reiter: das erste offene
+-- Ziel mit Ort in `map`, bei fertiger Quest (oder ohne offenes Ziel hier) die Abgabe, wenn sie in `map` liegt.
+-- nil, wenn nichts davon in `map` liegt.
+local function logAnchor(step, id, map, K)
+	local ready = K.IsQuestReadyForTurnIn and K.IsQuestReadyForTurnIn(id)
+	local lines = (not ready) and K.GetQuestObjectives and K.GetQuestObjectives(id) or nil
+	local turnin
+	for _, g in ipairs(step.goals or {}) do
+		local here = g.map == map and g.x and g.y
+		if g.t == "turnin" then
+			if here then turnin = g end
+		elseif not ready and g.oi and here then
+			local l = lines and lines[g.oi]
+			if not (l and l.finished) then return g.x, g.y end
+		end
+	end
+	if turnin then return turnin.x, turnin.y end
+	return nil
+end
+
+-- Die Quests im Log, die zu `map` gehoeren und zur Spielweise passen, als Eintraege fuer den Weg:
+-- { log = true, step, map, x, y, quests = {} }. Ohne Ort in `map` bleibt x nil (kommt ans Ende).
+local function logEntries(map, C, Lk, K, p, c, from)
+	local out = {}
+	if not (K.GetLogQuests and Lk.QuestStep) then return out end
+	for _, id in ipairs(K.GetLogQuests()) do
+		local q = C.Quest(id)
+		if type(q) == "table" and inLog(id, K) and questMap(q, C, Lk, p) == map
+			and allowedClass(q, C, Polestar.Dungeons, p.code, c) then
+			local ok, step = pcall(Lk.QuestStep, q, from)
+			if ok and type(step) == "table" and type(step.goals) == "table" then
+				local x, y = logAnchor(step, id, map, K)
+				step.note = "Schon im Questlog." .. (step.note and (" " .. step.note) or "")
+				out[#out + 1] = { log = true, step = step, map = map, x = x, y = y, quests = {} }
+			end
+		end
+	end
+	return out
+end
+
+---------------------------------------------------------------------------
+-- Bibliotheksbuecher in der Naehe: Ein Waechter meldet ein offenes Buch einmal im Chat, sobald es naeher als
+-- NEAR liegt; spielt man dieses Gebiet, kommt es oben in den Gebiet-Reiter. Der Gebiet-Reiter nimmt Buecher
+-- nur auf, solange sie naeher als NEAR_KEEP liegen, sonst nie.
+---------------------------------------------------------------------------
+
+local NEAR, NEAR_KEEP = 300, 450 -- Yards
+local DIRS = { "nördlich", "nordöstlich", "östlich", "südöstlich", "südlich", "südwestlich", "westlich", "nordwestlich" }
+
+-- Fundorte aller Buecher nach Gebiet: [map] = { { quest, item, object, objName, map, x, y, f } ... }.
+-- Einmal gebaut beim ersten Bedarf (geht alle Quests durch).
+local bookIdx
+local function booksOn(map)
+	if not bookIdx then
+		local C = Polestar and Polestar.Codex
+		if not (C and C.Each and C.Quest and C.Item) then return {} end
+		if C.Load then C.Load() end
+		bookIdx = {}
+		local ids = {}
+		C.Each("quest", function(id) ids[#ids + 1] = id end)
+		for _, id in ipairs(ids) do
+			local q = C.Quest(id)
+			local item = type(q) == "table" and bookItem(q) or nil
+			local it = item and C.Item(item)
+			for _, src in ipairs(it and it.sources or {}) do
+				local o = src.type == "object" and src.object and C.Object and C.Object(src.object) or nil
+				for _, s in ipairs(o and o.spawns or {}) do
+					if s.map and s.x and s.y then
+						local l = bookIdx[s.map] or {}
+						bookIdx[s.map] = l
+						l[#l + 1] = { quest = id, item = item, object = src.object, objName = o.name, map = s.map,
+							x = s.x, y = s.y, f = s.f == "e" and "e" or nil }
+					end
+				end
+			end
+		end
+	end
+	return bookIdx[map] or {}
+end
+
+-- Abstand vom Spieler zum Buch in Yards und die Richtung dorthin; nil, wenn das Spiel keine Lage nennt.
+-- Weltkoordinaten: die erste zeigt nach Norden, die zweite nach Westen.
+local function bookDistance(b, K)
+	local c1, px, py = K.GetPlayerWorldPosition()
+	local c2, bx, by = K.MapToWorld(b.map, b.x, b.y, b.f)
+	if not (c1 and c2 and c1 == c2 and px and py and bx and by) then return nil end
+	local north, east = bx - px, py - by
+	local deg = math.deg(math.atan2(east, north)) % 360
+	return math.sqrt(north * north + east * east), DIRS[math.floor((deg + 22.5) / 45) % 8 + 1]
+end
+
+-- Offenes Buch: nicht erledigt, nicht im Log, nicht abgebrochen, Buch nicht in der Tasche, Stufe und Questart
+-- wie beim Gebiet-Reiter (grau zaehlt hier nicht: die Buecher zaehlen fuer die Belohnungen der Bibliothek).
+local function bookOpen(id, q, C, Lk, K, p, c)
+	if q.unseen or hidden(id) or K.IsOnQuest(id) or K.IsQuestCompleted(id) then return false end
+	if Lk.QuestBlock(q, p) or not prereqsDone(q, K) then return false end
+	local bandLo = levelBand(p)
+	if not q.level or q.level > bandLo + c.above then return false end
+	return allowedClass(q, C, Polestar.Dungeons, p.code, c) and waitsForBook(q, K)
+end
+
 local function zoneGuide(map)
 	local ns = Polestar
 	local C, Lk, K = ns and ns.Codex, ns and ns.Lookup, ns and ns.Compat
@@ -472,7 +626,7 @@ local function zoneGuide(map)
 		if type(q) == "table" and q.level and not q.unseen and not hidden(id)
 			and q.level > grey and q.level <= bandLo + c.above
 			and not K.IsOnQuest(id) and not Lk.QuestBlock(q, p)
-			and prereqsDone(q, K) then
+			and prereqsDone(q, K) and not waitsForBook(q, K) then
 			fits = allowedClass(q, C, ns.Dungeons, p.code, c)
 		end
 		if fits then
@@ -492,19 +646,41 @@ local function zoneGuide(map)
 			end
 		end
 	end
-	if #list == 0 then return nil, "noguide" end
+	-- Bibliotheksbuecher nur, wenn der Spieler gerade in diesem Gebiet nahe bei einem steht.
+	local books = {}
+	if K.GetUnitZone and K.GetUnitZone("player") == map and K.GetPlayerWorldPosition and K.MapToWorld then
+		for _, b in ipairs(booksOn(map)) do
+			local q = C.Quest(b.quest)
+			if type(q) == "table" and bookOpen(b.quest, q, C, Lk, K, p, c) then
+				local yd = bookDistance(b, K)
+				if yd and yd <= NEAR_KEEP then
+					local it = C.Item(b.item)
+					books[#books + 1] = { book = b, name = it and it.name or q.title or "Buch",
+						giver = giverAnywhere(q, C, Lk, p), map = b.map, x = b.x, y = b.y, quests = {} }
+				end
+			end
+		end
+	end
 	-- Reihenfolge: vom Spieler aus jeweils zum naechsten Questgeber (Karte 0-100).
 	-- Steht der Spieler in einem anderen Gebiet, beginnt der Weg beim Questgeber mit den meisten Quests.
-	local cx, cy
+	local cx, cy, from
 	if K.GetUnitZone and K.GetUnitZone("player") == map then
 		local _, px, py = K.GetPlayerMapPosition()
 		cx, cy = px, py
+		if px and py then from = { map = map, x = px, y = py } end
 	end
+	local logs = logEntries(map, C, Lk, K, p, c, from)
+	if #list == 0 and #books == 0 and #logs == 0 then return nil, "noguide" end
 	-- Geber in anderen Gebieten kommen zuerst (erst abholen), die mit den meisten Quests vorn; ihre
 	-- Koordinaten gehoeren zu einer anderen Karte und zaehlen nicht beim Weg nach Naehe.
-	local away, inside = {}, {}
+	-- Quests im Log reihen sich mit ihrem naechsten Ziel hier zwischen die Questgeber ein; liegt nichts davon
+	-- in diesem Gebiet, kommen sie ans Ende.
+	local away, inside, later = {}, {}, {}
 	for _, e in ipairs(list) do
 		if e.map == map then inside[#inside + 1] = e else away[#away + 1] = e end
+	end
+	for _, e in ipairs(logs) do
+		if e.x then inside[#inside + 1] = e else later[#later + 1] = e end
 	end
 	table.sort(away, function(a, b) return #a.quests > #b.quests end)
 	-- memberFirst: Questgeber mit Quests, die ein Mitspieler schon hat, kommen zuerst (unter sich nach Naehe).
@@ -524,6 +700,7 @@ local function zoneGuide(map)
 		cx, cy = first[1].x, first[1].y
 	end
 	local route = {}
+	for _, e in ipairs(books) do route[#route + 1] = e end -- liegt in der Naehe: zuerst
 	for _, e in ipairs(away) do
 		if #route < MAX_STOPS then route[#route + 1] = e end
 	end
@@ -531,19 +708,37 @@ local function zoneGuide(map)
 		cx, cy = takeNearest(prio, route, cx, cy)
 		takeNearest(rest, route, cx, cy)
 	end
+	-- MAX_STOPS gilt nur fuer Questgeber: Quests im Log, die der Weg nicht mehr aufgenommen hat, kommen dazu.
+	for _, l in ipairs({ prio, rest, later }) do
+		for _, e in ipairs(l) do
+			if e.log then route[#route + 1] = e end
+		end
+	end
 	local steps = {}
 	for _, e in ipairs(route) do
 		local goals, levels = {}, {}
-		for _, q in ipairs(e.quests) do
-			goals[#goals + 1] = { t = "accept", quest = q.id, title = q.title, npc = e.npc, npcName = e.name,
-				map = e.map, x = e.x, y = e.y, f = e.f, minLevel = q.minLevel }
-			levels[#levels + 1] = tostring(q.level)
+		if e.log then
+			steps[#steps + 1] = e.step
+		elseif e.book then
+			local b = e.book
+			local giver = e.giver and (" Abgeben bei " .. (e.giver.name or "?") .. " in "
+				.. (K.MapName and K.MapName(e.giver.map) or "der Stadt") .. ".") or ""
+			goals[1] = { t = "collect", item = b.item, itemName = e.name, count = 1, map = b.map, x = b.x, y = b.y,
+				f = b.f, from = b.objName, fromKind = "object", fromId = b.object }
+			steps[#steps + 1] = { title = "Buch: " .. e.name,
+				note = "Bibliotheksbuch hier in der Nähe. Heb es auf." .. giver, goals = goals }
+		else
+			for _, q in ipairs(e.quests) do
+				goals[#goals + 1] = { t = "accept", quest = q.id, title = q.title, npc = e.npc, npcName = e.name,
+					map = e.map, x = e.x, y = e.y, f = e.f, minLevel = q.minLevel }
+				levels[#levels + 1] = tostring(q.level)
+			end
+			local lead = grouped() and "Mit Gruppe machbar, Stufe " or "Allein machbar, Stufe "
+			local where = e.map ~= map and ("Steht in " .. (K.MapName and K.MapName(e.map) or "einem anderen Gebiet") .. ". ") or ""
+			steps[#steps + 1] = { title = e.name or "Questgeber",
+				note = where .. lead .. table.concat(levels, ", ") .. ".",
+				goals = goals }
 		end
-		local lead = grouped() and "Mit Gruppe machbar, Stufe " or "Allein machbar, Stufe "
-		local where = e.map ~= map and ("Steht in " .. (K.MapName and K.MapName(e.map) or "einem anderen Gebiet") .. ". ") or ""
-		steps[#steps + 1] = { title = e.name or "Questgeber",
-			note = where .. lead .. table.concat(levels, ", ") .. ".",
-			goals = goals }
 	end
 	local name = K.MapName and K.MapName(map) or tostring(map)
 	return { title = "Gebiet: " .. name, steps = steps }
@@ -563,19 +758,6 @@ local function continentOf(map)
 	return nil
 end
 
-local function firstSpawnMap(q, C, Lk, p)
-	for _, id in ipairs(q.start and q.start.npc or {}) do
-		local npc = C.Npc(id)
-		if npc and npc.spawns and npc.spawns[1] and Lk.SideOK(npc.faction, p) then
-			for _, s in ipairs(npc.spawns) do
-				if s.map == q.zone then return s.map end
-			end
-			return npc.spawns[1].map
-		end
-	end
-	return nil
-end
-
 local function survey()
 	local ns = Polestar
 	local C, Lk, K = ns.Codex, ns.Lookup, ns.Compat
@@ -590,21 +772,24 @@ local function survey()
 		-- Nur Quests, die ein Gebiet zum Leveln machen: keine Klassen-, Berufs-, Fest-, PvP- und wiederholbaren Quests.
 		if q.kind and q.kind ~= "solo" and not GROUP_KINDS[q.kind] then return end
 		local block = Lk.QuestBlock(q, p)
-		local open = not block and not hidden(id) and q.level > grey and q.level <= bandLo + c.above
-			and not K.IsOnQuest(id) and prereqsDone(q, K)
+		-- Schon im Log (nicht gescheitert): zaehlt fuer sein Gebiet als offen, gleich welcher Stufe, und voll.
+		local logged = inLog(id, K)
+		local open = logged or (not block and not hidden(id) and q.level > grey and q.level <= bandLo + c.above
+			and not K.IsOnQuest(id) and prereqsDone(q, K) and not waitsForBook(q, K))
 		if not open and block ~= "done" then return end
 		-- Das Gebiet, unter dem das Questlog die Quest fuehrt; sonst wo der Questgeber steht.
-		local map = q.logZone or firstSpawnMap(q, C, Lk, p)
+		local map = questMap(q, C, Lk, p)
 		if not map then return end
 		local z = zones[map]
-		if not z then z = { map = map, n = 0, w = 0, g = 0, done = 0 }; zones[map] = z end
+		if not z then z = { map = map, n = 0, w = 0, g = 0, done = 0, log = 0 }; zones[map] = z end
 		if not open then
 			z.done = z.done + 1
 		elseif not allowedClass(q, C, ns.Dungeons, p.code, c) then
 			z.g = z.g + 1
 		else
 			z.n = z.n + 1
-			z.w = z.w + ((q.level >= bandHi - 2) and 1 or 0.5)
+			z.w = z.w + ((logged or q.level >= bandHi - 2) and 1 or 0.5)
+			if logged then z.log = z.log + 1 end
 		end
 	end)
 	for _, z in pairs(zones) do z.share = z.done / math.max(1, z.done + z.n + z.g) end
@@ -950,6 +1135,71 @@ local function checkZone()
 	openZone(map)
 end
 
+-- Waechter fuer Bibliotheksbuecher: alle 4 s, nicht im Kampf, auf dem Flug oder tot. Jedes Buch einmal je Sitzung.
+local announced = {}
+
+local function offerBook(b, q, yd, dir)
+	local ns = Polestar
+	local C, Lk = ns.Codex, ns.Lookup
+	local it = C.Item(b.item)
+	local name = it and it.name or q.title or "Buch"
+	local g = giverAnywhere(q, C, Lk, Lk.PlayerInfo())
+	local inTab = false
+	local E = ns.Engine
+	local gid = "lookup/sgzone/" .. b.map
+	if db().playing == b.map and E and E.GetTabs then
+		for _, t in ipairs(E.GetTabs()) do
+			if t.guideId == gid then inTab = true end
+		end
+	end
+	if inTab then
+		local okCall, ok = pcall(ns.Lookup.Guide, "sgzone", b.map)
+		inTab = okCall and ok and true or false
+	end
+	local dist = ns.FormatDistance and ns.FormatDistance(yd) or (math.floor(yd * 0.9144 + 0.5) .. " m")
+	say("important", ("Bibliotheksbuch in der Nähe: %s, etwa %s %s.%s%s"):format(name, dist, dir or "von hier",
+		inTab and " Steht jetzt oben im Gebiet-Reiter." or "",
+		g and (" Abgeben bei " .. (g.name or "?") .. " in " .. zoneName(g.map) .. ".") or ""))
+end
+
+local function watchBooks()
+	local ns = Polestar
+	local K, C, Lk = ns and ns.Compat, ns and ns.Codex, ns and ns.Lookup
+	if not (K and C and Lk and C.Quest and K.GetUnitZone and K.GetPlayerWorldPosition and K.MapToWorld
+		and Lk.PlayerInfo and Lk.QuestBlock) then return end
+	if InCombatLockdown() or UnitOnTaxi("player") or UnitIsDeadOrGhost("player") then return end
+	local map = K.GetUnitZone("player")
+	if not map then return end
+	local list = booksOn(map)
+	if #list == 0 then return end
+	local p, c
+	for _, b in ipairs(list) do
+		if not announced[b.quest] then
+			local q = C.Quest(b.quest)
+			p = p or Lk.PlayerInfo()
+			c = c or col()
+			if type(q) == "table" and bookOpen(b.quest, q, C, Lk, K, p, c) then
+				local yd, dir = bookDistance(b, K)
+				if yd and yd <= NEAR then
+					announced[b.quest] = true
+					offerBook(b, q, yd, dir)
+				end
+			end
+		end
+	end
+end
+
+local function startBookWatch()
+	local reported = false
+	C_Timer.NewTicker(4, function()
+		local ok, err = pcall(watchBooks)
+		if not ok and not reported then
+			reported = true -- nur einmal melden, nicht alle 4 s
+			say("error", "Bücherwächter: " .. tostring(err))
+		end
+	end)
+end
+
 -- Neues Gebiet selbst pruefen (autoCheck): meldet beim Betreten die Zahl der passenden Quests im Chat und aendert
 -- keine Reiter. Nicht in Instanzen (keine Karte), je Gebiet hoechstens einmal in 60 s.
 local lastAuto = {}
@@ -1003,6 +1253,7 @@ local function refreshPicker()
 			local grp = grouped()
 			local txt = zoneName(z.map) .. (z.other and (" (" .. z.contName .. ")") or "") .. ": " .. z.n
 				.. (grp and " Quests mit Gruppe" or " Quests allein")
+			if (z.log or 0) > 0 then txt = txt .. " (" .. z.log .. " im Questlog)" end
 			if z.g > 0 then txt = txt .. ", +" .. z.g .. (col().groupQuests and " Dungeon" or " Gruppe") end
 			if z.lo then txt = txt .. " - Stufe " .. z.lo .. "-" .. z.hi end
 			txt = txt .. " - " .. math.floor(z.share * 100 + 0.5) .. " % erledigt"
@@ -1809,8 +2060,10 @@ local function buildSettings()
 		return fs
 	end
 
-	local function makeCheck(x, y, get, set, tip)
-		local cb = CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
+	-- parent: die Tooltip-Flaeche der Zeile. Als Kind liegt der Haken sicher ueber ihr; als Geschwister auf
+	-- derselben Ebene fing die Flaeche den Klick ab, und der Haken liess sich nicht setzen.
+	local function makeCheck(parent, x, y, get, set, tip)
+		local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
 		cb:SetScale(0.8)
 		cb:SetPoint("TOPLEFT", content, "TOPLEFT", x / 0.8, y / 0.8)
 		cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
@@ -1884,6 +2137,7 @@ local function buildSettings()
 		f:SetPoint("TOPLEFT", content, "TOPLEFT", x, y)
 		f:EnableMouse(true)
 		tipOn(f, tip)
+		return f
 	end
 
 	local y = -8
@@ -1899,7 +2153,7 @@ local function buildSettings()
 			y = y - 24
 		else
 			local tip = { title = r.label, text = r.tip, rec = r.rec }
-			hitFrame(0, y, 690, tip)
+			local hit = hitFrame(0, y, 690, tip)
 			label(r.label, 8, y - 8, 260)
 			for i, st in ipairs(STATES) do
 				local x = COLX[i]
@@ -1911,7 +2165,7 @@ local function buildSettings()
 						settingsChanged()
 					end
 					if r.kind == "check" then
-						makeCheck(x + CELL - 13, y - 1, get, set, tip)
+						makeCheck(hit, x + CELL - 13, y - 1, get, set, tip)
 					elseif r.kind == "num" then
 						makeStepper(x + CELL - 42, y - 3, get, set, r, tip)
 					else
@@ -1933,9 +2187,9 @@ local function buildSettings()
 		local x = right and 350 or 8
 		local gy = y - ((right and i - 5 or i - 1) * ROWH)
 		local tip = { title = g.label, text = g.tip, rec = g.rec }
-		hitFrame(x, gy, 330, tip)
+		local hit = hitFrame(x, gy, 330, tip)
 		label(g.label, x + 28, gy - 8, 295)
-		makeCheck(x, gy - 1, function() return S()[g.key] end, function(v)
+		makeCheck(hit, x, gy - 1, function() return S()[g.key] end, function(v)
 			S()[g.key] = v
 			settingsChanged()
 		end, tip)
@@ -1995,11 +2249,67 @@ local function registerSettings()
 	end
 end
 
+-- Nach Annehmen, Abgeben oder Abbrechen den Gebiet-Reiter des gespielten Gebiets neu bauen: Angenommene Quests
+-- kommen als eigener Schritt dazu, Folgequests ihres Gebers erscheinen, abgebrochene verschwinden. Nur wenn
+-- dieser Reiter offen ist. Engine.ReloadTab statt Lookup.Guide: Der Reiter wird ersetzt, ohne nach vorn zu
+-- springen (Polestar macht es mit seinen eigenen Pickup-Reitern genauso). 2 s warten, damit das Abbrechen
+-- erkannt ist (QUEST_REMOVED, 1 s); mehrere Ereignisse kurz hintereinander bauen nur einmal.
+local refreshDue = false
+local function refreshZoneTab()
+	if refreshDue then return end
+	refreshDue = true
+	local function run()
+		if InCombatLockdown and InCombatLockdown() then C_Timer.After(2, run); return end
+		refreshDue = false
+		local ok, err = pcall(function()
+			local ns = Polestar
+			local map = db().playing
+			local E, Lk = ns and ns.Engine, ns and ns.Lookup
+			if not (map and E and E.GetTabs and E.ReloadTab and Lk and Lk.BuildGuide and ns.RegisterGuide) then return end
+			local gid = "lookup/sgzone/" .. map
+			local open = false
+			for _, t in ipairs(E.GetTabs()) do
+				if t.guideId == gid then open = true; break end
+			end
+			if not open then return end
+			local def = Lk.BuildGuide("sgzone", map)
+			if type(def) == "table" and def.id == gid and ns.RegisterGuide(def) then E.ReloadTab(gid) end
+		end)
+		if not ok then say("error", "Gebiet-Reiter nicht neu gebaut: " .. tostring(err)) end
+	end
+	C_Timer.After(2, run)
+end
+
+-- Entfernungen in Metern auch ausserhalb von Polestar: TomToms Pfeil in km und m, und OpenMaps Schalter fuer die
+-- Entfernung unter dem Wegpunktpfeil des Spiels. Gesetzt werden nur deren eigene Einstellungen, einmal je
+-- Charakter; danach darf man sie dort wieder umstellen.
+local function applyMetric()
+	local d = db()
+	local m = type(d.metric) == "table" and d.metric or {}
+	d.metric = m
+	local tt = _G.TomTom
+	local arrow = type(tt) == "table" and type(tt.db) == "table" and type(tt.db.profile) == "table" and tt.db.profile.arrow
+	if not m.tomtom and type(arrow) == "table" then
+		arrow.distanceUnits = "humanmeters"
+		m.tomtom = true
+	end
+	local om = _G.OpenMap
+	local mod = not m.openmap and type(om) == "table" and type(om.GetModule) == "function" and om:GetModule("worldmap")
+	if type(mod) == "table" and type(mod.db) == "table" then
+		mod.db.waypointMeters = true
+		if mod.SetupWaypointMeters then pcall(mod.SetupWaypointMeters) end
+		m.openmap = true
+	end
+end
+
 local setup = CreateFrame("Frame")
 setup:RegisterEvent("ADDON_LOADED")
 setup:RegisterEvent("PLAYER_LOGIN")
 setup:RegisterEvent("QUEST_TURNED_IN")
+setup:RegisterEvent("QUEST_ACCEPTED")
+setup:RegisterEvent("QUEST_REMOVED")
 setup:SetScript("OnEvent", function(_, event, name)
+	if event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN" or event == "QUEST_REMOVED" then refreshZoneTab() end
 	if event == "ADDON_LOADED" and name == "SarevocSoftGuider" then
 		if Polestar and Polestar.Lookup and Polestar.Lookup.RegisterPlanner then
 			Polestar.Lookup.RegisterPlanner("sgzone", zoneGuide)
@@ -2015,6 +2325,11 @@ setup:SetScript("OnEvent", function(_, event, name)
 		C_Timer.After(2, waitForWindow)
 		hookQuestie()
 		registerSettings()
+		C_Timer.After(15, startBookWatch)
+		C_Timer.After(5, function()
+			local ok, err = pcall(applyMetric)
+			if not ok then say("error", "Meter für TomTom und OpenMap nicht gesetzt: " .. tostring(err)) end
+		end)
 	elseif event == "QUEST_TURNED_IN" and focus.quest and name == focus.quest then
 		C_Timer.After(1, endFocus)
 	end

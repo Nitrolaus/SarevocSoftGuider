@@ -2,7 +2,7 @@
 ## Title: Sarevoc's PoleStar SoftGuider
 ## Notes: Sanfte Führung für Polestar: Gebiet prüfen, nächstes Gebiet, Solo oder Gruppe, Dungeons sammeln, Questie-Fokus.
 ## Author: Sarevoc
-## Version: 1.1.12
+## Version: 1.1.13
 ## Dependencies: Polestar
 ## OptionalDeps: Questie
 ## SavedVariables: SarevocSoftGuiderDB

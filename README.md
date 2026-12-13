@@ -36,6 +36,13 @@ Dazu kommen:
   wieder vor. Nimmst du eine davon selbst wieder an, ist sie vergessen.
 - **Questie-Fokus:** Fokussierst du im Questie-Tracker eine Quest (das Symbol links vom Questtitel), führt
   Polestar sofort dorthin, etwa zum Abgeben einer alten fertigen Quest. Danach geht es zurück zum vorigen Guide.
+- **Quests im Questlog:** Was du schon angenommen hast, zählt für sein Gebiet mit, auch bei "Gebiet prüfen" und
+  "Nächstes Gebiet" ("3 im Questlog"). Im Gebiet-Reiter stehen solche Quests als eigener Schritt mit den Zielen
+  und der Abgabe; der Reiter baut sich nach Annehmen, Abgeben und Abbrechen von selbst neu.
+- **Bibliotheksbücher in der Nähe:** Liegt ein offenes Buch weniger als rund 275 Meter entfernt, meldet der
+  SoftGuider es einmal im Chat, mit Entfernung, Richtung und Abgabeort. Im Gebiet-Reiter steht es als erster
+  Schritt, solange es näher als rund 410 Meter liegt. Buchquests der Bibliothekare und Magierlehrer kommen sonst
+  erst vor, wenn das Buch in deinen Taschen liegt.
 - **Ein Reiter je Gebiet:** Hat Polestar für das Gebiet schon eine eigene Route offen, nimmt der SoftGuider
   diese, statt einen zweiten Reiter zu öffnen. Es gibt höchstens einen Gebiet-Reiter des SoftGuiders. Läuft
   ein Gebiet, schließen die anderen Reiter, bei jeder Gebietsprüfung und nach dem Einloggen; Polestar hält sie
@@ -158,6 +165,9 @@ du kannst alles in Polestars Einstellungen wieder ändern.
   im Profil "Default" überspringen, in "Gilde" machen, in "Gruppe" nachfragen. Abgebrochene Quests holt Polestar
   nicht zurück. In Gruppen wartet Polestar auf die Mitspieler. Änderst du einen dieser Werte auf der
   Einstellungsseite, setzt der SoftGuider ihn neu.
+- Entfernungen in Metern: in Polestar (m und km) einmal je Profil, dazu einmal je Charakter in TomToms Pfeil
+  und, falls OpenMap geladen ist, unter dem Wegpunktpfeil des Spiels. Die beiden Fremdaddons bekommen nur
+  diesen einen Wert; danach kannst du sie dort wieder umstellen.
 - Die Ansicht einmal je Profil: transparent, Farbschema Nacht, Größe 85 %, Breite 346, Sternenpfad,
   aufgeräumtes Fenster (kein Hinweis "überlevelt", erledigte Ziele in einer Zeile, ohne Plan-Zeile und ohne
   "Noch offen"), Dungeon-Fenster ohne Hintergrund.
