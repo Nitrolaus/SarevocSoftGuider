@@ -1425,6 +1425,11 @@ end
 ---------------------------------------------------------------------------
 
 local DROWS = 18 -- passende Dungeons, Zwischenzeile, Dungeons ueber der Stufe
+-- Eigene Mindeststufen statt Polestars Wert (Polestars Daten bleiben unveraendert). Versunkener Tempel: Polestar
+-- 50-60 (Untergrenze 52,2); hier ab 45, damit er frueher in der Liste steht.
+local DUNGEON_MIN = { ["sunken-temple"] = 45 }
+local function dungeonLow(d) return DUNGEON_MIN[d.key] or d.minLevel end
+local function dungeonFloor(d) return DUNGEON_MIN[d.key] or d.floor or d.minLevel end
 local dungeonFrame
 
 local function makeDungeonFrame()
@@ -1550,9 +1555,9 @@ local function openDungeons()
 	local list, higher, bestOf = {}, {}, {}
 	for _, d in ipairs(Dg.List() or {}) do
 		local usable = d.kind ~= "raid" and d.minLevel and not (Dg.EnemyCapital and Dg.EnemyCapital(d.key, side))
-		local fits = usable and lvl >= (d.floor or d.minLevel) and lvl <= (d.maxLevel or d.minLevel)
+		local fits = usable and lvl >= dungeonFloor(d) and lvl <= (d.maxLevel or d.minLevel)
 		-- Ueber der eigenen Stufe (wer von Staerkeren mitgenommen wird): eigene Gruppe unten.
-		local above = usable and not fits and lvl < (d.floor or d.minLevel)
+		local above = usable and not fits and lvl < dungeonFloor(d)
 		if fits or above or DS.Choice.has(d.key) then
 			-- Eigene Tabelle: Polestars Dungeon-Eintraege bleiben unveraendert.
 			bestOf[d.key] = (Dg.BestAt and Dg.BestAt(d.key)) or d.minLevel
@@ -1567,7 +1572,7 @@ local function openDungeons()
 	local none = #list == 0 and #higher == 0
 	if #higher > 0 then
 		table.sort(higher, function(a, b)
-			if a.minLevel ~= b.minLevel then return a.minLevel < b.minLevel end
+			if dungeonLow(a) ~= dungeonLow(b) then return dungeonLow(a) < dungeonLow(b) end
 			return tostring(a.name) < tostring(b.name)
 		end)
 		list[#list + 1] = { header = "Mit Stärkeren (über deiner Stufe)" }
@@ -1602,9 +1607,9 @@ local function openDungeons()
 			r.check:Show()
 			local q = d.quests or {}
 			local best = bestOf[d.key]
-			r.text:SetText(d.name .. " - Stufe " .. d.minLevel .. "-" .. (d.maxLevel or d.minLevel) .. " - "
+			r.text:SetText(d.name .. " - Stufe " .. dungeonLow(d) .. "-" .. (d.maxLevel or d.minLevel) .. " - "
 				.. (q[side] or 0) .. " Quests"
-				.. ((best and best ~= d.minLevel) and (" - am besten ab " .. best) or ""))
+				.. ((best and best ~= dungeonLow(d)) and (" - am besten ab " .. best) or ""))
 			r.check:SetChecked(DS.Choice.has(d.key) and true or false)
 			r.check:SetScript("OnClick", function(self)
 				DS.Pick(d.key, self:GetChecked() and true or false)

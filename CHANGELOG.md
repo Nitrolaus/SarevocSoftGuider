@@ -1,5 +1,8 @@
 # Änderungen
 
+## 1.1.15 - 2026-12-13
+- Dungeon-Auswahl: Der Versunkene Tempel gilt ab Stufe 45 statt Polestars 50 und steht als "Stufe 45-60" in der Liste. Polestars eigene Daten bleiben unverändert, "am besten ab" ist weiter Polestars Empfehlung.
+
 ## 1.1.14 - 2026-12-13
 - Dungeon-Auswahl: Unter den Dungeons für deine Stufe steht eine eigene Gruppe "Mit Stärkeren (über deiner Stufe)" mit allen Dungeons darüber, nach Mindeststufe sortiert. Für alle, die von Stärkeren mitgenommen werden. Raids und Dungeons in der feindlichen Hauptstadt bleiben draußen.
 
