@@ -5,6 +5,13 @@ deinem Charakter passen, und lässt Polestar dich hinführen. Du entscheidest, P
 
 Gebaut für WoW Forever (Classic-Client, Interface 16001).
 
+## Download
+
+**[SarevocSoftGuider.zip herunterladen](https://github.com/Nitrolaus/SarevocSoftGuider/releases/latest/download/SarevocSoftGuider.zip)**
+
+Der Link lädt immer die neueste Fassung, ein Klick genügt. Dazu brauchst du Polestar. Wie du beides einbaust,
+steht unten unter [Installation](#installation).
+
 ## Was es kann
 
 Unter dem Polestar-Fenster erscheinen zwei Reihen Knöpfe:
@@ -86,26 +93,29 @@ und "Im Explorer anzeigen" wählen. Dort in `_forever_\Interface\AddOns` wechsel
 
 ### 2. Polestar installieren
 
-Polestar von [github.com/fitzforge/polestar](https://github.com/fitzforge/polestar) laden und nach dessen
+Auf der Seite von [Polestars neuester Fassung](https://github.com/fitzforge/polestar/releases/latest) unten bei
+"Assets" die Datei `Polestar-<Fassung>.zip` laden (rund 95 MB, nicht "Source code") und nach Polestars
 Anleitung installieren. Danach liegt in `AddOns` ein Ordner `Polestar`.
 
 ### 3. Den SoftGuider installieren
 
-1. Unter [Releases](../../releases/latest) bei "Assets" die Datei `SarevocSoftGuider-<Fassung>.zip` laden,
-   zum Beispiel `SarevocSoftGuider-1.1.12.zip`.
+1. Ganz oben auf **"SarevocSoftGuider.zip herunterladen"** klicken. Die Datei `SarevocSoftGuider.zip`
+   landet in deinem Download-Ordner.
    Nicht den grünen Knopf "Code" und nicht "Source code" nehmen: Darin stecken Entwicklerdateien, und der
    Ordner heißt so, dass WoW ihn nicht lädt.
-2. Die ZIP mit Rechtsklick und "Alle extrahieren" entpacken. Als Ziel den AddOns-Ordner wählen und dabei den
-   Namen löschen, den Windows hinten anhängt (`\SarevocSoftGuider-1.1.12`). Das Ziel endet also auf
-   `\Interface\AddOns`.
-3. Nachsehen, ob es stimmt. Richtig ist:
+2. Die ZIP im Download-Ordner doppelt anklicken. Windows öffnet sie wie einen Ordner, darin liegt genau ein
+   Ordner `SarevocSoftGuider`.
+3. Diesen Ordner `SarevocSoftGuider` mit der Maus in den AddOns-Ordner ziehen. Am einfachsten mit zwei
+   Explorer-Fenstern nebeneinander: links die geöffnete ZIP, rechts `AddOns`.
+4. Nachsehen, ob es stimmt. Richtig ist:
 
    ```
    AddOns\SarevocSoftGuider\SarevocSoftGuider.toc
    ```
 
-   Liegt dazwischen ein Ordner zu viel, etwa `AddOns\SarevocSoftGuider-1.1.12\SarevocSoftGuider\...`, schieb
-   den inneren Ordner `SarevocSoftGuider` direkt nach `AddOns` und lösch den leeren äußeren.
+   Liegt dazwischen ein Ordner zu viel, etwa `AddOns\SarevocSoftGuider\SarevocSoftGuider\...` (das passiert
+   leicht mit "Alle extrahieren"), dann den Ordner `AddOns\SarevocSoftGuider` wieder löschen und Schritt 2
+   und 3 noch einmal machen.
 
 ### 4. Im Spiel einschalten
 
@@ -119,8 +129,9 @@ Anleitung installieren. Danach liegt in `AddOns` ein Ordner `Polestar`.
 ### Update
 
 1. WoW beenden.
-2. Den Ordner `AddOns\SarevocSoftGuider` löschen und die neue ZIP genauso entpacken wie oben.
-3. WoW starten.
+2. Den Ordner `AddOns\SarevocSoftGuider` löschen.
+3. Über den Link ganz oben die neue ZIP laden und den Ordner daraus genauso nach `AddOns` ziehen wie oben.
+4. WoW starten.
 
 Merkliste und Einstellungen bleiben erhalten: Sie liegen nicht im Addon-Ordner, sondern in WoWs Ordner `WTF`.
 
@@ -132,7 +143,7 @@ SoftGuider angelegt hat, bleiben in Polestar und lassen sich dort löschen.
 ### Wenn es nicht klappt
 
 - **Der SoftGuider fehlt in der Addon-Liste:** Der Ordner heißt anders als `SarevocSoftGuider` oder liegt
-  eine Ebene zu tief (Schritt 3), oder WoW lief beim Entpacken noch.
+  eine Ebene zu tief (Schritt 4), oder WoW lief beim Hineinziehen noch.
 - **Keine Knöpfe unter dem Polestar-Fenster:** Ist Polestar eingeschaltet? Die Knöpfe erscheinen, sobald
   das Polestar-Fenster offen ist.
 - **Eine Lua-Fehlermeldung:** bitte unter [Issues](../../issues/new/choose) melden, siehe unten.

@@ -41,4 +41,6 @@ auf dem Forever-Client.
 - Vor jeder Fassung: Lua-Syntax prüfen, `tools\codemap-pruefen.ps1 -Projekt .` laufen lassen, Fassung in
   `SarevocSoftGuider.toc` und `CHANGELOG.md` nachziehen.
 - Paket mit `tools\paket.ps1`: ZIP mit dem Ordner `SarevocSoftGuider` (TOC, Lua, LICENSE, README.md), als
-  Release-Anhang auf GitHub.
+  Release-Anhang auf GitHub. Der Anhang heißt in jedem Release `SarevocSoftGuider.zip`, ohne Fassung: Der
+  Download-Link oben im README zeigt auf `releases/latest/download/SarevocSoftGuider.zip` und findet ihn nur
+  unter diesem Namen.

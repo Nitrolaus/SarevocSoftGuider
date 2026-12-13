@@ -1,6 +1,9 @@
 <#
-    Baut das Spielerpaket: dist\SarevocSoftGuider-<Fassung>.zip mit dem Ordner SarevocSoftGuider
-    (TOC, Lua, LICENSE, README.md). Die Fassung kommt aus SarevocSoftGuider.toc.
+    Baut das Spielerpaket: dist\SarevocSoftGuider.zip mit dem Ordner SarevocSoftGuider
+    (TOC, Lua, LICENSE, README.md). Die Fassung kommt aus SarevocSoftGuider.toc und steht nur in der Ausgabe.
+
+    Der Name bleibt mit Absicht ohne Fassung: Der Download-Link im README
+    (releases/latest/download/SarevocSoftGuider.zip) findet den Anhang jedes Release nur unter diesem Namen.
 
         pwsh -File tools\paket.ps1
 #>
@@ -22,11 +25,11 @@ if (Test-Path $stufe) { Remove-Item -Recurse -Force $stufe }
 New-Item -ItemType Directory -Force $ordner | Out-Null
 foreach ($d in $dateien) { Copy-Item (Join-Path $root $d) $ordner }
 
-$zip = Join-Path $dist "SarevocSoftGuider-$fassung.zip"
+$zip = Join-Path $dist 'SarevocSoftGuider.zip'
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path $ordner -DestinationPath $zip
 Remove-Item -Recurse -Force $stufe
 
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
-"Paket: $zip"
+"Paket: $zip (Fassung $fassung)"
 "SHA-256: $hash"
