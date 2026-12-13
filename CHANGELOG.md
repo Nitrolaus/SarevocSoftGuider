@@ -1,5 +1,8 @@
 # Änderungen
 
+## 1.1.14 - 2026-12-13
+- Dungeon-Auswahl: Unter den Dungeons für deine Stufe steht eine eigene Gruppe "Mit Stärkeren (über deiner Stufe)" mit allen Dungeons darüber, nach Mindeststufe sortiert. Für alle, die von Stärkeren mitgenommen werden. Raids und Dungeons in der feindlichen Hauptstadt bleiben draußen.
+
 ## 1.1.13 - 2026-12-13
 
 - Buchquests der Bibliothekare und Magierlehrer erscheinen erst, wenn das Buch in deinen Taschen liegt. Vorher fehlen sie im Gebiet-Reiter und in der Gebietszählung.

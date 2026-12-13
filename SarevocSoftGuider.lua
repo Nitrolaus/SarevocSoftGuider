@@ -1424,7 +1424,7 @@ end
 -- Polestars Dungeon-Uebersicht uebereinstimmt.
 ---------------------------------------------------------------------------
 
-local DROWS = 8
+local DROWS = 18 -- passende Dungeons, Zwischenzeile, Dungeons ueber der Stufe
 local dungeonFrame
 
 local function makeDungeonFrame()
@@ -1547,19 +1547,16 @@ local function openDungeons()
 	end
 	local p = ns.Lookup.PlayerInfo()
 	local lvl, side = p.level, p.code
-	local list, bestOf = {}, {}
+	local list, higher, bestOf = {}, {}, {}
 	for _, d in ipairs(Dg.List() or {}) do
-		local q = d.quests or {}
-		local keep = DS.Choice.has(d.key)
-		if not keep and d.kind ~= "raid" and d.minLevel
-			and lvl >= (d.floor or d.minLevel) and lvl <= (d.maxLevel or d.minLevel)
-			and not (Dg.EnemyCapital and Dg.EnemyCapital(d.key, side)) then
-			keep = true
-		end
-		if keep then
+		local usable = d.kind ~= "raid" and d.minLevel and not (Dg.EnemyCapital and Dg.EnemyCapital(d.key, side))
+		local fits = usable and lvl >= (d.floor or d.minLevel) and lvl <= (d.maxLevel or d.minLevel)
+		-- Ueber der eigenen Stufe (wer von Staerkeren mitgenommen wird): eigene Gruppe unten.
+		local above = usable and not fits and lvl < (d.floor or d.minLevel)
+		if fits or above or DS.Choice.has(d.key) then
 			-- Eigene Tabelle: Polestars Dungeon-Eintraege bleiben unveraendert.
 			bestOf[d.key] = (Dg.BestAt and Dg.BestAt(d.key)) or d.minLevel
-			list[#list + 1] = d
+			if above then higher[#higher + 1] = d else list[#list + 1] = d end
 		end
 	end
 	table.sort(list, function(a, b)
@@ -1567,6 +1564,15 @@ local function openDungeons()
 		if da ~= db2 then return da < db2 end
 		return tostring(a.name) < tostring(b.name)
 	end)
+	local none = #list == 0 and #higher == 0
+	if #higher > 0 then
+		table.sort(higher, function(a, b)
+			if a.minLevel ~= b.minLevel then return a.minLevel < b.minLevel end
+			return tostring(a.name) < tostring(b.name)
+		end)
+		list[#list + 1] = { header = "Mit Stärkeren (über deiner Stufe)" }
+		for _, d in ipairs(higher) do list[#list + 1] = d end
+	end
 	local f = makeDungeonFrame()
 	local function updateButtons()
 		local any = #DS.Picked() > 0
@@ -1588,7 +1594,12 @@ local function openDungeons()
 	end)
 	for i, r in ipairs(f.rows) do
 		local d = list[i]
-		if d then
+		if d and d.header then
+			r.text:SetText("|cffffd100" .. d.header .. "|r")
+			r.check:Hide()
+			r:Show()
+		elseif d then
+			r.check:Show()
 			local q = d.quests or {}
 			local best = bestOf[d.key]
 			r.text:SetText(d.name .. " - Stufe " .. d.minLevel .. "-" .. (d.maxLevel or d.minLevel) .. " - "
@@ -1605,7 +1616,7 @@ local function openDungeons()
 			r:Hide()
 		end
 	end
-	f.empty:SetShown(#list == 0)
+	f.empty:SetShown(none)
 	updateButtons()
 	f:Show()
 end
