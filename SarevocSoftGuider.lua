@@ -3652,6 +3652,10 @@ function Find.iconsRefresh()
 			local ok, tex, full = pcall(b.icon)
 			if not (ok and tex) then tex, full = Find.QMARK, false end
 			s.icon:SetTexture(tex)
+			-- Spielsymbole (Items, Faehigkeiten) haben den schwarzen Grund im Bild, ohne Alphakanal. Additiv gezeichnet
+			-- zaehlt Schwarz nichts: der Grund wird durchsichtig, helle Teile leuchten (1.2.3). Bilder mit eigenem
+			-- Alphakanal (ganz, `full`) und das Portraet bleiben normal.
+			s.icon:SetBlendMode((Find.ICON_KEY_BLACK and not full and not b.portrait) and "ADD" or "BLEND")
 			if full then s.icon:SetTexCoord(0, 1, 0, 1) else s.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
 			if b.portrait then
 				local okU, u = pcall(b.portrait)
@@ -3668,6 +3672,8 @@ end
 -- Deckkraft der schwarzen Kachel hinter jedem Symbol (1.2.2): 1 = voll deckend wie bis 1.2.0, 0 = ganz durchsichtig.
 -- Die Symbole selbst bleiben voll deckend, ebenso das Aufleuchten unter der Maus.
 Find.ICON_TILE_ALPHA = 0
+-- Schwarzen Grund der Spielsymbole durchsichtig zeichnen (true) oder wie das Spiel (false); siehe iconsRefresh.
+Find.ICON_KEY_BLACK = true
 
 -- Die Reihe bauen: 10 Plaetze 26x26 ab x = 22 im Abstand 30, y = -49. Faengt auch die Ereignisse zum Auffrischen.
 function Find.makeRow(parent)

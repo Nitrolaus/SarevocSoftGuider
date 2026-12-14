@@ -1,5 +1,8 @@
 # Änderungen
 
+## 1.2.3 - 2026-12-14
+- Knopfzeile: Die Spielsymbole mit schwarzem Grund im Bild (Ruhestein, Ausrüstung, Flugmeister, Klasse, Leder, Kräuter, Erz, Fisch, Stoff) werden additiv gezeichnet: Schwarz zählt dabei nichts, der Grund ist also durchsichtig, helle Teile leuchten, sehr dunkle Teile werden blass. Die Symbole mit eigenem Alphakanal (Ausrufezeichen, Gold) und das Gruppenportrait bleiben wie sie waren. Abschaltbar im Code über `Find.ICON_KEY_BLACK = false`.
+
 ## 1.2.2 - 2026-12-14
 - Knopfzeile: Die Symbole der Reihe sind wieder voll deckend. Durchsichtig ist nur die schwarze Kachel hinter ihnen (ab Werk ganz, einstellbar im Code über `Find.ICON_TILE_ALPHA`). Das ersetzt die Änderung aus 1.2.1, die Symbol und Kachel zusammen abgeschwächt hatte.
 
