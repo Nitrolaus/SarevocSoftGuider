@@ -3575,6 +3575,15 @@ Find.BTN = {
 		auto = function() return Find.rank(197) > 0 or Find.rank(129) > 0 end, run = function() Find.cloth() end },
 	{ key = "gold", title = "Gold", tip = "Mobs, bei denen sich das Töten am meisten lohnt (Schätzung aus Dropraten und Preisen).",
 		icon = function() return "Interface\\MoneyFrame\\UI-GoldIcon", true end, auto = Find.yes, run = function() Find.gold() end },
+	-- Ganz hinten (last = true: behaelt seinen Platz auch bei voller Reihe), nur in einer Gruppe.
+	{ key = "partygo", title = "Zum Gruppenmitglied im Ziel", last = true,
+		tip = "Führt zu dem Gruppenmitglied, das du als Ziel angewählt hast (Klick auf seinen Namen im Gruppenrahmen). Ohne angewähltes Mitglied geht es zum einzigen Mitglied, bei mehreren erscheint eine Liste. Im selben Gebiet folgt Polestars Pfeil ihm, sonst führt Polestar zu der Stelle, an der es beim Klick war.",
+		need = IsInGroup, auto = IsInGroup,
+		icon = function()
+			local ok, t = pcall(GetSpellTexture, 1953)
+			return (ok and t) or "Interface\\Icons\\Spell_Arcane_Blink"
+		end,
+		run = function(owner) Find.partyTarget(owner) end },
 }
 
 function Find.btnTitle(b)
@@ -3594,12 +3603,17 @@ end
 
 -- Die Auswahl nach Klasse und Berufen: Reihenfolge der Liste, hoechstens 10.
 function Find.autoList()
-	local out = {}
+	local out, tail = {}, {}
 	for _, b in ipairs(Find.BTN) do
-		if #out >= 10 then break end
 		local ok, yes = pcall(b.auto)
-		if ok and yes then out[#out + 1] = b end
+		if ok and yes then
+			if b.last then tail[#tail + 1] = b
+			elseif #out < 10 then out[#out + 1] = b end
+		end
 	end
+	-- Knoepfe mit last = true stehen ganz hinten und behalten ihren Platz; vorn wird dafuer gekuerzt.
+	while #out + #tail > 10 and #out > 0 do out[#out] = nil end
+	for _, b in ipairs(tail) do out[#out + 1] = b end
 	return out
 end
 
@@ -3607,10 +3621,15 @@ end
 function Find.selected()
 	local c = Find.cfg()
 	if c.auto then return Find.autoList() end
-	local out = {}
+	local out, tail = {}, {}
 	for _, b in ipairs(Find.BTN) do
-		if #out < 10 and c.on[b.key] and (not b.need or b.need()) then out[#out + 1] = b end
+		if c.on[b.key] and (not b.need or b.need()) then
+			if b.last then tail[#tail + 1] = b
+			elseif #out < 10 then out[#out + 1] = b end
+		end
 	end
+	while #out + #tail > 10 and #out > 0 do out[#out] = nil end
+	for _, b in ipairs(tail) do out[#out + 1] = b end
 	return out
 end
 
@@ -4056,6 +4075,20 @@ function Find.partyList(owner)
 	end
 	for i = #units + 1, #f.rows do f.rows[i]:Hide() end
 	f:Show()
+end
+
+-- Knopf "Zum Gruppenmitglied im Ziel" (ganz hinten): das angewaehlte Gruppenmitglied, sonst wie der Knopf "Gruppe".
+function Find.partyTarget(owner)
+	if UnitExists("target") and not UnitIsUnit("target", "player") then
+		for _, u in ipairs(Find.members()) do
+			if UnitIsUnit(u, "target") then
+				if Find.plist and Find.plist:IsShown() then Find.plist:Hide() end
+				Find.partyGo(u)
+				return
+			end
+		end
+	end
+	Find.party(owner)
 end
 
 -- Knopf "Gruppe": ein Mitglied geht gleich, mehrere zeigen die Liste (zweiter Klick schliesst sie).
@@ -4918,7 +4951,7 @@ local function buildSettings()
 	label("Knopfzeile (dieser Charakter)", 8, y, 400, "GameFontNormal")
 	y = y - 24
 	local autoTip = { title = "Automatisch nach Klasse und Berufen",
-		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe: Leveln, Flugmeister, Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz, Fischschwärme und Stoff, wenn dieser Charakter den Beruf hat, und zuletzt Gold, solange Platz ist. Ausgeschaltet wählst du die Knöpfe selbst.",
+		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe: Leveln, Flugmeister, Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz, Fischschwärme und Stoff, wenn dieser Charakter den Beruf hat, und zuletzt Gold, solange Platz ist. In einer Gruppe steht ganz hinten immer der Knopf zum angewählten Gruppenmitglied. Ausgeschaltet wählst du die Knöpfe selbst.",
 		rec = "an" }
 	local autoHit = hitFrame(0, y, 690, autoTip)
 	label("Automatisch nach Klasse und Berufen", 36, y - 8, 400)

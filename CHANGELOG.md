@@ -1,5 +1,8 @@
 # Änderungen
 
+## 1.2.4 - 2026-12-14
+- Knopfzeile: Neuer Knopf ganz hinten, "Zum Gruppenmitglied im Ziel", nur in einer Gruppe. Er führt zu dem Gruppenmitglied, das du als Ziel angewählt hast. Ohne angewähltes Mitglied geht es zum einzigen Mitglied, bei mehreren erscheint die Liste wie beim Knopf "Gruppe". Im selben Gebiet folgt Polestars Pfeil dem Mitglied, sonst führt Polestar zu der Stelle, an der es beim Klick war. Der Knopf behält seinen Platz ganz hinten auch bei voller Reihe, vorn wird dafür gekürzt. Auf der Einstellungsseite steht er in der Liste zum Abhaken.
+
 ## 1.2.3 - 2026-12-14
 - Knopfzeile: Die Spielsymbole mit schwarzem Grund im Bild (Ruhestein, Ausrüstung, Flugmeister, Klasse, Leder, Kräuter, Erz, Fisch, Stoff) werden additiv gezeichnet: Schwarz zählt dabei nichts, der Grund ist also durchsichtig, helle Teile leuchten, sehr dunkle Teile werden blass. Die Symbole mit eigenem Alphakanal (Ausrufezeichen, Gold) und das Gruppenportrait bleiben wie sie waren. Abschaltbar im Code über `Find.ICON_KEY_BLACK = false`.
 

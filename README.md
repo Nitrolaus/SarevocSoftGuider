@@ -40,6 +40,7 @@ danach umgeschaltet.
 - **Mit anderen Addons:** Leder, Stoff und Gold brauchen **Tnny's Mob Loot** (Gold nimmt Auktionspreise von Auctionator, wenn es da ist), Ausrüstung nutzt **Polestars Ausrüstungsdaten**, wenn Polestar sie hat. Fehlt etwas davon, erscheint ein Hinweis im Chat, sonst passiert nichts.
 - **Bestand und Bank:** Bei jedem Bankabruf merkt sich der SoftGuider, was auf der Bank liegt (gilt bis zum nächsten Abruf). Leder, Kräuter, Erz, Stoff, Freitext und Ausrüstung nennen den Bestand in Taschen, Bank und bei deinen anderen Charakteren.
 - **Knopf Gruppe:** Führt zu einem Gruppenmitglied. Im selben Gebiet folgt Polestars Pfeil ihm, sonst führt Polestar zu der Stelle, an der es beim Klick war. Bei mehreren Mitgliedern erscheint eine Liste.
+- **Knopf "Zum Gruppenmitglied im Ziel":** Steht in einer Gruppe ganz hinten in der Reihe und führt zu dem Mitglied, das du als Ziel angewählt hast, sonst wie der Knopf Gruppe.
 - **Jäger:** Nur bei Jägern drei weitere Knöpfe: **Munition** (die beste zu Waffe und Stufe), **Tierfutter** (zu Diät und Stufe des Tiers) und **Zähmen** (Ziel ansehen: Familie, Fähigkeiten, Einschätzung).
 
 ### Spezialisierung automatisch
