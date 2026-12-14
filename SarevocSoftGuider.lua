@@ -3575,10 +3575,10 @@ Find.BTN = {
 		auto = function() return Find.rank(197) > 0 or Find.rank(129) > 0 end, run = function() Find.cloth() end },
 	{ key = "gold", title = "Gold", tip = "Mobs, bei denen sich das Töten am meisten lohnt (Schätzung aus Dropraten und Preisen).",
 		icon = function() return "Interface\\MoneyFrame\\UI-GoldIcon", true end, auto = Find.yes, run = function() Find.gold() end },
-	-- Ganz hinten (last = true: behaelt seinen Platz auch bei voller Reihe), nur in einer Gruppe.
+	-- Ganz hinten (last = true: behaelt seinen Platz auch bei voller Reihe), immer da; ohne Gruppe meldet der Klick das im Chat.
 	{ key = "partygo", title = "Zum Gruppenmitglied im Ziel", last = true,
-		tip = "Führt zu dem Gruppenmitglied, das du als Ziel angewählt hast (Klick auf seinen Namen im Gruppenrahmen). Ohne angewähltes Mitglied geht es zum einzigen Mitglied, bei mehreren erscheint eine Liste. Im selben Gebiet folgt Polestars Pfeil ihm, sonst führt Polestar zu der Stelle, an der es beim Klick war.",
-		need = IsInGroup, auto = IsInGroup,
+		tip = "Führt zu dem Gruppenmitglied, das du als Ziel angewählt hast (Klick auf seinen Namen im Gruppenrahmen). Ohne angewähltes Mitglied geht es zum einzigen Mitglied, bei mehreren erscheint eine Liste. Im selben Gebiet folgt Polestars Pfeil ihm, sonst führt Polestar zu der Stelle, an der es beim Klick war. Ohne Gruppe meldet der Klick das im Chat.",
+		auto = Find.yes,
 		icon = function()
 			local ok, t = pcall(GetSpellTexture, 1953)
 			return (ok and t) or "Interface\\Icons\\Spell_Arcane_Blink"
@@ -4951,7 +4951,7 @@ local function buildSettings()
 	label("Knopfzeile (dieser Charakter)", 8, y, 400, "GameFontNormal")
 	y = y - 24
 	local autoTip = { title = "Automatisch nach Klasse und Berufen",
-		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe: Leveln, Flugmeister, Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz, Fischschwärme und Stoff, wenn dieser Charakter den Beruf hat, und zuletzt Gold, solange Platz ist. In einer Gruppe steht ganz hinten immer der Knopf zum angewählten Gruppenmitglied. Ausgeschaltet wählst du die Knöpfe selbst.",
+		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe: Leveln, Flugmeister, Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz, Fischschwärme und Stoff, wenn dieser Charakter den Beruf hat, und zuletzt Gold, solange Platz ist. Ganz hinten steht immer der Knopf zum angewählten Gruppenmitglied. Ausgeschaltet wählst du die Knöpfe selbst.",
 		rec = "an" }
 	local autoHit = hitFrame(0, y, 690, autoTip)
 	label("Automatisch nach Klasse und Berufen", 36, y - 8, 400)

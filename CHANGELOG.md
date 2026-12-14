@@ -1,5 +1,8 @@
 # Änderungen
 
+## 1.2.5 - 2026-12-14
+- Knopfzeile: Der Knopf "Zum Gruppenmitglied im Ziel" ist jetzt immer da, nicht mehr nur in einer Gruppe. Ohne Gruppe meldet ein Klick im Chat, dass kein Gruppenmitglied da ist.
+
 ## 1.2.4 - 2026-12-14
 - Knopfzeile: Neuer Knopf ganz hinten, "Zum Gruppenmitglied im Ziel", nur in einer Gruppe. Er führt zu dem Gruppenmitglied, das du als Ziel angewählt hast. Ohne angewähltes Mitglied geht es zum einzigen Mitglied, bei mehreren erscheint die Liste wie beim Knopf "Gruppe". Im selben Gebiet folgt Polestars Pfeil dem Mitglied, sonst führt Polestar zu der Stelle, an der es beim Klick war. Der Knopf behält seinen Platz ganz hinten auch bei voller Reihe, vorn wird dafür gekürzt. Auf der Einstellungsseite steht er in der Liste zum Abhaken.
 
