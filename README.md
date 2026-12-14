@@ -42,6 +42,10 @@ danach umgeschaltet.
 - **Knopf Gruppe:** Führt zu einem Gruppenmitglied. Im selben Gebiet folgt Polestars Pfeil ihm, sonst führt Polestar zu der Stelle, an der es beim Klick war. Bei mehreren Mitgliedern erscheint eine Liste.
 - **Jäger:** Nur bei Jägern drei weitere Knöpfe: **Munition** (die beste zu Waffe und Stufe), **Tierfutter** (zu Diät und Stufe des Tiers) und **Zähmen** (Ziel ansehen: Familie, Fähigkeiten, Einschätzung).
 
+### Spezialisierung automatisch
+
+Der SoftGuider schaut, welchen Talentbaum ein Charakter spielt (den mit den meisten Punkten), und lässt Polestar danach arbeiten: Ausrüstung wird für diese Spezialisierung bewertet, die Talentwahl folgt ihr. Einmal je Charakter und Polestar-Profil stellt er dazu in Polestar die Ausrüstungs-Spezialisierung und die Talentwahl auf "automatisch"; danach folgt Polestar selbst jeder Änderung. Wählst du später in Polestar etwas anderes, bleibt das stehen. Beim Einloggen und wenn sich die Talentpunkte ändern, meldet der SoftGuider einmal im Chat: "Erkannt: <Klasse>, <Spezialisierung>". Abschalten lässt es sich auf der Einstellungsseite unter "Spezialisierung automatisch erkennen" (ab Werk an); ausgeschaltet ändert der SoftGuider nichts und nimmt nichts zurück.
+
 Dazu kommen:
 
 - **Merkliste:** Abgebrochene Quests und schon erledigte wiederholbare Quests schlägt der SoftGuider nicht

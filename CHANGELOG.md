@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.2.0 - 2026-12-14
+- Ab dieser Fassung gibt es nur noch den SoftGuider: Die private Fassung JuPolestar ist abgelöst. Gespeichert wird weiter in `SarevocSoftGuiderDB` und `SarevocSoftGuiderCharDB`; läuft JuPolestar noch mit, bleibt der SoftGuider aus.
+- Spezialisierung automatisch erkennen (neue Einstellung, ab Werk an): Polestar bewertet Ausrüstung und wählt Talente nach dem Talentbaum mit den meisten Punkten. Der SoftGuider stellt beides einmal je Charakter und Polestar-Profil auf "automatisch", danach folgt Polestar selbst jeder Änderung des Talentbaums. Was du danach in Polestar selbst wählst, bleibt stehen. Ausgeschaltet ändert und widerruft der SoftGuider nichts.
+- Der SoftGuider meldet im Chat einmal, was er erkannt hat ("Erkannt: Magier, Arkan - Polestar richtet Ausrüstung und Talente danach."), beim Einloggen und wenn sich die Talentpunkte ändern.
+
 ## 1.1.16 - 2026-12-14
 - Dungeon-Vorquests: Im Dungeon-Fenster führt der Knopf "Vorquests" zu den Questgebern der Vorquests für die gewählten Dungeons (ohne Auswahl für alle im Fenster). Dazu gibt es je Dungeon einen Haken "erledigt"; solche Dungeons zählen nicht mehr und stehen grau in der Liste. Auf Wunsch (Einstellungsseite, "Dungeon-Vorquests im Gebiet zeigen", ab Werk an) nimmt der Gebiet-Reiter offene Vorquests für Dungeons deiner Stufe mit, mit dem Hinweis "Vorquest für ...".
 - Suchfeld: Ein Wort und Enter in der Knopfleiste führt aus, was gemeint ist: flug, gasthaus, gear, leder, gold, leveln, klasse, kraeuter, erz, fisch, stoff, gruppe, munition, futter, zaehmen. Alles andere geht an Polestars Suche.

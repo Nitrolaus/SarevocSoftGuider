@@ -50,7 +50,7 @@ local DEFAULTS = {
 			profile = "Gilde", psGroup = "do", psLost = "skip" },
 	},
 	closeTabs = true, keepRoute = false, tidyLogin = true, rememberDropped = true, rememberRepeat = true,
-	questieFocus = true, showBar = true, chat = "important", prequestZone = true,
+	questieFocus = true, showBar = true, chat = "important", prequestZone = true, specAuto = true,
 }
 
 local function acct()
@@ -189,6 +189,107 @@ local function applySetup()
 	acc.setup[name] = SETUP_VERSION
 end
 
+-- Spezialisierung automatisch (Einstellung specAuto): Polestar bewertet Ausruestung und waehlt Talente nach dem Baum mit den
+-- meisten Punkten, wenn gear.spec.<KLASSE> und die Talentwahl auf "auto" stehen. Der SoftGuider stellt beides einmal auf
+-- "auto" (Merker je Profil und Klasse im Konto, je Charakter fuer die Talente), zeigt die erkannte Spezialisierung im Chat
+-- und fasst danach nichts mehr an. Ausgeschaltet aendert er nichts und nimmt nichts zurueck.
+local Spec = {}
+
+function Spec.char()
+	SarevocSoftGuiderCharDB = type(SarevocSoftGuiderCharDB) == "table" and SarevocSoftGuiderCharDB or {}
+	return SarevocSoftGuiderCharDB
+end
+
+function Spec.class()
+	local _, file = UnitClass("player")
+	return file
+end
+
+-- Spezialisierung aus den Talentreitern: der mit den meisten Punkten. Alte und neue Rueckgabeform von GetTalentTabInfo.
+function Spec.tabs()
+	if not (GetNumTalentTabs and GetTalentTabInfo) then return nil end
+	local bestName, bestPoints
+	for i = 1, GetNumTalentTabs() or 0 do
+		local r1, r2, r3, r4, r5 = GetTalentTabInfo(i)
+		local name, points
+		if type(r1) == "number" then name, points = r2, r5 else name, points = r1, r3 end
+		if type(name) == "string" and (tonumber(points) or 0) > (bestPoints or 0) then bestName, bestPoints = name, tonumber(points) end
+	end
+	return bestName
+end
+
+-- -> Schluessel, Name der Spezialisierung (oder nil, solange keine Punkte vergeben sind).
+function Spec.detect()
+	local G = Polestar and Polestar.Gear
+	if G and G.GetSpec then
+		local ok, key, label, source = pcall(G.GetSpec)
+		if ok and key and source ~= "default" then
+			local L = Polestar.L
+			local name = label
+			if L and type(label) == "string" then
+				local okL, t = pcall(function() return L[label] end)
+				if okL and type(t) == "string" then name = t end
+			end
+			return tostring(key), name or tostring(key)
+		end
+	end
+	local tab = Spec.tabs()
+	if tab then return "tab:" .. tab, tab end
+	return nil
+end
+
+function Spec.apply()
+	if not S().specAuto then return end
+	local ns, P = Polestar, Polestar and Polestar.Profiles
+	if not (ns and ns.Set and ns.Get and P and P.Active) then return end
+	local class, name = Spec.class(), P.Active()
+	if class and name then
+		local acc = acct()
+		acc.specAuto = type(acc.specAuto) == "table" and acc.specAuto or {}
+		local mark = name .. ":" .. class
+		if not acc.specAuto[mark] then
+			local k = "gear.spec." .. class
+			if ns.Get(k) ~= "auto" then pcall(ns.Set, k, "auto") end
+			acc.specAuto[mark] = true
+		end
+	end
+	local d = Spec.char()
+	local T = ns.Talents
+	if not d.talentAuto and T and T.Choice and T.Choose then
+		local ok, choice = pcall(T.Choice)
+		if ok then
+			if choice ~= "auto" then pcall(T.Choose, "auto") end
+			d.talentAuto = true
+		end
+	end
+end
+
+-- Meldet die erkannte Spezialisierung einmal, wenn sie sich geaendert hat.
+local specQueued
+function Spec.notice()
+	specQueued = false
+	if originalActive() or not S().specAuto then return end
+	local key, name = Spec.detect()
+	if not key then return end
+	local d = Spec.char()
+	if d.lastSpec == key then return end
+	d.lastSpec = key
+	local class = UnitClass("player") or "?"
+	say("important", "Erkannt: " .. class .. ", " .. name .. " - Polestar richtet Ausrüstung und Talente danach.")
+end
+
+function Spec.later(delay)
+	if specQueued then return end
+	specQueued = true
+	C_Timer.After(delay or 1.5, Spec.notice)
+end
+
+local specEvents = CreateFrame("Frame")
+for _, ev in ipairs({ "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED" }) do
+	pcall(specEvents.RegisterEvent, specEvents, ev)
+end
+specEvents:SetScript("OnEvent", function() Spec.later(1.5) end)
+
 local function apply()
 	queued = false
 	if originalActive() then return end -- die private Fassung schaltet selbst
@@ -222,6 +323,7 @@ local function apply()
 	if P.Active() ~= name then P.Switch(name) end
 	applyLook()
 	applySetup()
+	Spec.apply()
 	if state ~= lastState then
 		local fixed = (SarevocSoftGuiderCharDB and SarevocSoftGuiderCharDB.mode) and " (fest gewählt)" or ""
 		say("all", LABEL[state] .. fixed)
@@ -4583,6 +4685,9 @@ local GENERAL = {
 	{ key = "prequestZone", label = "Dungeon-Vorquests im Gebiet zeigen",
 		tip = "Der Gebiet-Reiter nimmt offene Vorquests für Dungeons deiner Stufe mit, deren Geber hier steht - auch über der üblichen Stufengrenze. Erledigt markierte Dungeons zählen nicht.",
 		rec = "an" },
+	{ key = "specAuto", label = "Spezialisierung automatisch erkennen",
+		tip = "Polestar bewertet Ausrüstung und wählt Talente nach dem Talentbaum mit den meisten Punkten. Einmal je Charakter und Profil auf 'automatisch' gestellt, danach folgt Polestar selbst jeder Änderung. Wählst du danach in Polestar selbst etwas, bleibt das stehen.",
+		rec = "an" },
 }
 local CHAT_TIP = { title = "Chatmeldungen",
 	text = "Welche Meldungen SoftGuider im Chat zeigt: Wichtige (Ergebnisse und Fehler), Alle oder Keine (dann nur Fehler).",
@@ -4771,7 +4876,7 @@ local function buildSettings()
 			settingsChanged()
 		end, tip)
 	end
-	y = y - 4 * ROWH
+	y = y - 5 * ROWH
 	local chatTip = CHAT_TIP
 	hitFrame(0, y, 690, chatTip)
 	label("Chatmeldungen", 8, y - 8, 260)
@@ -4980,6 +5085,7 @@ setup:SetScript("OnEvent", function(_, event, name)
 		registerSettings()
 		Find.stockInit()
 		C_Timer.After(15, startBookWatch)
+		C_Timer.After(8, Spec.notice)
 		C_Timer.After(5, function()
 			local ok, err = pcall(applyMetric)
 			if not ok then say("error", "Meter für TomTom und OpenMap nicht gesetzt: " .. tostring(err)) end

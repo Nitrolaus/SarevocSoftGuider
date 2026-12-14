@@ -3,9 +3,8 @@
 ## Was es ist
 
 Ein WoW-Addon (Lua, Classic-Client von WoW Forever, Interface 16001), das auf Polestar aufsetzt. Es schlägt
-Gebiete, Quests und Dungeons vor, die zum Charakter passen, und lässt Polestar hinführen. Es ist die
-Weitergabe-Fassung einer privaten Fassung des Autors; beide unterscheiden sich in Namen, gespeicherten Daten
-und Voreinstellungen.
+Gebiete, Quests und Dungeons vor, die zum Charakter passen, und lässt Polestar hinführen. Ab 1.2.0 ist es
+die einzige Fassung, für alle und auch für den Autor. Die frühere private Fassung (JuPolestar) ist abgelöst und wird nicht mehr gepflegt.
 
 ## Grenzen, die nicht verhandelbar sind
 
@@ -15,21 +14,21 @@ und Voreinstellungen.
   Polestar nach dessen eigenen Einstellungen an.
 - TomTom und OpenMap bekommen genau eine Einstellung (Meter), einmal je Charakter (`applyMetric`), nie mehr.
 - Polestar-Einstellungen werden nur einmal je Profil gesetzt (Ansicht `LOOK`, Verhalten aus der
-  Einstellungsspalte über `applySetup`) und danach nur neu gesetzt, wenn die Einstellungsseite einen dieser Werte
+  Einstellungsspalte über `applySetup`, Spezialisierung "auto" über `Spec.apply`) und danach nur neu gesetzt, wenn die Einstellungsseite einen dieser Werte
   ändert.
 - Gespeichert wird nur in den eigenen SavedVariables `SarevocSoftGuiderDB` (Konto) und
   `SarevocSoftGuiderCharDB` (Charakter).
-- Läuft die private Fassung (`JuPolestar`) mit, bleibt der SoftGuider aus.
+- Läuft das frühere private Addon `JuPolestar` noch mit, bleibt der SoftGuider aus (`originalActive`). Die Wache bleibt, damit beide nie zugleich Polestars Profile schalten; wer vom alten Addon kommt, schaltet es ab.
 - Texte deutsch; als Striche nur `-` und `_`.
 
-## Was gebaut ist (1.1.16)
+## Was gebaut ist (1.2.0)
 
 Knöpfe "Neu laden", "Einstellungen" (Zahnrad), "Gebiet prüfen", "Nächstes Gebiet", "Solo spielen", "Gruppe", "Dungeon"; Profilumschaltung
 nach Lage oder fest; Merkliste; Questie-Fokus; ein Reiter je Gebiet, andere schließen, sobald ein Gebiet läuft;
 einmalige Ansicht; Gruppenspiel mit Stufe für alle und Gebietsvorgabe des Gruppenführers; Einstellungsseite mit
 Spalten Solo, Gruppe, Gildengruppe; Quests im Questlog als Schritt im Gebiet-Reiter und in der Gebietszählung;
 Buchquests nur mit dem Buch in den Taschen, Bibliotheksbücher in der Nähe (Wächter und erster Schritt);
-Entfernungen in Metern (Polestar, TomTom, OpenMap); Dungeon-Vorquests (Knopf, Haken "erledigt", Gebiet-Reiter); Suchfeld mit Stichwörtern; Knopfzeile mit bis zu 10 Symbolknöpfen je Charakter (Fundorte, Leder, Stoff, Gold mit Tnny's Mob Loot); Bestand und Bankmerker; Knopf Gruppe; Jäger-Knöpfe (Munition, Tierfutter, Zähmen). Einzelheiten in `README.md`, Fundorte im Code in `CODEMAP.csv`.
+Entfernungen in Metern (Polestar, TomTom, OpenMap); Dungeon-Vorquests (Knopf, Haken "erledigt", Gebiet-Reiter); Suchfeld mit Stichwörtern; Knopfzeile mit bis zu 10 Symbolknöpfen je Charakter (Fundorte, Leder, Stoff, Gold mit Tnny's Mob Loot); Bestand und Bankmerker; Knopf Gruppe; Jäger-Knöpfe (Munition, Tierfutter, Zähmen); Spezialisierung automatisch (Ausrüstung und Talente je Charakter und Profil auf "automatisch", Meldung der erkannten Spezialisierung). Einzelheiten in `README.md`, Fundorte im Code in `CODEMAP.csv`.
 
 Im Spiel noch nicht geprüft: Breite der Einstellungsseite und der Auswahlfelder, `C_QuestLog.IsUnitOnQuest`
 auf dem Forever-Client; Knopfzeile (Aufbau, Zahl der Plätze, Auswahl je Charakter), Fundpunkt-Markierungen auf der Karte, Bankmerker (Abruf und Bestandszeilen), Gruppen-Knopf (Reise zum Mitglied, Liste), Jäger-Knöpfe (Munition, Tierfutter, Zähmen).
@@ -40,7 +39,7 @@ auf dem Forever-Client; Knopfzeile (Aufbau, Zahl der Plätze, Auswahl je Charakt
 
 ## Wie gearbeitet wird
 
-- Änderungen zuerst in der privaten Fassung erproben, dann hierher übernehmen.
+- Änderungen entstehen hier; eine private Fassung gibt es nicht mehr.
 - Vor jeder Fassung: Lua-Syntax prüfen, `tools\codemap-pruefen.ps1 -Projekt .` laufen lassen, Fassung in
   `SarevocSoftGuider.toc` und `CHANGELOG.md` nachziehen.
 - Paket mit `tools\paket.ps1`: ZIP mit dem Ordner `SarevocSoftGuider` (TOC, Lua, LICENSE, README.md), als
