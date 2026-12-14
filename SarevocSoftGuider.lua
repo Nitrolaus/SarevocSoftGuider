@@ -3665,6 +3665,10 @@ function Find.iconsRefresh()
 	end
 end
 
+-- Deckkraft der Symbole samt schwarzer Kachel (1.2.1): 1 = voll deckend wie bis 1.2.0, 0 = unsichtbar. Das
+-- Aufleuchten unter der Maus bleibt voll.
+Find.ICON_ALPHA = 0.6
+
 -- Die Reihe bauen: 10 Plaetze 26x26 ab x = 22 im Abstand 30, y = -49. Faengt auch die Ereignisse zum Auffrischen.
 function Find.makeRow(parent)
 	if Find.slots then return end
@@ -3676,9 +3680,11 @@ function Find.makeRow(parent)
 		local bg = s:CreateTexture(nil, "BORDER")
 		bg:SetAllPoints()
 		bg:SetColorTexture(0, 0, 0, 1)
+		bg:SetAlpha(Find.ICON_ALPHA)
 		local ic = s:CreateTexture(nil, "ARTWORK")
 		ic:SetPoint("TOPLEFT", 1, -1)
 		ic:SetPoint("BOTTOMRIGHT", -1, 1)
+		ic:SetAlpha(Find.ICON_ALPHA)
 		s.icon = ic
 		s:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 		s:SetScript("OnMouseDown", function(self)
@@ -4258,11 +4264,22 @@ local function runSearch(text)
 	if not ok then say("error", "Suche ging nicht: " .. tostring(err)) end
 end
 
+-- Knopfflaechen durchscheinend (1.2.1): nur die Bilder des Knopfs (Rahmen, Flaeche, gedrueckt, gesperrt) bekommen
+-- diese Deckkraft; die Schrift und das Aufleuchten unter der Maus bleiben voll. 1 = wie Polestar, 0 = unsichtbar.
+Find.BUTTON_ALPHA = 0.6
+function Find.softButton(btn)
+	local hi = btn.GetHighlightTexture and btn:GetHighlightTexture()
+	for _, r in ipairs({ btn:GetRegions() }) do
+		if r ~= hi and r.GetObjectType and r:GetObjectType() == "Texture" then r:SetAlpha(Find.BUTTON_ALPHA) end
+	end
+	return btn
+end
+
 local function makeBar()
 	local gf = _G.PolestarGuideFrame
 	if bar or not gf then return bar ~= nil end
 	bar = CreateFrame("Frame", "SarevocSoftGuiderBar", gf)
-	bar:SetSize(318, 98)
+	bar:SetSize(318, 106)
 	bar:SetPoint("TOPLEFT", gf, "BOTTOMLEFT", 0, -2)
 	-- Oberflaeche neu laden (wie /reload), links vor dem Gebiet-Knopf.
 	local rl = CreateFrame("Button", nil, bar)
@@ -4337,7 +4354,7 @@ local function makeBar()
 		GameTooltip:Show()
 	end)
 	gear:SetScript("OnLeave", GameTooltip_Hide)
-	local n = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+	local n = Find.softButton(CreateFrame("Button", nil, bar, "UIPanelButtonTemplate"))
 	n:SetSize(132, 22)
 	n:SetPoint("TOPLEFT", 186, -1)
 	n:SetText("Nächstes Gebiet")
@@ -4350,7 +4367,7 @@ local function makeBar()
 		GameTooltip:Show()
 	end)
 	n:SetScript("OnLeave", GameTooltip_Hide)
-	local b = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+	local b = Find.softButton(CreateFrame("Button", nil, bar, "UIPanelButtonTemplate"))
 	b:SetSize(160, 22)
 	b:SetPoint("TOPLEFT", 24, -1)
 	b:SetText("Gebiet prüfen")
@@ -4381,7 +4398,7 @@ local function makeBar()
 	end)
 	-- Zweite Reihe: fester Modus und Dungeon-Auswahl.
 	local function modeButton(label, width, x)
-		local btn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+		local btn = Find.softButton(CreateFrame("Button", nil, bar, "UIPanelButtonTemplate"))
 		btn:SetSize(width, 22)
 		btn:SetPoint("TOPLEFT", x, -25)
 		btn:SetText(label)
@@ -4429,11 +4446,13 @@ local function makeBar()
 		GameTooltip:AddLine("Dungeons für deine Stufe zum Anhaken. Ist einer angehakt, springt der grüne Haken hierher, alle anderen Reiter gehen zu, und Polestar führt zu den Questgebern und zum Eingang - hat der Dungeon keine Quests für dich, nur zum Eingang. Nach dem Lauf führt Abgeben zu den Abgaben. Im Fenster beendet der Knopf Dungeon beenden den Modus, ebenso Solo spielen, Gruppe oder ein Gebiet.", 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
-	-- Dritte Reihe: bis zu 10 Symbolknoepfe, y = -49 bis -75. Vierte Reihe: Suchfeld mit Fragezeichen.
+	-- Dritte Reihe: bis zu 10 Symbolknoepfe, y = -49 bis -75. Vierte Reihe: Suchfeld mit Fragezeichen, 7 px tiefer
+	-- (1.2.1). Der linke Rand der Eingabebox ragt 5 px ueber den Rahmen, darum x = 27: buendig mit den Symbolen ab
+	-- x = 22; das Fragezeichen schliesst rechts bei x = 318 ab, wie die Reihe mit zehn Symbolen.
 	Find.makeRow(bar)
 	local box = CreateFrame("EditBox", "SarevocSoftGuiderSearch", bar, "InputBoxTemplate")
-	box:SetSize(250, 20)
-	box:SetPoint("TOPLEFT", 30, -75)
+	box:SetSize(262, 20)
+	box:SetPoint("TOPLEFT", 27, -82)
 	box:SetAutoFocus(false)
 	box:SetMaxLetters(60)
 	box:SetScript("OnEnterPressed", function(self)
@@ -4447,9 +4466,9 @@ local function makeBar()
 		GameTooltip:Show()
 	end)
 	box:SetScript("OnLeave", GameTooltip_Hide)
-	local help = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+	local help = Find.softButton(CreateFrame("Button", nil, bar, "UIPanelButtonTemplate"))
 	help:SetSize(22, 22)
-	help:SetPoint("TOPLEFT", 286, -74)
+	help:SetPoint("TOPLEFT", 296, -81)
 	help:SetText("?")
 	help:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")

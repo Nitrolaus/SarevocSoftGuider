@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.2.1 - 2026-12-14
+- Knopfzeile: Das Suchfeld sitzt 7 Pixel tiefer, mit Luft zu den Symbolen, und schließt links bündig mit ihnen ab. Das Fragezeichen steht rechts am Ende der Zeile.
+- Knopfzeile: Die roten Knöpfe (Gebiet prüfen, Nächstes Gebiet, Solo spielen, Gruppe, Dungeon, Fragezeichen) haben durchscheinende Flächen (Deckkraft 0,6). Schrift und das Aufleuchten unter der Maus bleiben voll.
+- Knopfzeile: Auch die Symbole der Reihe samt ihrer schwarzen Kachel sind durchscheinend (Deckkraft 0,6, einstellbar im Code über `Find.ICON_ALPHA`).
+
 ## 1.2.0 - 2026-12-14
 - Ab dieser Fassung gibt es nur noch den SoftGuider: Die private Fassung JuPolestar ist abgelöst. Gespeichert wird weiter in `SarevocSoftGuiderDB` und `SarevocSoftGuiderCharDB`; läuft JuPolestar noch mit, bleibt der SoftGuider aus.
 - Spezialisierung automatisch erkennen (neue Einstellung, ab Werk an): Polestar bewertet Ausrüstung und wählt Talente nach dem Talentbaum mit den meisten Punkten. Der SoftGuider stellt beides einmal je Charakter und Polestar-Profil auf "automatisch", danach folgt Polestar selbst jeder Änderung des Talentbaums. Was du danach in Polestar selbst wählst, bleibt stehen. Ausgeschaltet ändert und widerruft der SoftGuider nichts.
