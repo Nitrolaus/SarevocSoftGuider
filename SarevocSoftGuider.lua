@@ -8,6 +8,18 @@
 -- 4. Questie-Fokus fuehrt Polestar zu genau dieser Quest; einmalig aufgeraeumte Polestar-Ansicht je Profil.
 -- 5. Gruppenspiel: Stufenband der Gruppe, der Gruppenleiter gibt das Gebiet vor (Addon-Nachricht), beim Gebietswechsel schliessen die anderen Reiter.
 -- 6. Einstellungsseite in Interface - AddOns - Sarevoc's PoleStar SoftGuider: je Spalte Solo, Gruppe, Gildengruppe, dazu Allgemeines.
+-- 7. Dungeon-Vorquests: Knopf "Vorquests" im Dungeon-Fenster (Planer "sgprequest") und, wenn eingestellt, im Gebiet-Reiter;
+--    je Dungeon als erledigt markierbar (SarevocSoftGuiderCharDB.dungeonDone).
+-- 8. Suchfeld: vierte Reihe der Knopfleiste (vorher die dritte). Ein Wort und Enter: flug, gasthaus, gear, leder, gold; alles andere geht
+--    an Polestars Suche (Lookup). Leder und Gold brauchen Tnny's Mob Loot (Gold nimmt Auctionator-Preise, wenn da).
+-- 9. Knopfzeile: bis zu 10 Symbolknoepfe unter den Modusknoepfen (Leveln, Flugmeister, Gasthaus, Ausruestung,
+--    Klassenquest, Leder, Kraeuter, Erz, Fischschwaerme, Stoff, Gold), je Charakter automatisch nach Klasse und Berufen
+--    oder von Hand gewaehlt (Einstellungsseite, SarevocSoftGuiderCharDB.iconBar). Das Suchfeld kennt dazu leveln, klasse, kraeuter,
+--    erz, fisch und stoff.
+-- 10. Bestand und Gruppe: bei jedem Bankabruf wird gemerkt, was lagert (SarevocSoftGuiderDB.stock, gilt bis zum naechsten
+--    Abruf); Leder, Kraeuter, Erz, Stoff, Freitext und Ausruestung nennen den Bestand. Knopf "Gruppe": zu einem Gruppenmitglied reisen.
+-- 11. Jaeger: Knoepfe Munition (beste Munition zur Waffe und Stufe), Tierfutter (zu Diaet und Stufe des Tiers) und
+--    Zaehmen (Ziel ansehen: Familie, Faehigkeiten, Einschaetzung); nur bei Jaegern, Suchwoerter munition, futter, zaehmen.
 -- /softguider zeigt die Lage, /softguider gebiet prueft das Gebiet, /softguider gebiete zeigt die Gebietswahl,
 -- /softguider leeren vergisst alle gemerkten Quests.
 -- Lizenz: GPLv3, siehe LICENSE.
@@ -38,7 +50,7 @@ local DEFAULTS = {
 			profile = "Gilde", psGroup = "do", psLost = "skip" },
 	},
 	closeTabs = true, keepRoute = false, tidyLogin = true, rememberDropped = true, rememberRepeat = true,
-	questieFocus = true, showBar = true, chat = "important",
+	questieFocus = true, showBar = true, chat = "important", prequestZone = true,
 }
 
 local function acct()
@@ -262,6 +274,7 @@ local function db()
 	d.dropped = type(d.dropped) == "table" and d.dropped or {}
 	d.repeatDone = type(d.repeatDone) == "table" and d.repeatDone or {}
 	d.zoneDone = type(d.zoneDone) == "table" and d.zoneDone or {}
+	d.dungeonDone = type(d.dungeonDone) == "table" and d.dungeonDone or {}
 	return d
 end
 
@@ -525,6 +538,17 @@ local function logAnchor(step, id, map, K)
 	return nil
 end
 
+-- Der Polestar-Schritt einer Quest im Log (Ziele, dann Abgabe), `lead` steht vor seiner Notiz; nil, wenn er sich nicht bauen laesst.
+local function questLogStep(q, Lk, from, lead)
+	if not Lk.QuestStep then return nil end
+	local ok, step = pcall(Lk.QuestStep, q, from)
+	if ok and type(step) == "table" and type(step.goals) == "table" then
+		step.note = lead .. (step.note and (" " .. step.note) or "")
+		return step
+	end
+	return nil
+end
+
 -- Die Quests im Log, die zu `map` gehoeren und zur Spielweise passen, als Eintraege fuer den Weg:
 -- { log = true, step, map, x, y, quests = {} }. Ohne Ort in `map` bleibt x nil (kommt ans Ende).
 local function logEntries(map, C, Lk, K, p, c, from)
@@ -534,10 +558,9 @@ local function logEntries(map, C, Lk, K, p, c, from)
 		local q = C.Quest(id)
 		if type(q) == "table" and inLog(id, K) and questMap(q, C, Lk, p) == map
 			and allowedClass(q, C, Polestar.Dungeons, p.code, c) then
-			local ok, step = pcall(Lk.QuestStep, q, from)
-			if ok and type(step) == "table" and type(step.goals) == "table" then
+			local step = questLogStep(q, Lk, from, "Schon im Questlog.")
+			if step then
 				local x, y = logAnchor(step, id, map, K)
-				step.note = "Schon im Questlog." .. (step.note and (" " .. step.note) or "")
 				out[#out + 1] = { log = true, step = step, map = map, x = x, y = y, quests = {} }
 			end
 		end
@@ -606,6 +629,246 @@ local function bookOpen(id, q, C, Lk, K, p, c)
 	return allowedClass(q, C, Polestar.Dungeons, p.code, c) and waitsForBook(q, K)
 end
 
+---------------------------------------------------------------------------
+-- Dungeon-Vorquests: Quests vor der Questkette einer Dungeon-Quest, die Polestars "Zum Dungeon" auslaesst, weil
+-- sie echte Ziele haben. Polestars Dungeon-Seiten nennen je Dungeon-Quest die Kette (chain); hier wird geprueft,
+-- welches Glied der Kette als Naechstes dran ist. Je Charakter kann ein Dungeon als erledigt gelten
+-- (SarevocSoftGuiderCharDB.dungeonDone), dann zaehlt er nicht mehr.
+---------------------------------------------------------------------------
+
+-- Eigene Mindeststufen statt Polestars Wert (Polestars Daten bleiben unveraendert). Versunkener Tempel: Polestar
+-- 50-60 (Untergrenze 52,2); hier ab 45, damit er frueher in der Liste steht.
+local DUNGEON_MIN = { ["sunken-temple"] = 45 }
+local function dungeonLow(d) return DUNGEON_MIN[d.key] or d.minLevel end
+local function dungeonFloor(d) return DUNGEON_MIN[d.key] or d.floor or d.minLevel end
+
+-- Die Dungeons, die das Dungeon-Fenster zeigt (und die der Gebiet-Reiter fuer Vorquests ansieht): brauchbare,
+-- die zur Stufe passen oder darueber liegen, dazu die gewaehlten; ohne Raids und Hauptstaedte des Feindes.
+-- Gibt zurueck: passende, ueber der Stufe (beide ungeordnet) und je Schluessel die beste Stufe.
+local function dungeonCandidates(p)
+	local ns = Polestar
+	local Dg = ns and ns.Dungeons
+	local DS = ns and ns.UI and ns.UI.DungeonsSection
+	local list, higher, bestOf = {}, {}, {}
+	if not (Dg and Dg.List and DS and DS.Choice and DS.Choice.has) then return list, higher, bestOf end
+	local lvl, side = p.level, p.code
+	for _, d in ipairs(Dg.List() or {}) do
+		local usable = d.kind ~= "raid" and d.minLevel and not (Dg.EnemyCapital and Dg.EnemyCapital(d.key, side))
+		local fits = usable and lvl >= dungeonFloor(d) and lvl <= (d.maxLevel or d.minLevel)
+		-- Ueber der Stufe (wer von Staerkeren mitgenommen wird): eigene Gruppe unten.
+		local above = usable and not fits and lvl < dungeonFloor(d)
+		if fits or above or DS.Choice.has(d.key) then
+			-- Eigene Tabelle: Polestars Dungeon-Eintraege bleiben unveraendert.
+			bestOf[d.key] = (Dg.BestAt and Dg.BestAt(d.key)) or d.minLevel
+			if above then higher[#higher + 1] = d else list[#list + 1] = d end
+		end
+	end
+	return list, higher, bestOf
+end
+
+-- Je Dungeon die Quests mit Kette, fuer die Sitzung gemerkt (Polestar entschluesselt nur eine Seite auf einmal).
+-- { { id, title, faction, chain = { ids } } ... }; leer, solange Polestars Dungeon-Teil nicht geladen ist.
+local prequestCache = {}
+local function prequestData(key)
+	local cached = prequestCache[key]
+	if cached then return cached end
+	local Dg = Polestar and Polestar.Dungeons
+	if not (Dg and Dg.Load and Dg.Quests and Dg.Load()) then return {} end
+	local out = {}
+	local ok, quests = pcall(Dg.Quests, key)
+	if not ok then return {} end
+	for _, pq in ipairs(type(quests) == "table" and quests or {}) do
+		if type(pq.chain) == "table" and #pq.chain > 0 then
+			local chain = {}
+			for i, id in ipairs(pq.chain) do chain[i] = id end
+			out[#out + 1] = { id = pq.id, title = pq.title, faction = pq.faction, chain = chain }
+		end
+	end
+	prequestCache[key] = out
+	return out
+end
+
+-- Die offenen Vorquests fuer die Dungeons `keys` (erledigt markierte zaehlen nicht). Je Dungeon-Quest mit Kette
+-- das erste Glied, das noch zu tun ist: im Log ("log"), annehmbar ("take") oder erst ab hoeherer Stufe ("later").
+-- Gleiche Glieder mehrerer Dungeons stehen einmal da. Gibt zurueck: Liste { id, quest, state, targets = { { title,
+-- dungeonKey, dungeonName } } } und je Dungeon-Schluessel die Zahl der Eintraege.
+local NOT_YOURS = { faction = true, race = true, class = true, profession = true }
+local function dungeonPrequests(keys, p)
+	local ns = Polestar
+	local C, Lk, K, Dg = ns and ns.Codex, ns and ns.Lookup, ns and ns.Compat, ns and ns.Dungeons
+	local out, counts, byId = {}, {}, {}
+	if not (C and Lk and K and Dg and Lk.QuestBlock and K.IsQuestCompleted and K.IsOnQuest) then return out, counts end
+	local done = db().dungeonDone
+	for _, key in ipairs(keys) do
+		if not done[key] then
+			local d = Dg.Get and Dg.Get(key)
+			local dname = d and d.name or key
+			for _, pq in ipairs(prequestData(key)) do
+				local target = C.Quest(pq.id)
+				-- Wie Polestars Abholplan (Pickup.lua NOT_YOURS): nur Fraktion, Volk, Klasse und Beruf sperren. Eine
+				-- Dungeon-Quest ueber der eigenen Stufe zaehlt, sonst fehlen genau ihre Vorquests (Versunkener Tempel).
+				if target and not NOT_YOURS[Lk.QuestBlock(target, p) or ""] and not K.IsQuestCompleted(pq.id)
+					and not K.IsOnQuest(pq.id) and not hidden(pq.id) then
+					for _, cid in ipairs(pq.chain) do
+						local crec = C.Quest(cid)
+						-- Die Stufe sperrt hier nicht (QuestBlock meldet "level"): zu hohe Glieder sind "later".
+						local why = crec and Lk.QuestBlock(crec, p)
+						local state
+						if not crec or (why and why ~= "level") or K.IsQuestCompleted(cid) then
+							state = nil
+						elseif K.IsOnQuest(cid) then
+							state = "log"
+						elseif hidden(cid) then
+							break
+						elseif prereqsDone(crec, K) then
+							state = (crec.minLevel or 1) <= p.level and "take" or "later"
+						end
+						if state then
+							local e = byId[cid]
+							if not e then
+								e = { id = cid, quest = crec, state = state, targets = {}, keys = {} }
+								byId[cid] = e
+								out[#out + 1] = e
+							end
+							local dupe = false
+							for _, t in ipairs(e.targets) do
+								if t.dungeonKey == key and t.title == (pq.title or target.title) then dupe = true end
+							end
+							if not dupe then
+								e.targets[#e.targets + 1] = { title = pq.title or target.title or "?", dungeonKey = key, dungeonName = dname }
+							end
+							if not e.keys[key] then
+								e.keys[key] = true
+								counts[key] = (counts[key] or 0) + 1
+							end
+							break
+						end
+					end
+				end
+			end
+		end
+	end
+	return out, counts
+end
+
+-- "Vorquest für "Titel" (Dungeon), "Titel" (Dungeon)." fuer die Notiz eines Schritts.
+local function prequestLine(e)
+	local parts = {}
+	for _, t in ipairs(e.targets) do
+		parts[#parts + 1] = "\"" .. t.title .. "\" (" .. t.dungeonName .. ")"
+	end
+	return "Vorquest für " .. table.concat(parts, ", ") .. "."
+end
+
+-- Planer "sgprequest": ein Reiter mit den offenen Vorquests der Dungeons in `arg` (Schluessel, mit "," verbunden).
+-- Annehmbare nach Questgeber (Geber im Gebiet des Spielers zuerst, nach Naehe), Quests im Log je ein Schritt,
+-- Quests ab hoeherer Stufe nur als Hinweis.
+local function prequestGuide(arg)
+	local ns = Polestar
+	local C, Lk, K, Dg = ns and ns.Codex, ns and ns.Lookup, ns and ns.Compat, ns and ns.Dungeons
+	if not (C and Lk and K and Dg and Lk.PlayerInfo and Lk.SideOK) then return nil, "missing" end
+	local keys = {}
+	for k in tostring(arg or ""):gmatch("[^,]+") do keys[#keys + 1] = k end
+	if #keys == 0 then return nil, "unknown" end
+	local p = Lk.PlayerInfo()
+	local entries = dungeonPrequests(keys, p)
+	local zone = K.GetUnitZone and K.GetUnitZone("player") or nil
+	local givers, list, logs, later = {}, {}, {}, {}
+	for _, e in ipairs(entries) do
+		if e.state == "take" then
+			local g = zone and giverIn(e.quest, zone, C, Lk, p) or nil
+			if not g then g = giverAnywhere(e.quest, C, Lk, p) end
+			if g then
+				local ge = givers[g.npc]
+				if not ge then
+					ge = g
+					ge.entries = {}
+					givers[g.npc] = ge
+					list[#list + 1] = ge
+				end
+				ge.entries[#ge.entries + 1] = e
+			end
+		elseif e.state == "log" then
+			logs[#logs + 1] = e
+		else
+			later[#later + 1] = e
+		end
+	end
+	-- Reihenfolge: Geber im Gebiet des Spielers zuerst (nach Naehe), dann die anderen nach Gebietsname.
+	local inside, away = {}, {}
+	for _, ge in ipairs(list) do
+		if zone and ge.map == zone then inside[#inside + 1] = ge else away[#away + 1] = ge end
+	end
+	local mapName = function(m) return K.MapName and K.MapName(m) or tostring(m) end
+	table.sort(away, function(a, b)
+		local na, nb = mapName(a.map), mapName(b.map)
+		if na ~= nb then return na < nb end
+		return tostring(a.name) < tostring(b.name)
+	end)
+	local from
+	local route = {}
+	if #inside > 0 then
+		table.sort(inside, function(a, b) return #a.entries > #b.entries end)
+		local cx, cy
+		if K.GetPlayerMapPosition then
+			local _, px, py = K.GetPlayerMapPosition()
+			if px and py then
+				cx, cy = px, py
+				from = { map = zone, x = px, y = py }
+			end
+		end
+		if not cx then cx, cy = inside[1].x, inside[1].y end
+		takeNearest(inside, route, cx, cy)
+	elseif zone and K.GetPlayerMapPosition then
+		local _, px, py = K.GetPlayerMapPosition()
+		if px and py then from = { map = zone, x = px, y = py } end
+	end
+	for _, ge in ipairs(away) do
+		if #route < MAX_STOPS then route[#route + 1] = ge end
+	end
+	local steps = {}
+	for _, ge in ipairs(route) do
+		local goals, levels, lines = {}, {}, {}
+		for _, e in ipairs(ge.entries) do
+			local q = e.quest
+			goals[#goals + 1] = { t = "accept", quest = q.id, title = q.title, npc = ge.npc, npcName = ge.name,
+				map = ge.map, x = ge.x, y = ge.y, f = ge.f, minLevel = q.minLevel }
+			levels[#levels + 1] = tostring(q.level or "?")
+			lines[#lines + 1] = prequestLine(e)
+		end
+		local where = (zone and ge.map ~= zone) and ("Steht in " .. mapName(ge.map) .. ". ") or ""
+		steps[#steps + 1] = { title = ge.name or "Questgeber",
+			note = where .. table.concat(lines, " ") .. " Stufe " .. table.concat(levels, ", ")
+				.. ".",
+			goals = goals }
+	end
+	for _, e in ipairs(logs) do
+		local step = questLogStep(e.quest, Lk, from, "Im Questlog - " .. prequestLine(e))
+		if step then steps[#steps + 1] = step end
+	end
+	if #later > 0 then
+		local names = {}
+		for _, e in ipairs(later) do
+			names[#names + 1] = (e.quest.title or "?") .. " (ab Stufe " .. tostring(e.quest.minLevel or "?") .. ")"
+		end
+		local hint = "Später: " .. table.concat(names, ", ") .. "."
+		if steps[1] then
+			steps[1].note = (steps[1].note and (steps[1].note .. " ") or "") .. hint
+		else
+			say("all", "Vorquests, die noch Stufe brauchen: " .. table.concat(names, ", ") .. ".")
+		end
+	end
+	if #steps == 0 then return nil, "noguide" end
+	local title
+	if #keys == 1 then
+		local d = Dg.Get and Dg.Get(keys[1])
+		title = "Vorquests: " .. (d and d.name or keys[1])
+	else
+		title = "Vorquests: " .. #keys .. " Dungeons"
+	end
+	return { title = title, steps = steps }
+end
+
 local function zoneGuide(map)
 	local ns = Polestar
 	local C, Lk, K = ns and ns.Codex, ns and ns.Lookup, ns and ns.Compat
@@ -645,6 +908,48 @@ local function zoneGuide(map)
 				e.quests[#e.quests + 1] = q
 			end
 		end
+	end
+	-- Vorquests fuer Dungeons: Geber in diesem Gebiet, auch ueber der ueblichen Stufengrenze. Geht etwas schief,
+	-- bleibt der Gebiet-Reiter ohne sie.
+	if S().prequestZone then
+		local okPre, errPre = pcall(function()
+			local Dg = ns.Dungeons
+			if not (Dg and Dg.Load and Dg.Load()) then return end
+			local dl, dh = dungeonCandidates(p)
+			local keys = {}
+			for _, d in ipairs(dl) do keys[#keys + 1] = d.key end
+			for _, d in ipairs(dh) do keys[#keys + 1] = d.key end
+			for _, pe in ipairs(dungeonPrequests(keys, p)) do
+				if pe.state == "take" then
+					local q = pe.quest
+					local g = giverIn(q, map, C, Lk, p)
+					if g then
+						local e = givers[g.npc]
+						if not e then
+							e = g
+							e.quests = {}
+							givers[g.npc] = e
+							list[#list + 1] = e
+						end
+						local have = false
+						for _, o in ipairs(e.quests) do
+							if o.id == q.id then have = true; break end
+						end
+						if not have then e.quests[#e.quests + 1] = q end
+						-- Den Hinweis auch, wenn die Quest ohnehin im Reiter stand.
+						e.preFor = e.preFor or {}
+						for _, t in ipairs(pe.targets) do
+							local known = false
+							for _, n in ipairs(e.preFor) do
+								if n == t.dungeonName then known = true; break end
+							end
+							if not known then e.preFor[#e.preFor + 1] = t.dungeonName end
+						end
+					end
+				end
+			end
+		end)
+		if not okPre then say("all", "Dungeon-Vorquests im Gebiet übersprungen: " .. tostring(errPre)) end
 	end
 	-- Bibliotheksbuecher nur, wenn der Spieler gerade in diesem Gebiet nahe bei einem steht.
 	local books = {}
@@ -735,8 +1040,9 @@ local function zoneGuide(map)
 			end
 			local lead = grouped() and "Mit Gruppe machbar, Stufe " or "Allein machbar, Stufe "
 			local where = e.map ~= map and ("Steht in " .. (K.MapName and K.MapName(e.map) or "einem anderen Gebiet") .. ". ") or ""
+			local pre = e.preFor and (" Vorquest für " .. table.concat(e.preFor, ", ") .. ".") or ""
 			steps[#steps + 1] = { title = e.name or "Questgeber",
-				note = where .. lead .. table.concat(levels, ", ") .. ".",
+				note = where .. lead .. table.concat(levels, ", ") .. "." .. pre,
 				goals = goals }
 		end
 	end
@@ -852,6 +1158,8 @@ local function zoneOfGuide(gid)
 	if type(gid) ~= "string" then return nil end
 	local m = gid:match("^lookup/sgzone/(%d+)$")
 	if m then return tonumber(m), true end
+	-- Reiter des Suchfelds sind keine Polestar-Route: sonst hielte "Gebiet pruefen" das Gebiet fuer belegt.
+	if gid:sub(1, 14) == "lookup/sgfind/" or gid:sub(1, 12) == "lookup/zone/" or gid:sub(1, 13) == "lookup/quest/" then return nil end
 	local G = Polestar.Guides
 	local g = G and G.Get and G.Get(gid)
 	return g and tonumber(g.zone) or nil, false
@@ -1425,17 +1733,12 @@ end
 ---------------------------------------------------------------------------
 
 local DROWS = 18 -- passende Dungeons, Zwischenzeile, Dungeons ueber der Stufe
--- Eigene Mindeststufen statt Polestars Wert (Polestars Daten bleiben unveraendert). Versunkener Tempel: Polestar
--- 50-60 (Untergrenze 52,2); hier ab 45, damit er frueher in der Liste steht.
-local DUNGEON_MIN = { ["sunken-temple"] = 45 }
-local function dungeonLow(d) return DUNGEON_MIN[d.key] or d.minLevel end
-local function dungeonFloor(d) return DUNGEON_MIN[d.key] or d.floor or d.minLevel end
 local dungeonFrame
 
 local function makeDungeonFrame()
 	if dungeonFrame then return dungeonFrame end
 	local f = CreateFrame("Frame", "SarevocSoftGuiderDungeons", UIParent, "BasicFrameTemplateWithInset")
-	f:SetSize(480, 100 + DROWS * 28)
+	f:SetSize(520, 100 + DROWS * 28)
 	f:SetPoint("CENTER")
 	f:SetFrameStrata("DIALOG")
 	f:SetClampedToScreen(true)
@@ -1447,19 +1750,28 @@ local function makeDungeonFrame()
 	tinsert(UISpecialFrames, "SarevocSoftGuiderDungeons") -- Esc schliesst
 	local title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	title:SetPoint("TOP", 0, -5)
-	title:SetText("Dungeons für deine Stufe - hak an")
+	title:SetText("Dungeons für deine Stufe - links wählen, rechts erledigt")
 	f.rows = {}
 	for i = 1, DROWS do
 		local r = CreateFrame("Frame", nil, f)
-		r:SetSize(450, 26)
+		r:SetSize(490, 26)
 		r:SetPoint("TOPLEFT", 14, -30 - (i - 1) * 28)
 		r.check = CreateFrame("CheckButton", nil, r, "UICheckButtonTemplate")
 		r.check:SetSize(26, 26)
 		r.check:SetPoint("LEFT")
 		r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		r.text:SetPoint("LEFT", r.check, "RIGHT", 4, 0)
-		r.text:SetWidth(410)
+		r.text:SetWidth(430)
 		r.text:SetJustifyH("LEFT")
+		r.done = CreateFrame("CheckButton", nil, r, "UICheckButtonTemplate")
+		r.done:SetSize(22, 22)
+		r.done:SetPoint("RIGHT")
+		r.done:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:AddLine("Erledigt: für diesen Dungeon keine Vorquests mehr vorschlagen.", 1, 1, 1, true)
+			GameTooltip:Show()
+		end)
+		r.done:SetScript("OnLeave", GameTooltip_Hide)
 		f.rows[i] = r
 	end
 	f.empty = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -1484,6 +1796,10 @@ local function makeDungeonFrame()
 		GameTooltip:Show()
 	end)
 	f.stop:SetScript("OnLeave", GameTooltip_Hide)
+	f.pre = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	f.pre:SetSize(100, 22)
+	f.pre:SetPoint("LEFT", f.stop, "RIGHT", 4, 0)
+	f.pre:SetText("Vorquests")
 	f.note = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	f.note:SetPoint("BOTTOMLEFT", 12, 40)
 	f.note:SetText("Die Auswahl gilt auch in Polestars Dungeon-Übersicht.")
@@ -1552,18 +1868,7 @@ local function openDungeons()
 	end
 	local p = ns.Lookup.PlayerInfo()
 	local lvl, side = p.level, p.code
-	local list, higher, bestOf = {}, {}, {}
-	for _, d in ipairs(Dg.List() or {}) do
-		local usable = d.kind ~= "raid" and d.minLevel and not (Dg.EnemyCapital and Dg.EnemyCapital(d.key, side))
-		local fits = usable and lvl >= dungeonFloor(d) and lvl <= (d.maxLevel or d.minLevel)
-		-- Ueber der eigenen Stufe (wer von Staerkeren mitgenommen wird): eigene Gruppe unten.
-		local above = usable and not fits and lvl < dungeonFloor(d)
-		if fits or above or DS.Choice.has(d.key) then
-			-- Eigene Tabelle: Polestars Dungeon-Eintraege bleiben unveraendert.
-			bestOf[d.key] = (Dg.BestAt and Dg.BestAt(d.key)) or d.minLevel
-			if above then higher[#higher + 1] = d else list[#list + 1] = d end
-		end
-	end
+	local list, higher, bestOf = dungeonCandidates(p)
 	table.sort(list, function(a, b)
 		local da, db2 = math.abs((bestOf[a.key] or lvl) - lvl), math.abs((bestOf[b.key] or lvl) - lvl)
 		if da ~= db2 then return da < db2 end
@@ -1578,6 +1883,14 @@ local function openDungeons()
 		list[#list + 1] = { header = "Mit Stärkeren (über deiner Stufe)" }
 		for _, d in ipairs(higher) do list[#list + 1] = d end
 	end
+	-- Offene Vorquests je Dungeon: nur beim Oeffnen des Fensters gezaehlt.
+	local shown, counts = {}, {}
+	for _, d in ipairs(list) do
+		if d.key then shown[#shown + 1] = d.key end
+	end
+	local okCount, found = pcall(function() return select(2, dungeonPrequests(shown, p)) end)
+	if okCount and type(found) == "table" then counts = found end
+	local dungeonDone = db().dungeonDone
 	local f = makeDungeonFrame()
 	local function updateButtons()
 		local any = #DS.Picked() > 0
@@ -1597,19 +1910,67 @@ local function openDungeons()
 		say("important", "Dungeon-Modus beendet. Deine Auswahl bleibt für Abgeben.")
 		f:Hide()
 	end)
+	-- Vorquests: die gewaehlten Dungeons, sonst alle im Fenster, die nicht als erledigt markiert sind.
+	f.pre:SetScript("OnClick", function()
+		local keys = {}
+		for _, k in ipairs(DS.Picked()) do keys[#keys + 1] = k end
+		if #keys == 0 then
+			for _, k in ipairs(shown) do
+				if not dungeonDone[k] then keys[#keys + 1] = k end
+			end
+		end
+		if #keys == 0 then
+			say("important", "Keine offenen Vorquests für diese Dungeons.")
+			return
+		end
+		table.sort(keys)
+		local arg = table.concat(keys, ",")
+		setDungeonOn(false)
+		local ok, err = ns.Lookup.Guide("sgprequest", arg)
+		if not ok and err == "tabs" and S().closeTabs then
+			local E = ns.Engine
+			if E and E.GetTabs and E.CloseTab then E.CloseTab(#E.GetTabs(), false) end
+			ok, err = ns.Lookup.Guide("sgprequest", arg)
+		end
+		if ok then
+			if ns.Set then pcall(ns.Set, "ui.shown", true) end
+			-- Wie ein Gebiet (openZone): Polestar-Routen bleiben offen, nur bei der Dungeon-Fuehrung gehen auch sie zu.
+			closeOtherTabs("lookup/sgprequest/" .. arg)
+			f:Hide()
+		elseif err == "noguide" then
+			say("important", "Keine offenen Vorquests für diese Dungeons.")
+		elseif err == "tabs" then
+			say("error", "Alle sechs Polestar-Reiter sind belegt - schließ einen und versuch es noch einmal.")
+		else
+			say("error", "Vorquests ging nicht (" .. tostring(err) .. ").")
+		end
+	end)
 	for i, r in ipairs(f.rows) do
 		local d = list[i]
 		if d and d.header then
 			r.text:SetText("|cffffd100" .. d.header .. "|r")
 			r.check:Hide()
+			r.done:Hide()
 			r:Show()
 		elseif d then
 			r.check:Show()
 			local q = d.quests or {}
 			local best = bestOf[d.key]
-			r.text:SetText(d.name .. " - Stufe " .. dungeonLow(d) .. "-" .. (d.maxLevel or d.minLevel) .. " - "
+			local text = d.name .. " - Stufe " .. dungeonLow(d) .. "-" .. (d.maxLevel or d.minLevel) .. " - "
 				.. (q[side] or 0) .. " Quests"
-				.. ((best and best ~= dungeonLow(d)) and (" - am besten ab " .. best) or ""))
+				.. ((best and best ~= dungeonLow(d)) and (" - am besten ab " .. best) or "")
+			if dungeonDone[d.key] then
+				text = "|cff808080" .. text .. " (erledigt)|r"
+			elseif (counts[d.key] or 0) > 0 then
+				text = text .. " - " .. counts[d.key] .. (counts[d.key] == 1 and " Vorquest offen" or " Vorquests offen")
+			end
+			r.text:SetText(text)
+			r.done:Show()
+			r.done:SetChecked(dungeonDone[d.key] and true or false)
+			r.done:SetScript("OnClick", function(self)
+				db().dungeonDone[d.key] = self:GetChecked() and true or nil
+				openDungeons()
+			end)
 			r.check:SetChecked(DS.Choice.has(d.key) and true or false)
 			r.check:SetScript("OnClick", function(self)
 				DS.Pick(d.key, self:GetChecked() and true or false)
@@ -1637,11 +1998,2165 @@ local function openSettings()
 	if not pcall(Settings.OpenToCategory, id) then say("error", "Die Einstellungsseite ließ sich nicht öffnen.") end
 end
 
+---------------------------------------------------------------------------
+-- Suchfeld: ein Wort in der vierten Reihe der Knopfleiste, Enter fuehrt es aus. Alles Fremde (Polestar,
+-- Tnny's Mob Loot, Auctionator) wird nur ueber pcall und mit Pruefung angefasst; fehlt etwas, kommt ein Hinweis im Chat.
+-- Die Hilfsfunktionen haengen an der Tabelle Find, damit die Hauptfunktion nicht an die Grenze von 200 Locals stoesst.
+---------------------------------------------------------------------------
+
+local Find = { mem = {}, prices = {}, version = "1.1.16" }
+local PENDING_HINT = " (Polestar rechnet noch, gleich noch einmal versuchen)"
+local SCAN_LIMIT = 2000 -- Quests, die die Gear-Rueckfallsuche hoechstens prueft
+
+-- Stichwoerter: deutsch und englisch, klein geschrieben.
+Find.WORDS = {
+	flug = "flight", flugpunkt = "flight", flight = "flight", fp = "flight",
+	gasthaus = "inn", inn = "inn",
+	gear = "gear", ["ausrüstung"] = "gear", ausruestung = "gear", upgrade = "gear",
+	leder = "skin", ["kürschnern"] = "skin", kuerschnern = "skin", skinning = "skin", skin = "skin",
+	gold = "gold", farm = "gold",
+	leveln = "level", level = "level",
+	klasse = "class", klassenquest = "class",
+	["kräuter"] = "herb", kraeuter = "herb", herb = "herb",
+	erz = "ore", bergbau = "ore", ore = "ore",
+	fisch = "fish", angeln = "fish", fish = "fish",
+	stoff = "cloth", cloth = "cloth",
+	gruppe = "party", mitglied = "party", party = "party",
+	munition = "ammo", pfeile = "ammo", kugeln = "ammo", ammo = "ammo",
+	futter = "petfood", tierfutter = "petfood",
+	["zähmen"] = "tame", zaehmen = "tame", tame = "tame", tier = "tame",
+}
+
+-- Deutsche Platznamen fuer die Rueckfallsuche (die Route-Eintraege bringen ihren eigenen Namen mit).
+Find.SLOT = {
+	[1] = "Kopf", [2] = "Hals", [3] = "Schulter", [5] = "Brust", [6] = "Taille", [7] = "Beine", [8] = "Füße",
+	[9] = "Handgelenke", [10] = "Hände", [11] = "Ring", [12] = "Ring", [13] = "Schmuck", [14] = "Schmuck",
+	[15] = "Rücken", [16] = "Waffenhand", [17] = "Schildhand", [18] = "Fernkampf",
+}
+
+-- Polestar bereit? Sonst Hinweis und nil.
+function Find.ready()
+	local ns = Polestar
+	if not (ns and ns.Lookup and ns.Lookup.Guide and ns.Compat and ns.Codex) then
+		say("error", "Polestar ist noch nicht bereit.")
+		return nil
+	end
+	return ns
+end
+
+function Find.fail(err, what)
+	if err == "tabs" then
+		say("error", "Alle sechs Polestar-Reiter sind belegt - schließ einen und versuch es noch einmal.")
+	elseif err == "noguide" then
+		say("important", what .. ": dazu gibt es keine Führung.")
+	else
+		say("error", what .. " ging nicht (" .. tostring(err) .. ").")
+	end
+end
+
+-- Oeffnet einen Lookup-Reiter (wie goDungeon: bei "tabs" geht der letzte Reiter zu), waehlt ihn und schliesst die
+-- anderen wie openZone. Gibt die Reiter-ID zurueck, sonst nil und den Grund.
+function Find.open(ns, kind, id, index, keep)
+	local function try()
+		local ok, gid, err = pcall(ns.Lookup.Guide, kind, id, index)
+		if not ok then return nil, gid end
+		return gid, err
+	end
+	local gid, err = try()
+	if not gid and err == "tabs" and S().closeTabs and not keep then
+		local E = ns.Engine
+		if E and E.GetTabs and E.CloseTab then pcall(function() E.CloseTab(#E.GetTabs(), false) end) end
+		gid, err = try()
+	end
+	if not gid then return nil, err end
+	if gid == true then gid = "lookup/" .. kind .. "/" .. tostring(id) end
+	if dungeonOn() then setDungeonOn(false) end
+	if ns.Set then pcall(ns.Set, "ui.shown", true) end
+	if not keep then closeOtherTabs(gid) end
+	return gid
+end
+
+-- Itemname und -verweis; was das Spiel noch nicht kennt, kommt aus Polestars Codex.
+function Find.itemName(id)
+	local ok, name = pcall(GetItemInfo, id)
+	if ok and name then return name end
+	local C = Polestar and Polestar.Codex
+	local ok2, rec = pcall(function() return C and C.Item and C.Item(id) end)
+	if ok2 and type(rec) == "table" and rec.name then return rec.name end
+	return "Item " .. tostring(id)
+end
+
+function Find.itemText(id, fallback)
+	local ok, _, link = pcall(GetItemInfo, id)
+	if ok and link then return link end
+	return fallback or Find.itemName(id)
+end
+
+function Find.levels(lo, hi)
+	lo, hi = tonumber(lo), tonumber(hi)
+	if lo and hi and lo ~= hi then return lo .. "-" .. hi end
+	return tostring(hi or lo or "?")
+end
+
+function Find.coin(copper)
+	copper = math.floor(tonumber(copper) or 0)
+	if GetCoinTextureString then
+		local ok, text = pcall(GetCoinTextureString, copper)
+		if ok and text then return text end
+	end
+	return copper .. " Kupfer"
+end
+
+-- Flugmeister und Gasthaus: erste Zeile der Gebietsquellen, die Polestar fuehren kann und die dir offensteht.
+function Find.service(kind)
+	local ns = Find.ready()
+	if not ns then return end
+	local Lk, K = ns.Lookup, ns.Compat
+	local what = kind == "flight" and "Flugmeister" or "Gasthaus"
+	local zone = K.GetUnitZone and K.GetUnitZone("player") or nil
+	local idx, row
+	if zone and Lk.Sources then
+		local ok, rows = pcall(Lk.Sources, "zone", zone)
+		if ok and type(rows) == "table" then
+			for i, r in ipairs(rows) do
+				if not idx and r.type == kind and r.guideable and r.available then idx, row = i, r end
+			end
+		end
+	end
+	if idx then
+		local gid, err = Find.open(ns, "zone", zone, idx)
+		if gid then
+			say("important", "Nächster " .. what .. ": " .. tostring(row.label or what) .. ".")
+		else
+			Find.fail(err, what .. "-Suche")
+		end
+		return
+	end
+	local text = "Hier im Gebiet kein " .. what .. " gefunden."
+	if kind == "flight" and ns.Nav and ns.Nav.NearestKnownFlight and K.GetPlayerWorldPosition then
+		local okP, c, wx, wy = pcall(K.GetPlayerWorldPosition)
+		if okP and c and wx and wy then
+			local okN, node = pcall(ns.Nav.NearestKnownFlight, c, wx, wy)
+			if okN and type(node) == "table" then
+				local name = node.name
+				local T = ns.Nav.travel
+				if T and T.TaxiName then
+					local okT, n = pcall(T.TaxiName, node, true)
+					if okT and type(n) == "string" and n ~= "" then name = n end
+				end
+				text = text .. " Der nächste bekannte: " .. tostring(name or "?")
+					.. (node.map and (" (" .. zoneName(node.map) .. ")") or "") .. "."
+			end
+		end
+	end
+	say("important", text)
+end
+
+-- Ist dieses Belohnungs-Item ein Upgrade fuer den Charakter? -> { delta, pct, slot, empty } | nil, pending
+function Find.reward(G, itemID)
+	local link = "item:" .. itemID
+	local okC, r = pcall(G.CompareToEquipped, link)
+	if not okC or type(r) ~= "table" then return nil end
+	if r.pending then return nil, true end
+	local okU, up, delta, pct = pcall(G.IsUpgrade, link)
+	if not (okU and up) then return nil end
+	return { delta = delta or 0, pct = pct, slot = r.slot, empty = r.empty and true or false }
+end
+
+-- Rueckfall ohne Route: alle Quests durchgehen, die jetzt annehmbar sind, und nach Belohnungen mit Upgrade suchen.
+-- Filter wie zoneGuide, dazu Stufe hoechstens +3 (und hoechstens 8 darunter) und nach SCAN_LIMIT Quests Schluss.
+function Find.scanGear(ns, G, DB)
+	local C, Lk, K = ns.Codex, ns.Lookup, ns.Compat
+	local out, pending, cut = {}, false, false
+	if not (C.Each and C.Quest and Lk.PlayerInfo and Lk.QuestBlock and K.IsQuestCompleted and K.IsOnQuest) then
+		return out, pending, cut
+	end
+	local p = Lk.PlayerInfo()
+	local lvl = p.level or UnitLevel("player")
+	local c = col()
+	local ids, checked = {}, 0
+	C.Each("quest", function(id) ids[#ids + 1] = id end)
+	for _, id in ipairs(ids) do
+		if checked >= SCAN_LIMIT then cut = true; break end
+		local rec = DB.Quest(id)
+		local lv = rec and rec.level
+		if rec and ((rec.choices and #rec.choices > 0) or (rec.items and #rec.items > 0))
+			and (not lv or (lv <= lvl + 3 and lv >= lvl - 8)) then
+			local q = C.Quest(id)
+			if type(q) == "table" and q.level and not q.unseen and not hidden(id)
+				and q.level <= lvl + 3 and q.level >= lvl - 8
+				and not K.IsQuestCompleted(id) and not K.IsOnQuest(id) and not Lk.QuestBlock(q, p)
+				and prereqsDone(q, K) and not waitsForBook(q, K)
+				and allowedClass(q, C, ns.Dungeons, p.code, c) then
+				checked = checked + 1
+				-- Wahlbelohnung: nur die beste zaehlt; feste Belohnungen bekommt man alle.
+				local best
+				local function consider(itemID)
+					local r, pend = Find.reward(G, itemID)
+					if pend then pending = true end
+					if r and (not best or Find.better(r, best)) then r.item = itemID; best = r end
+				end
+				for _, itemID in ipairs(rec.choices or {}) do consider(itemID) end
+				for _, itemID in ipairs(rec.items or {}) do consider(itemID) end
+				if best then
+					best.quest, best.title = id, q.title or rec.name
+					best.slot = Find.SLOT[best.slot]
+					out[#out + 1] = best
+				end
+			end
+		end
+	end
+	return out, pending, cut
+end
+
+-- Ordnung der Treffer: freier Platz zuerst, dann der groessere Zuwachs in Prozent, dann in Punkten.
+function Find.better(a, b)
+	if (a.empty and true or false) ~= (b.empty and true or false) then return a.empty and true or false end
+	if (a.pct or 0) ~= (b.pct or 0) then return (a.pct or 0) > (b.pct or 0) end
+	return (a.delta or 0) > (b.delta or 0)
+end
+
+-- Gear: die Quest mit dem besten Upgrade. Erst Polestars Route, sonst die Rueckfallsuche.
+function Find.gear()
+	local ns = Find.ready()
+	if not ns then return end
+	local G, DB = ns.Gear, ns.ItemDB
+	local missing = "Gear-Daten fehlen (Polestars Gear-Teil oder Polestar_ItemDB) - ohne sie geht die Gear-Suche nicht."
+	if not (G and G.RouteUpgrades and G.CompareToEquipped and G.IsUpgrade and DB and DB.IsLoaded and DB.Quest) then
+		say("important", missing)
+		return
+	end
+	if not DB.IsLoaded() and DB.Load and not InCombatLockdown() then pcall(DB.Load) end
+	if not DB.IsLoaded() then say("important", missing); return end
+	local okO, owned = pcall(Find.betterOwned, G)
+	for _, o in ipairs(okO and owned or {}) do
+		say("important", "Besser als dein Teil: " .. Find.itemText(o.id) .. " - " .. o.where)
+	end
+	local picks, pending = {}, false
+	local okR, list, meta = pcall(G.RouteUpgrades, true)
+	if not (okR and type(meta) == "table") then meta = {} end
+	if okR and type(list) == "table" then
+		for _, e in ipairs(list) do
+			if e.kind == "quest" and e.quest then
+				local slot = (e.slotName and e.slotName ~= "") and e.slotName or Find.SLOT[e.slot]
+				picks[#picks + 1] = { item = e.item, link = e.link, name = e.name, slot = slot, pct = e.pct, delta = e.delta,
+					empty = e.empty and true or false, quest = e.quest, title = e.questTitle }
+			end
+		end
+	end
+	pending = meta.pending and true or false
+	if #picks == 0 or meta.noGuide then
+		local pend, cut
+		picks, pend, cut = Find.scanGear(ns, G, DB)
+		pending = pending or pend
+		if cut then say("all", "Gear-Suche nach " .. SCAN_LIMIT .. " geprüften Quests beendet.") end
+	end
+	if #picks == 0 then
+		say("important", "Keine Quest mit Ausrüstungs-Upgrade in Reichweite gefunden." .. (pending and PENDING_HINT or ""))
+		return
+	end
+	table.sort(picks, Find.better)
+	for i = 1, math.min(3, #picks) do
+		local e = picks[i]
+		local gain = e.empty and "freier Platz" or (e.pct and string.format("+%.0f %%", e.pct)) or "Upgrade"
+		local text = Find.itemText(e.item, e.name) .. " (" .. tostring(e.slot or "?") .. ", " .. gain .. ") - Quest: "
+			.. tostring(e.title or ("#" .. tostring(e.quest)))
+		if i == math.min(3, #picks) and pending then text = text .. PENDING_HINT end
+		say("important", text)
+	end
+	local gid, err = Find.open(ns, "quest", picks[1].quest)
+	if not gid then Find.fail(err, "Quest-Führung") end
+end
+
+-- Kuerschnerei-Wert des Charakters oder nil. Erst Polestars Compat (Skill-Linie 393, auch mit dem Namen), dann die
+-- alte Fertigkeitsliste nach dem Namen "Kuerschnerei" (deutsch) oder "Skinning" (englisch).
+function Find.skinSkill()
+	local K = Polestar and Polestar.Compat
+	if K and K.GetSkillRank then
+		local ok, rank = pcall(K.GetSkillRank, 393)
+		if ok and tonumber(rank) and rank > 0 then return rank end
+	end
+	local rank
+	pcall(function()
+		for i = 1, GetNumSkillLines() do
+			local name, header, _, r = GetSkillLineInfo(i)
+			if not header and (name == "Kürschnerei" or name == "Skinning") then rank = tonumber(r); return end
+		end
+	end)
+	if rank and rank > 0 then return rank end
+	return nil
+end
+
+-- Hoechste Mobstufe, die der Skill haeutet; ohne Skill die Stufe des Spielers. Zweiter Wert: Skill vorhanden.
+function Find.skinCap()
+	local skill = Find.skinSkill()
+	if not skill then return UnitLevel("player") or 1, false end
+	if skill <= 100 then return math.floor(skill / 10) + 10, true end
+	return math.floor(skill / 5), true
+end
+
+-- Normaler Mob mit Spawns (kein Elite, Boss oder Instanzmob)? -> Codex-Eintrag | nil
+function Find.plainNpc(C, id)
+	local rec = C.Npc(id)
+	if type(rec) ~= "table" or rec.elite or rec.boss or (rec.instance and rec.instance ~= "") then return nil end
+	if type(rec.spawns) ~= "table" or #rec.spawns == 0 then return nil end
+	return rec
+end
+
+-- Spawns eines Mobs je Gebiet: { [map] = { n = Anzahl, s = erster Spawn } }
+function Find.spawnsByMap(rec)
+	local per = {}
+	for _, s in ipairs(rec.spawns) do
+		if s.map and s.x and s.y then
+			local e = per[s.map]
+			if e then e.n = e.n + 1 else per[s.map] = { n = 1, s = s } end
+		end
+	end
+	return per
+end
+
+-- Leder: die drei Gebiete mit den meisten haeutbaren Mobs im Stufenfenster [cap-8, cap].
+function Find.computeSkin(ns)
+	local C = ns.Codex
+	local cap = Find.skinCap()
+	local maps = {}
+	for id, raw in pairs(TnnysMobLoot_Starter.npc) do
+		local skin, lo, hi = raw[2], raw[5], raw[6]
+		if type(skin) == "string" and skin ~= "" and type(hi) == "number" and hi <= cap and hi >= cap - 8 then
+			local rec = Find.plainNpc(C, id)
+			if rec then
+				for map, e in pairs(Find.spawnsByMap(rec)) do
+					local m = maps[map]
+					if not m then m = { score = 0, list = {} }; maps[map] = m end
+					m.score = m.score + e.n
+					m.list[#m.list + 1] = { id = id, name = rec.name or raw[4] or ("#" .. id), lo = lo, hi = hi, n = e.n,
+						s = e.s, skin = skin }
+				end
+			end
+		end
+	end
+	local arr = {}
+	for map, m in pairs(maps) do arr[#arr + 1] = { map = map, score = m.score, list = m.list } end
+	table.sort(arr, function(a, b)
+		if a.score ~= b.score then return a.score > b.score end
+		return a.map < b.map
+	end)
+	local picks = {}
+	for i = 1, math.min(3, #arr) do
+		local m = arr[i]
+		table.sort(m.list, function(a, b)
+			if a.n ~= b.n then return a.n > b.n end
+			return a.id < b.id
+		end)
+		local lead = m.list[1]
+		local names, lo, hi, rate = {}, nil, nil, {}
+		for k = 1, math.min(3, #m.list) do
+			local e = m.list[k]
+			names[#names + 1] = e.name
+			lo = lo and math.min(lo, e.lo or lo) or e.lo
+			hi = hi and math.max(hi, e.hi or hi) or e.hi
+			for part in e.skin:gmatch("[^,]+") do
+				local item, pct = part:match("^(%d+):([%d%.]+)")
+				item, pct = tonumber(item), tonumber(pct)
+				if item and (not rate[item] or rate[item] < (pct or 0)) then rate[item] = pct or 0 end
+			end
+		end
+		local items = {}
+		for item, pct in pairs(rate) do items[#items + 1] = { item = item, pct = pct } end
+		table.sort(items, function(a, b)
+			if a.pct ~= b.pct then return a.pct > b.pct end
+			return a.item < b.item
+		end)
+		local leather, leatherIds = {}, {}
+		for k = 1, math.min(3, #items) do
+			leather[#leather + 1] = Find.itemName(items[k].item)
+			leatherIds[#leatherIds + 1] = items[k].item
+		end
+		picks[#picks + 1] = { map = m.map, zone = zoneName(m.map), x = lead.s.x, y = lead.s.y,
+			f = lead.s.f == "e" and "e" or nil, lead = lead.name, names = table.concat(names, ", "),
+			lo = lo, hi = hi, leather = table.concat(leather, ", "), leatherIds = leatherIds, count = #m.list }
+	end
+	if #picks == 0 then return nil, "noguide" end
+	return picks
+end
+
+-- Preis in Kupfer: Auktionsscan, sonst Haendlerpreis (Auctionator), sonst der Verkaufspreis aus dem Spiel; einmal je
+-- Rechnung gemerkt. Zweiter Wert: Auctionator ist da.
+function Find.hasAH()
+	local A = Auctionator
+	return (type(A) == "table" and type(A.API) == "table" and type(A.API.v1) == "table"
+		and A.API.v1.GetAuctionPriceByItemID and A.API.v1.GetVendorPriceByItemID) and true or false
+end
+
+function Find.price(itemID)
+	local hit = Find.prices[itemID]
+	if hit ~= nil then return hit end
+	local price = 0
+	if Find.hasAH() then
+		local v1 = Auctionator.API.v1
+		local ok, p = pcall(v1.GetAuctionPriceByItemID, "SarevocSoftGuider", itemID)
+		if ok and type(p) == "number" and p > 0 then
+			price = p
+		else
+			local ok2, vp = pcall(v1.GetVendorPriceByItemID, "SarevocSoftGuider", itemID)
+			if ok2 and type(vp) == "number" and vp > 0 then price = vp end
+		end
+	end
+	if price == 0 then
+		local ok, sell = pcall(function() return select(11, GetItemInfo(itemID)) end)
+		if ok and type(sell) == "number" then price = sell end
+	end
+	Find.prices[itemID] = price
+	return price
+end
+
+-- Wert eines Kills in Kupfer. Forever-Raten (ab 20 Kills, Name muss zum Starter-Eintrag passen), sonst die Starter-Raten.
+function Find.npcValue(id, raw, forever)
+	local total = 0
+	local f = forever and forever[id]
+	if type(f) == "table" and type(f[1]) == "string" and type(raw[4]) == "string" and type(f[2]) == "string"
+		and f[1]:lower() == raw[4]:lower() then
+		local kills, rates = 0, {}
+		for part in f[2]:gmatch("[^,]+") do
+			local item, pct, _, k = part:match("^(%d+):([%d%.]+):(%d+):(%d+)$")
+			if item then
+				k = tonumber(k)
+				if k > kills then kills = k end
+				rates[#rates + 1] = { tonumber(item), tonumber(pct) }
+			end
+		end
+		if kills >= 20 then
+			for _, r in ipairs(rates) do total = total + r[2] / 100 * Find.price(r[1]) end
+			return total
+		end
+	end
+	for part in raw[1]:gmatch("[^,]+") do
+		local item, pct, flag = part:match("^(%d+):([%d%.]+):?(%a*)$")
+		if item and flag ~= "q" then total = total + tonumber(pct) / 100 * Find.price(tonumber(item)) end
+	end
+	return total
+end
+
+-- Gold: die drei Mobs mit dem besten Wert je Kill, gewichtet mit ihren Spawns (hoechstens 20 zaehlen).
+function Find.computeGold(ns)
+	local C = ns.Codex
+	local lvl = UnitLevel("player") or 1
+	local forever = TnnysMobLoot_Forever and TnnysMobLoot_Forever.npc
+	Find.prices = {}
+	local cands = {}
+	for id, raw in pairs(TnnysMobLoot_Starter.npc) do
+		local drops, hi = raw[1], raw[6]
+		if type(drops) == "string" and drops ~= "" and type(hi) == "number" and hi <= lvl and hi >= lvl - 6 then
+			local v = Find.npcValue(id, raw, forever)
+			if v > 0 then cands[#cands + 1] = { id = id, raw = raw, v = v } end
+		end
+	end
+	table.sort(cands, function(a, b)
+		if a.v ~= b.v then return a.v > b.v end
+		return a.id < b.id
+	end)
+	local scored = {}
+	for i = 1, math.min(#cands, 300) do
+		local cand = cands[i]
+		local rec = Find.plainNpc(C, cand.id)
+		if rec then
+			local per = Find.spawnsByMap(rec)
+			local bestMap, bestN
+			for map, e in pairs(per) do
+				if not bestN or e.n > bestN or (e.n == bestN and map < bestMap) then bestMap, bestN = map, e.n end
+			end
+			if bestMap then
+				local e = per[bestMap]
+				scored[#scored + 1] = { score = cand.v * math.min(rec.spawnCount or #rec.spawns, 20), id = cand.id,
+					value = cand.v, map = bestMap, zone = zoneName(bestMap), x = e.s.x, y = e.s.y,
+					f = e.s.f == "e" and "e" or nil, lead = rec.name or cand.raw[4] or ("#" .. cand.id),
+					lo = cand.raw[5], hi = cand.raw[6] }
+			end
+		end
+	end
+	table.sort(scored, function(a, b)
+		if a.score ~= b.score then return a.score > b.score end
+		return a.id < b.id
+	end)
+	local picks = {}
+	for i = 1, math.min(3, #scored) do
+		local e = scored[i]
+		e.score = nil
+		e.value = math.floor(e.value)
+		picks[#picks + 1] = e
+	end
+	if #picks == 0 then return nil, "noguide" end
+	return picks
+end
+
+-- Schluessel der Rechnung: aendert sich er, gilt der Merker nicht mehr (Stufe, Skill, Auctionator ja/nein, Version).
+function Find.key(kind)
+	if kind == "skin" then return "skin:" .. Find.skinCap() .. ":" .. Find.version end
+	if kind ~= "gold" then
+		local word = kind:match("^%a+")
+		local rank = word == "skin" and (Find.skinSkill() or 0) or (Find.KIND[word] and Find.rank(Find.KIND[word].line)) or 0
+		return kind .. ":" .. (UnitLevel("player") or 1) .. ":" .. rank .. ":" .. Find.version
+	end
+	return "gold:" .. (UnitLevel("player") or 1) .. ":" .. (Find.hasAH() and "a" or "v") .. ":" .. Find.version
+end
+
+-- Treffer fuer "skin" oder "gold". Je Sitzung im Speicher gemerkt; der Planer (nach /reload) nimmt auch den Merker
+-- aus SarevocSoftGuiderCharDB.find, damit der Wiederaufbau des Reiters nicht alle Mobs neu durchgeht.
+function Find.get(ns, kind, fromSaved)
+	local key = Find.key(kind)
+	if Find.mem[key] then return Find.mem[key] end
+	local d = db()
+	if fromSaved and type(d.find) == "table" then
+		local sv = d.find[kind]
+		if type(sv) == "table" and sv.key == key and type(sv.picks) == "table" and #sv.picks > 0 then
+			Find.mem[key] = sv.picks
+			return sv.picks
+		end
+	end
+	local picks, why
+	if kind == "skin" then
+		picks, why = Find.computeSkin(ns)
+	elseif kind == "gold" then
+		picks, why = Find.computeGold(ns)
+	else
+		local ok, a, b = pcall(Find.computeNew, ns, kind)
+		if ok then
+			picks, why = a, b
+		else
+			say("error", "Rechnung " .. kind .. " ging nicht: " .. tostring(a))
+			return nil, "error"
+		end
+	end
+	if not picks then return nil, why end
+	Find.mem[key] = picks
+	if type(d.find) ~= "table" then d.find = {} end
+	d.find[kind] = { key = key, picks = picks }
+	return picks
+end
+
+-- Planer "sgfind" (arg "skin" oder "gold"): bis zu drei Schritte, je ein goto zum ersten Spawn.
+function Find.guide(arg)
+	local ns = Polestar
+	arg = tostring(arg or "")
+	local word, num = arg:match("^(%a+)(%d*)$")
+	if word == "party" and num == "" then return Find.partyGuide() end
+	if word == "class" and num == "" then
+		if not (ns and ns.Codex and ns.Compat and ns.Lookup) then return nil, "missing" end
+		local ok, def, why = pcall(Find.classGuide, ns)
+		if not ok then say("error", "Klassenquest-Führung ging nicht: " .. tostring(def)); return nil, "error" end
+		return def, why
+	end
+	if word and ns and ns.Codex and ns.Compat and ((word == "skin" and num ~= "") or (word == "cloth")
+		or (Find.KIND[word] and num ~= "")) then
+		if word == "cloth" and not (TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc) then return nil, "missing" end
+		local ok, def, why = pcall(Find.zoneGuide, ns, word, arg)
+		if not ok then say("error", "Führung " .. arg .. " ging nicht: " .. tostring(def)); return nil, "error" end
+		return def, why
+	end
+	if not (ns and ns.Codex and ns.Compat and TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc) then return nil, "missing" end
+	if arg ~= "skin" and arg ~= "gold" then return nil, "unknown" end
+	local picks, why = Find.get(ns, arg, true)
+	if not picks then return nil, why or "noguide" end
+	local steps = {}
+	for i, p in ipairs(picks) do
+		if i > 3 then break end
+		local lv = Find.levels(p.lo, p.hi)
+		local note, title
+		if arg == "skin" then
+			title = p.zone
+			note = "Häutbar: " .. p.names .. " (Stufe " .. lv .. ")."
+				.. ((p.leather and p.leather ~= "") and (" Leder: " .. p.leather .. ".") or "")
+		else
+			title = p.lead
+			note = "Schätzung: etwa " .. Find.coin(p.value) .. " pro Kill (Preise: Auktionsscans/Händler). "
+				.. p.lead .. " Stufe " .. lv .. "."
+		end
+		steps[#steps + 1] = { title = title, note = note,
+			goals = { { t = "goto", text = p.lead, map = p.map, x = p.x, y = p.y, f = p.f == "e" and "e" or nil } } }
+	end
+	if #steps == 0 then return nil, "noguide" end
+	return { title = arg == "skin" and "Leder: beste Gebiete" or "Gold: Farmplätze (Schätzung)", steps = steps }
+end
+
+function Find.skin()
+	local ns = Find.ready()
+	if not ns then return end
+	if not (TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc) then
+		say("important", "Für die Leder-Suche braucht es das Addon Tnny's Mob Loot.")
+		return
+	end
+	local _, has = Find.skinCap()
+	if not has then say("important", "Du hast kein Kürschnern gelernt.") end
+	local picks = Find.get(ns, "skin")
+	if not picks then
+		say("important", "Keine häutbaren Mobs für deine Stufe gefunden.")
+		return
+	end
+	local p = picks[1]
+	say("important", "Leder: bestes Gebiet " .. p.zone .. " (" .. p.count .. " häutbare Mobs Stufe "
+		.. Find.levels(p.lo, p.hi) .. ").")
+	Find.stockSay(p.leatherIds)
+	local gid, err = Find.open(ns, "sgfind", "skin")
+	if not gid then Find.fail(err, "Leder-Suche") end
+end
+
+function Find.gold()
+	local ns = Find.ready()
+	if not ns then return end
+	if not (TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc) then
+		say("important", "Für die Gold-Suche braucht es das Addon Tnny's Mob Loot.")
+		return
+	end
+	if not Find.hasAH() then
+		say("important", "Auctionator fehlt - die Gold-Schätzung nimmt nur Händlerpreise.")
+	end
+	local picks = Find.get(ns, "gold")
+	if not picks then
+		say("important", "Keine Mobs mit verwertbaren Drops für deine Stufe gefunden.")
+		return
+	end
+	for _, p in ipairs(picks) do
+		say("important", "Gold: " .. p.lead .. " (Stufe " .. Find.levels(p.lo, p.hi) .. ", " .. p.zone .. ") - etwa "
+			.. Find.coin(p.value) .. " pro Kill.")
+	end
+	if not Find.said then
+		Find.said = true
+		say("important", "Gold ist eine Schätzung aus Dropraten und deinen Auktionsscans.")
+	end
+	local gid, err = Find.open(ns, "sgfind", "gold")
+	if not gid then Find.fail(err, "Gold-Suche") end
+end
+
+---------------------------------------------------------------------------
+-- Knopfzeile: bis zu 10 Symbolknoepfe in der Leiste, je Charakter automatisch nach Klasse und Berufen oder
+-- von Hand gewaehlt (SarevocSoftGuiderCharDB.iconBar). Die Knoepfe rufen dieselben Funktionen wie das Suchfeld. Alles haengt
+-- an der Tabelle Find (Grenze von 200 Locals). Planer "sgfind" kennt jetzt auch "class", "skin<map>", "herb<map>",
+-- "ore<map>", "fish<map>", "cloth<map>" und "cloth"; die Treffer der Rechnungen stehen in SarevocSoftGuiderCharDB.find.
+---------------------------------------------------------------------------
+
+Find.QMARK = "Interface\\Icons\\INV_Misc_QuestionMark"
+Find.KIND = {
+	herb = { line = 182, name = "Kräuter" },
+	ore = { line = 186, name = "Erz" },
+	fish = { line = 356, name = "Fischschwärme" },
+}
+Find.TITLE = {
+	skin = "Leder im Gebiet", herb = "Kräuter: Fundstellen", ore = "Erz: Fundstellen",
+	fish = "Fischschwärme: Fundstellen", cloth = "Stoff: beste Mobs",
+}
+Find.CLASSNAME = {
+	SHAMAN = "Totem-Quests", WARLOCK = "Dämonen-Quests", WARRIOR = "Haltungs-Quests", DRUID = "Gestalt-Quests",
+	ROGUE = "Schurken-Quests", PALADIN = "Paladin-Quests", HUNTER = "Jäger-Quests", MAGE = "Magier-Quests",
+	PRIEST = "Priester-Quests",
+}
+Find.CLOTH = { [2589] = true, [2592] = true, [4306] = true, [4338] = true, [14047] = true }
+Find.DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWYabcdefghijklmnopqrstuvwy+/"
+
+function Find.yes() return true end
+
+-- Skill-Rang einer Skill-Linie (Polestars Compat) oder 0.
+function Find.rank(line)
+	local K = Polestar and Polestar.Compat
+	if not (K and K.GetSkillRank) then return 0 end
+	local ok, r = pcall(K.GetSkillRank, line)
+	return (ok and tonumber(r)) or 0
+end
+
+-- Symbol eines Items: C_Item.GetItemIconByID oder GetItemIcon, je nachdem was es gibt.
+function Find.itemIcon(id)
+	local fn = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+	if not fn then return nil end
+	local ok, tex = pcall(fn, id)
+	if ok and tex then return tex end
+	return nil
+end
+
+-- Das Gebiet, in dem gesucht wird: das gespielte, sonst das aktuelle.
+function Find.zoneHere(ns)
+	local z = playedZone()
+	if z then return z end
+	local K = ns.Compat
+	local ok, m = pcall(K.GetUnitZone, "player")
+	return ok and m or nil
+end
+
+function Find.round(v)
+	return math.floor(v * 10 + 0.5) / 10
+end
+
+-- Punkte aus Polestars Kodierung (NodeData): je vier Zeichen x, y in 3599stel der Karte, Basis 60. Haengt
+-- { x, y, tag, frame } in Prozent der Karte an `out` an.
+function Find.decode(digits, out, tag, frame)
+	local v = Find.VAL
+	if not v then
+		v = {}
+		for i = 1, #Find.DIGITS do v[Find.DIGITS:byte(i)] = i - 1 end
+		Find.VAL = v
+	end
+	for i = 1, #digits - 3, 4 do
+		local a, b, c, d = digits:byte(i, i + 3)
+		local va, vb, vc, vd = v[a], v[b], v[c], v[d]
+		if va and vb and vc and vd then
+			out[#out + 1] = { (va * 60 + vb) / 3599 * 100, (vc * 60 + vd) / 3599 * 100, tag, frame }
+		end
+	end
+	return out
+end
+
+-- Die dichtesten Gitterzellen (Kantenlaenge 8 Prozent der Karte, also 0.08) der Punkte, hoechstens n; die Mitten
+-- liegen mindestens 6 Prozent auseinander. Je Zelle: x, y (Mittel), n, tags (Zahl je Tag), f (Rahmen des ersten Punkts).
+function Find.clusters(pts, n)
+	local cells = {}
+	for _, p in ipairs(pts) do
+		local k = math.floor(p[1] / 8) * 100 + math.floor(p[2] / 8)
+		local c = cells[k]
+		if not c then
+			c = { k = k, n = 0, sx = 0, sy = 0, tags = {} }
+			cells[k] = c
+		end
+		c.n = c.n + 1
+		c.sx = c.sx + p[1]
+		c.sy = c.sy + p[2]
+		if p[3] then c.tags[p[3]] = (c.tags[p[3]] or 0) + 1 end
+		c.f = c.f or p[4]
+	end
+	local arr = {}
+	for _, c in pairs(cells) do
+		c.x, c.y = c.sx / c.n, c.sy / c.n
+		arr[#arr + 1] = c
+	end
+	table.sort(arr, function(a, b)
+		if a.n ~= b.n then return a.n > b.n end
+		return a.k < b.k
+	end)
+	local out = {}
+	for _, c in ipairs(arr) do
+		if #out >= n then break end
+		local near = false
+		for _, o in ipairs(out) do
+			if (o.x - c.x) ^ 2 + (o.y - c.y) ^ 2 < 36 then near = true; break end
+		end
+		if not near then out[#out + 1] = c end
+	end
+	return out
+end
+
+-- Namen (hoechstens `max`, ohne Doppelte) zu Item-IDs.
+function Find.nameList(ids, max)
+	local out, seen = {}, {}
+	for _, id in ipairs(ids or {}) do
+		if #out >= max then break end
+		local name = Find.itemName(id)
+		if not seen[name] then
+			seen[name] = true
+			out[#out + 1] = name
+		end
+	end
+	return table.concat(out, ", ")
+end
+
+---------------------------------------------------------------------------
+-- Leveln
+---------------------------------------------------------------------------
+
+-- Bestes Gebiet zum Leveln: Polestars Rangliste (survey/ranked) plus das Gebiet, in dem der Spieler steht, mit denselben
+-- Toren und Faktor 1. Ausgeblendete Gebiete zaehlen nicht. Oeffnet das beste wie "Gebiet prüfen".
+function Find.level()
+	local ns = Find.ready()
+	if not ns then return end
+	if ns.Codex.Load then ns.Codex.Load() end
+	local K = ns.Compat
+	local here = K.GetUnitZone and K.GetUnitZone("player") or nil
+	local zones = survey()
+	local list = {}
+	for _, z in ipairs(ranked(zones, here)) do
+		if not zoneHidden(z.map) then list[#list + 1] = z end
+	end
+	local z = here and zones[here]
+	if z and not zoneHidden(here) then
+		local cc = col()
+		local _, bandHi = levelBand(ns.Lookup.PlayerInfo())
+		local lo, hi = levelsOf(here)
+		local withLevels = ns.Maps and ns.Maps.GetZoneLevels
+		if z.n >= cc.minHere and z.share < cc.worn / 100 and (lo or not withLevels) and not (hi and hi < bandHi - 2) then
+			z.lo, z.hi = lo, hi
+			z.score = z.w * (1 - z.share)
+			list[#list + 1] = z
+			table.sort(list, function(a, b) return a.score > b.score end)
+		end
+	end
+	local best = list[1]
+	if not best then
+		say("important", "Kein passendes Gebiet zum Leveln gefunden.")
+		return
+	end
+	local text = "Leveln " .. (grouped() and "mit Gruppe" or "allein") .. ": " .. zoneName(best.map) .. " - "
+		.. best.n .. " Quests, Stufe " .. Find.levels(best.lo, best.hi) .. "."
+	local rest = {}
+	for i = 2, math.min(3, #list) do rest[#rest + 1] = zoneName(list[i].map) .. " (" .. list[i].n .. ")" end
+	if #rest > 0 then text = text .. " Danach: " .. table.concat(rest, ", ") .. "." end
+	say("important", text)
+	openZone(best.map)
+end
+
+---------------------------------------------------------------------------
+-- Klassenquest
+---------------------------------------------------------------------------
+
+function Find.classTitle()
+	local _, cls = UnitClass("player")
+	return Find.CLASSNAME[cls] or "Klassenquests"
+end
+
+-- Offene Klassenquests: { p, take = { { quest, forTitle } }, log = { ... }, later = { { title, minLevel } } }.
+-- Eine Quest, deren Vorquests nicht erledigt sind, wird durch das erste offene Glied ihrer Kette vertreten
+-- (forTitle nennt dann die Klassenquest). Nicht erledigt, nicht abgebrochen, nicht fuer andere Fraktion, Volk oder
+-- Beruf. nil, wenn Polestars Lookup die Werkzeuge nicht hat.
+function Find.classTodo(ns)
+	local C, Lk, K = ns.Codex, ns.Lookup, ns.Compat
+	if not (C.Each and C.Quest and Lk.PlayerInfo and Lk.QuestBlock and Lk.QuestFor and K.IsQuestCompleted and K.IsOnQuest) then
+		return nil
+	end
+	local p = Lk.PlayerInfo()
+	local lvl = p.level or 1
+	local ids = {}
+	C.Each("quest", function(id) ids[#ids + 1] = id end)
+	table.sort(ids)
+	local out = { p = p, take = {}, log = {}, later = {} }
+	local seen = {}
+	for _, id in ipairs(ids) do
+		local q = C.Quest(id)
+		local who = (type(q) == "table" and not q.unseen) and Lk.QuestFor(q) or nil
+		local mine = false
+		for _, c in ipairs(who and who.classes or {}) do
+			if c == p.class then mine = true end
+		end
+		local why = mine and Lk.QuestBlock(q, p) or nil
+		if mine and not K.IsQuestCompleted(id) and not hidden(id) and (why == nil or why == "level") then
+			local link, hops = q, 0
+			while link and not prereqsDone(link, K) and hops < 10 do
+				local nextId
+				for _, pid in ipairs(link.pre or {}) do
+					if not K.IsQuestCompleted(pid) then nextId = pid; break end
+				end
+				if not nextId then nextId = (link.preAny or {})[1] end
+				link = nextId and C.Quest(nextId) or nil
+				hops = hops + 1
+				if type(link) ~= "table" then link = nil end
+			end
+			local lid = link and link.id
+			if lid and not seen[lid] and not hidden(lid) then
+				local forTitle = link ~= q and (q.title or "?") or nil
+				if inLog(lid, K) then
+					seen[lid] = true
+					out.log[#out.log + 1] = { quest = link, forTitle = forTitle }
+				elseif not K.IsOnQuest(lid) and not K.IsQuestCompleted(lid) then
+					local lwhy = link == q and why or Lk.QuestBlock(link, p)
+					local min = link.minLevel or 1
+					if lwhy == nil and min <= lvl then
+						seen[lid] = true
+						out.take[#out.take + 1] = { quest = link, forTitle = forTitle }
+					elseif (lwhy == nil or lwhy == "level") and min > lvl and min <= lvl + 10 then
+						seen[lid] = true
+						out.later[#out.later + 1] = { title = q.title or "?", minLevel = min }
+					end
+				end
+			end
+		end
+	end
+	table.sort(out.take, function(a, b)
+		local la, lb = a.quest.minLevel or 1, b.quest.minLevel or 1
+		if la ~= lb then return la < lb end
+		return a.quest.id < b.quest.id
+	end)
+	return out
+end
+
+-- Titel der Klassenquests fuer den Chat: erst annehmbare, dann die im Log.
+function Find.classTitles(todo)
+	local out, seen = {}, {}
+	local function add(e)
+		local t = e.forTitle or e.quest.title or "?"
+		if not seen[t] then
+			seen[t] = true
+			out[#out + 1] = t
+		end
+	end
+	for _, e in ipairs(todo.take) do add(e) end
+	for _, e in ipairs(todo.log) do add(e) end
+	return out
+end
+
+-- Planer "sgfind" mit "class": Annehmen-Schritte nach Questgeber (Geber im Gebiet zuerst, nach Naehe), Quests im Log
+-- je ein Schritt, spaetere Quests als Hinweis. Aufbau wie prequestGuide.
+function Find.classGuide(ns)
+	local C, Lk, K = ns.Codex, ns.Lookup, ns.Compat
+	local todo = Find.classTodo(ns)
+	if not todo then return nil, "missing" end
+	local p = todo.p
+	local okZ, zone = pcall(K.GetUnitZone, "player")
+	if not okZ then zone = nil end
+	local givers, list = {}, {}
+	for _, e in ipairs(todo.take) do
+		local g = zone and giverIn(e.quest, zone, C, Lk, p) or nil
+		if not g then g = giverAnywhere(e.quest, C, Lk, p) end
+		if g then
+			local ge = givers[g.npc]
+			if not ge then
+				ge = g
+				ge.entries = {}
+				givers[g.npc] = ge
+				list[#list + 1] = ge
+			end
+			ge.entries[#ge.entries + 1] = e
+		end
+	end
+	local inside, away = {}, {}
+	for _, ge in ipairs(list) do
+		if zone and ge.map == zone then inside[#inside + 1] = ge else away[#away + 1] = ge end
+	end
+	table.sort(away, function(a, b)
+		local na, nb = zoneName(a.map), zoneName(b.map)
+		if na ~= nb then return na < nb end
+		return tostring(a.name) < tostring(b.name)
+	end)
+	local from
+	local route = {}
+	if #inside > 0 then
+		table.sort(inside, function(a, b) return #a.entries > #b.entries end)
+		local cx, cy
+		if K.GetPlayerMapPosition then
+			local _, px, py = K.GetPlayerMapPosition()
+			if px and py then
+				cx, cy = px, py
+				from = { map = zone, x = px, y = py }
+			end
+		end
+		if not cx then cx, cy = inside[1].x, inside[1].y end
+		takeNearest(inside, route, cx, cy)
+	elseif zone and K.GetPlayerMapPosition then
+		local _, px, py = K.GetPlayerMapPosition()
+		if px and py then from = { map = zone, x = px, y = py } end
+	end
+	for _, ge in ipairs(away) do
+		if #route < MAX_STOPS then route[#route + 1] = ge end
+	end
+	local steps = {}
+	for _, ge in ipairs(route) do
+		local goals, levels, lines = {}, {}, {}
+		for _, e in ipairs(ge.entries) do
+			local q = e.quest
+			goals[#goals + 1] = { t = "accept", quest = q.id, title = q.title, npc = ge.npc, npcName = ge.name,
+				map = ge.map, x = ge.x, y = ge.y, f = ge.f, minLevel = q.minLevel }
+			levels[#levels + 1] = tostring(q.level or "?")
+			if e.forTitle then
+				lines[#lines + 1] = "\"" .. (q.title or "?") .. "\" (Vorquest für \"" .. e.forTitle .. "\")."
+			else
+				lines[#lines + 1] = "\"" .. (q.title or "?") .. "\"."
+			end
+		end
+		local where = (zone and ge.map ~= zone) and ("Steht in " .. zoneName(ge.map) .. ". ") or ""
+		steps[#steps + 1] = { title = ge.name or "Questgeber",
+			note = where .. "Klassenquest: " .. table.concat(lines, " ") .. " Stufe " .. table.concat(levels, ", ")
+				.. ".",
+			goals = goals }
+	end
+	for _, e in ipairs(todo.log) do
+		local lead = "Im Questlog - Klassenquest" .. (e.forTitle and (" (Vorquest für \"" .. e.forTitle .. "\")") or "") .. "."
+		local step = questLogStep(e.quest, Lk, from, lead)
+		if step then steps[#steps + 1] = step end
+	end
+	if #todo.later > 0 then
+		local names = {}
+		for _, e in ipairs(todo.later) do names[#names + 1] = "Später: " .. e.title .. " (ab Stufe " .. e.minLevel .. ")" end
+		local hint = table.concat(names, ", ") .. "."
+		if steps[1] then
+			steps[1].note = (steps[1].note and (steps[1].note .. " ") or "") .. hint
+		else
+			say("all", hint)
+		end
+	end
+	if #steps == 0 then return nil, "noguide" end
+	return { title = Find.classTitle(), steps = steps }
+end
+
+function Find.class()
+	local ns = Find.ready()
+	if not ns then return end
+	if ns.Codex.Load then ns.Codex.Load() end
+	local todo = Find.classTodo(ns)
+	if not todo then
+		say("important", "Die Klassenquest-Suche braucht Polestars Lookup - das gibt es hier nicht.")
+		return
+	end
+	local titles = Find.classTitles(todo)
+	if #titles == 0 then
+		if #todo.later > 0 then
+			local names = {}
+			for _, e in ipairs(todo.later) do names[#names + 1] = e.title .. " (ab Stufe " .. e.minLevel .. ")" end
+			say("important", "Noch keine Klassenquest für deine Stufe. Später: " .. table.concat(names, ", ") .. ".")
+		else
+			say("important", "Keine offenen Klassenquests in Reichweite.")
+		end
+		return
+	end
+	local first = {}
+	for i = 1, math.min(3, #titles) do first[i] = titles[i] end
+	say("important", Find.classTitle() .. ": " .. table.concat(first, ", ") .. ".")
+	local gid, err = Find.open(ns, "sgfind", "class")
+	if not gid then Find.fail(err, "Klassenquest-Führung") end
+end
+
+---------------------------------------------------------------------------
+-- Leder im Gebiet, Kraeuter, Erz, Fischschwaerme, Stoff
+---------------------------------------------------------------------------
+
+-- Haeutbare Mobs im Gebiet `zone` (hoechste Stufe nicht ueber der Kuerschner-Grenze, bevorzugt ab Grenze - 10):
+-- Polestars NodeData.beasts (Stufe und Spawns) mit Codex.Npc fuer Namen und Elite-Filter; fehlt das, die
+-- Tnny-Daten wie computeSkin. Die dichtesten Zellen werden zu bis zu 4 Treffern.
+function Find.skinPicks(ns, zone)
+	local C = ns.Codex
+	if C.Load then C.Load() end
+	local cap = Find.skinCap()
+	local D = ns.NodeData
+	local starter = TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc
+	local cands = {}
+	for id, b in pairs(D and D.beasts or {}) do
+		local digits, frame
+		for map, fr, dg in tostring(b[3] or ""):gmatch("(%d+)([el]):([^;]+)") do
+			if tonumber(map) == zone then digits, frame = dg, fr == "e" and "e" or nil end
+		end
+		if digits then
+			local rec = C.Npc(id)
+			local rok = type(rec) == "table"
+			if not (rok and (rec.elite or rec.boss or (rec.instance and rec.instance ~= ""))) then
+				local lo = (rok and rec.level) or tonumber(b[2])
+				local hi = (rok and (rec.levelMax or rec.level)) or tonumber(b[2])
+				if hi and hi <= cap then
+					local raw = starter and starter[id]
+					cands[id] = { id = id, name = (rok and rec.name) or b[1], lo = lo, hi = hi,
+						skin = type(raw) == "table" and type(raw[2]) == "string" and raw[2] or nil,
+						pts = Find.decode(digits, {}, id, frame) }
+				end
+			end
+		end
+	end
+	if not next(cands) and starter then
+		for id, raw in pairs(starter) do
+			local skin, lo, hi = raw[2], raw[5], raw[6]
+			if type(skin) == "string" and skin ~= "" and type(hi) == "number" and hi <= cap then
+				local rec = Find.plainNpc(C, id)
+				if rec then
+					local pts = {}
+					for _, s in ipairs(rec.spawns) do
+						if s.map == zone and s.x and s.y then pts[#pts + 1] = { s.x, s.y, id, s.f == "e" and "e" or nil } end
+					end
+					if #pts > 0 then
+						cands[id] = { id = id, name = rec.name or raw[4] or ("#" .. id), lo = lo, hi = hi, skin = skin, pts = pts }
+					end
+				end
+			end
+		end
+	end
+	if not next(cands) then return nil, "noguide" end
+	local pref = {}
+	for id, c in pairs(cands) do
+		if c.hi >= cap - 10 then pref[id] = c end
+	end
+	if next(pref) then cands = pref end
+	local pts = {}
+	for _, c in pairs(cands) do
+		for _, pt in ipairs(c.pts) do pts[#pts + 1] = pt end
+	end
+	local zname = zoneName(zone)
+	local picks = {}
+	for _, cl in ipairs(Find.clusters(pts, 4)) do
+		local tags = {}
+		for id, n in pairs(cl.tags) do tags[#tags + 1] = { id = id, n = n } end
+		table.sort(tags, function(a, b)
+			if a.n ~= b.n then return a.n > b.n end
+			return a.id < b.id
+		end)
+		local names, lo, hi, rate = {}, nil, nil, {}
+		for k = 1, math.min(3, #tags) do
+			local c = cands[tags[k].id]
+			names[#names + 1] = c.name
+			lo = lo and math.min(lo, c.lo or lo) or c.lo
+			hi = hi and math.max(hi, c.hi or hi) or c.hi
+			for part in (c.skin or ""):gmatch("[^,]+") do
+				local item, pct = part:match("^(%d+):([%d%.]+)")
+				item, pct = tonumber(item), tonumber(pct)
+				if item and (not rate[item] or rate[item] < (pct or 0)) then rate[item] = pct or 0 end
+			end
+		end
+		local items = {}
+		for item, pct in pairs(rate) do items[#items + 1] = { item = item, pct = pct } end
+		table.sort(items, function(a, b)
+			if a.pct ~= b.pct then return a.pct > b.pct end
+			return a.item < b.item
+		end)
+		local leather = {}
+		for k = 1, math.min(3, #items) do leather[k] = items[k].item end
+		picks[#picks + 1] = { map = zone, zone = zname, x = Find.round(cl.x), y = Find.round(cl.y), f = cl.f,
+			lead = names[1], title = names[2] and (names[1] .. ", " .. names[2]) or names[1],
+			names = table.concat(names, ", "), lo = lo, hi = hi, leather = leather }
+	end
+	if #picks == 0 then return nil, "noguide" end
+	return picks
+end
+
+-- Knotenarten (NodeData.kinds) der Linie, die der Skill schafft; bevorzugt ab Skill - 50 (geben noch Skillpunkte).
+-- Fischschwaerme: alle Gewaesser bis zum Skill. -> { { key, skill, icon, items } }
+function Find.nodeKinds(ns, word)
+	local D = ns.NodeData
+	local info = Find.KIND[word]
+	local skill = Find.rank(info.line)
+	local all, near = {}, {}
+	for i, k in ipairs(D and D.kinds or {}) do
+		local need = tonumber(k[3]) or 1
+		if k[2] == info.line and need <= skill then
+			local icon = (tonumber(k[5]) or 0) ~= 0 and tonumber(k[5]) or nil
+			local e = { key = i, skill = need, icon = icon, items = tostring(k[6] or "") }
+			all[#all + 1] = e
+			if need >= skill - 50 then near[#near + 1] = e end
+		end
+	end
+	if info.line ~= 356 and #near > 0 then return near end
+	return all
+end
+
+-- Zahl der Fundpunkte der Arten in einem Gebiet (vier Zeichen je Punkt).
+function Find.nodeCount(D, kinds, map)
+	local text = D.maps and D.maps[map]
+	if type(text) ~= "string" then return 0 end
+	local n = 0
+	for _, k in ipairs(kinds) do
+		local digits = text:match(";" .. k.key .. ":([^;]+)")
+		if digits then n = n + math.floor(#digits / 4) end
+	end
+	return n
+end
+
+-- Welches Gebiet fuer Kraeuter/Erz/Fisch: das gespielte oder aktuelle; ohne Punkte dort das Gebiet desselben
+-- Kontinents mit den meisten (moved = das uebersprungene Gebiet). nil, Grund: "missing", "skill", "none".
+function Find.gatherPlan(ns, word)
+	local D = ns.NodeData
+	if not (D and D.kinds and D.maps) then return nil, "missing" end
+	local kinds = Find.nodeKinds(ns, word)
+	if #kinds == 0 then return nil, "skill" end
+	local zone = Find.zoneHere(ns)
+	local n = zone and Find.nodeCount(D, kinds, zone) or 0
+	if n > 0 then return { map = zone, n = n } end
+	local cont = zone and continentOf(zone)
+	local best, bestN
+	for m in pairs(D.maps) do
+		if not cont or continentOf(m) == cont then
+			local c = Find.nodeCount(D, kinds, m)
+			if c > 0 and (not bestN or c > bestN or (c == bestN and m < best)) then best, bestN = m, c end
+		end
+	end
+	if not best then return nil, "none" end
+	return { map = best, n = bestN, moved = zone }
+end
+
+-- Treffer fuer Kraeuter/Erz/Fisch in Gebiet `map`: bis zu 4 dichteste Zellen; `items` sind die Item-IDs der Arten
+-- (nach Skill absteigend), die der Planer als sammelbares Ziel anhaengt, damit Polestar die Fundpunkte zeigt.
+function Find.gatherPicks(ns, word, map)
+	local D = ns.NodeData
+	local kinds = Find.nodeKinds(ns, word)
+	local text = D and D.maps and D.maps[map]
+	if #kinds == 0 or type(text) ~= "string" then return nil, "noguide" end
+	local frame = text:sub(1, 1) == "e" and "e" or nil
+	local pts, have, total = {}, {}, 0
+	for _, k in ipairs(kinds) do
+		local digits = text:match(";" .. k.key .. ":([^;]+)")
+		if digits then
+			local n = math.floor(#digits / 4)
+			Find.decode(digits, pts, nil, frame)
+			total = total + n
+			have[#have + 1] = { k = k, n = n }
+		end
+	end
+	table.sort(have, function(a, b)
+		if a.k.skill ~= b.k.skill then return a.k.skill > b.k.skill end
+		return a.k.key < b.k.key
+	end)
+	local items, seen = {}, {}
+	for _, h in ipairs(have) do
+		local id = h.k.icon
+		if id and not h.k.items:find("%f[%d]" .. id .. "%f[%D]") then id = tonumber(h.k.items:match("%d+")) end
+		if id and not seen[id] and #items < 3 then
+			seen[id] = true
+			items[#items + 1] = id
+		end
+	end
+	local zname = zoneName(map)
+	local picks = {}
+	for _, cl in ipairs(Find.clusters(pts, 4)) do
+		picks[#picks + 1] = { map = map, zone = zname, x = Find.round(cl.x), y = Find.round(cl.y), f = cl.f or frame,
+			count = total, items = items }
+	end
+	if #picks == 0 then return nil, "noguide" end
+	return picks
+end
+
+-- Stoff: Mobs der Stufe [Stufe - 6, Stufe] mit Stoffdrops (Tnny-Daten). Punkte = Summe der Stoffprozente mal
+-- Zahl der Spawns (hoechstens 20) wie computeGold. Mit `zone`: nur Spawns dort, Stoffchance mindestens 5 Prozent;
+-- ohne: das beste Gebiet je Mob.
+function Find.clothPicks(ns, zone)
+	local C = ns.Codex
+	local starter = TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc
+	if not starter then return nil, "missing" end
+	if C.Load then C.Load() end
+	local lvl = UnitLevel("player") or 1
+	local scored = {}
+	for id, raw in pairs(starter) do
+		local drops, hi = raw[1], raw[6]
+		if type(drops) == "string" and type(hi) == "number" and hi <= lvl and hi >= lvl - 6 then
+			local pct, found = 0, {}
+			for part in drops:gmatch("[^,]+") do
+				local item, p, flag = part:match("^(%d+):([%d%.]+):?(%a*)$")
+				item = tonumber(item)
+				if item and Find.CLOTH[item] and flag ~= "q" then
+					pct = pct + tonumber(p)
+					found[#found + 1] = { item = item, pct = tonumber(p) }
+				end
+			end
+			if pct > 0 and (not zone or pct >= 5) then
+				local rec = Find.plainNpc(C, id)
+				if rec then
+					local per = Find.spawnsByMap(rec)
+					local map, e
+					if zone then
+						map, e = zone, per[zone]
+					else
+						for m, v in pairs(per) do
+							if not e or v.n > e.n or (v.n == e.n and m < map) then map, e = m, v end
+						end
+					end
+					if e then
+						table.sort(found, function(a, b)
+							if a.pct ~= b.pct then return a.pct > b.pct end
+							return a.item < b.item
+						end)
+						local keep = {}
+						for k = 1, math.min(2, #found) do keep[k] = found[k] end
+						scored[#scored + 1] = { score = pct * math.min(zone and e.n or (rec.spawnCount or #rec.spawns), 20),
+							id = id, map = map, zone = zoneName(map), x = Find.round(e.s.x), y = Find.round(e.s.y),
+							f = e.s.f == "e" and "e" or nil, lead = rec.name or raw[4] or ("#" .. id), lo = raw[5], hi = hi,
+							pct = pct, cloth = keep }
+					end
+				end
+			end
+		end
+	end
+	table.sort(scored, function(a, b)
+		if a.score ~= b.score then return a.score > b.score end
+		return a.id < b.id
+	end)
+	local picks = {}
+	for i = 1, math.min(3, #scored) do
+		local e = scored[i]
+		e.score = nil
+		picks[i] = e
+	end
+	if #picks == 0 then return nil, "noguide" end
+	return picks
+end
+
+-- Rechnung fuer "skin<map>", "herb<map>", "ore<map>", "fish<map>", "cloth<map>", "cloth".
+function Find.computeNew(ns, kind)
+	local word, num = kind:match("^(%a+)(%d*)$")
+	local map = tonumber(num)
+	if word == "skin" and map then return Find.skinPicks(ns, map) end
+	if word == "cloth" then return Find.clothPicks(ns, map) end
+	if word and Find.KIND[word] and map then return Find.gatherPicks(ns, word, map) end
+	return nil, "unknown"
+end
+
+-- Note eines Schritts aus dem Treffer (Namen erst beim Bauen aufgeloest, damit nichts Unfertiges gespeichert wird).
+function Find.pickNote(word, p)
+	if word == "skin" then
+		local leather = Find.nameList(p.leather, 3)
+		return "Häutbar: " .. tostring(p.names) .. " (Stufe " .. Find.levels(p.lo, p.hi) .. ")."
+			.. (leather ~= "" and (" Leder: " .. leather .. ".") or "")
+	elseif word == "cloth" then
+		local parts = {}
+		for _, c in ipairs(p.cloth or {}) do parts[#parts + 1] = Find.itemName(c.item) .. " " .. string.format("%.0f", c.pct) .. " %" end
+		return "Stoff: " .. table.concat(parts, ", ") .. " von " .. tostring(p.lead) .. " (Stufe "
+			.. Find.levels(p.lo, p.hi) .. ") in " .. tostring(p.zone) .. "."
+	end
+	local info = Find.KIND[word]
+	return info.name .. ": " .. Find.nameList(p.items, 3) .. " - " .. tostring(p.count) .. " Fundpunkte in " .. tostring(p.zone) .. "."
+end
+
+-- Planer "sgfind" fuer die neuen Argumente: bis zu 4 (Stoff 3) goto-Schritte; bei Kraeuter, Erz und Fisch je ein
+-- optionales Sammelziel der Art, das Polestars Fundpunkt-Markierungen auf Karte und Minikarte anschaltet.
+function Find.zoneGuide(ns, word, arg)
+	local picks, why = Find.get(ns, arg, true)
+	if not picks then return nil, why or "noguide" end
+	local info = Find.KIND[word]
+	local steps = {}
+	for i, p in ipairs(picks) do
+		if i > (word == "cloth" and 3 or 4) then break end
+		local title
+		if word == "skin" then title = p.title
+		elseif word == "cloth" then title = p.lead
+		else title = info.name .. " - " .. tostring(p.zone) end
+		local goals = { { t = "goto", text = title, map = p.map, x = p.x, y = p.y, f = p.f == "e" and "e" or nil } }
+		if info then
+			for _, id in ipairs(p.items or {}) do
+				goals[#goals + 1] = { t = "collect", item = id, itemName = Find.itemName(id), count = 20, optional = true,
+					gather = { skillLine = info.line } }
+			end
+		end
+		steps[#steps + 1] = { title = title, note = Find.pickNote(word, p), goals = goals }
+	end
+	if #steps == 0 then return nil, "noguide" end
+	return { title = Find.TITLE[word], steps = steps }
+end
+
+-- Leder-Knopf: zuerst das Gebiet, sonst die bestehende Suche ueber alle Gebiete.
+function Find.leather()
+	local ns = Find.ready()
+	if not ns then return end
+	local zone = Find.zoneHere(ns)
+	local picks
+	if zone then picks = Find.get(ns, "skin" .. zone) end
+	if not picks then
+		say("important", "Hier" .. (zone and (" in " .. zoneName(zone)) or "") .. " gibt es nichts Häutbares für deine Kürschnerstufe - ich suche im besten Gebiet.")
+		Find.skin()
+		return
+	end
+	local p = picks[1]
+	say("important", "Leder in " .. p.zone .. ": " .. p.names .. " (Stufe " .. Find.levels(p.lo, p.hi) .. ").")
+	Find.stockSay(p.leather)
+	local gid, err = Find.open(ns, "sgfind", "skin" .. zone)
+	if not gid then Find.fail(err, "Leder-Suche") end
+end
+
+-- Kraeuter, Erz, Fischschwaerme.
+function Find.gather(word)
+	local ns = Find.ready()
+	if not ns then return end
+	local info = Find.KIND[word]
+	local plan, why = Find.gatherPlan(ns, word)
+	if not plan then
+		if why == "skill" then
+			say("important", "Dafür hast du noch keinen passenden Skill (" .. info.name .. ").")
+		elseif why == "missing" then
+			say("important", "Polestars Fundpunkte fehlen - ohne sie geht die Suche nicht.")
+		else
+			say("important", "Keine Fundpunkte für " .. info.name .. " in Reichweite gefunden.")
+		end
+		return
+	end
+	local arg = word .. plan.map
+	local picks = Find.get(ns, arg)
+	if not picks then
+		say("important", "Keine Fundpunkte für " .. info.name .. " gefunden.")
+		return
+	end
+	if plan.moved then
+		say("important", "In " .. zoneName(plan.moved) .. " gibt es dafür keine Fundpunkte - das beste Gebiet in der Nähe ist " .. picks[1].zone .. ".")
+	end
+	say("important", Find.pickNote(word, picks[1]))
+	Find.stockSay(picks[1].items)
+	local gid, err = Find.open(ns, "sgfind", arg)
+	if not gid then Find.fail(err, info.name .. "-Suche") end
+end
+
+-- Stoff-Knopf.
+function Find.cloth()
+	local ns = Find.ready()
+	if not ns then return end
+	if not (TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc) then
+		say("important", "Für die Stoff-Suche braucht es das Addon Tnny's Mob Loot.")
+		return
+	end
+	local zone = Find.zoneHere(ns)
+	local arg = "cloth"
+	local picks
+	if zone then
+		arg = "cloth" .. zone
+		picks = Find.get(ns, arg)
+	end
+	if not picks then
+		if zone then
+			say("important", "In " .. zoneName(zone) .. " gibt es keinen Mob mit mindestens 5 % Stoffchance für deine Stufe - ich nehme das beste Gebiet überall.")
+		end
+		arg = "cloth"
+		picks = Find.get(ns, arg)
+	end
+	if not picks then
+		say("important", "Keine Stoff-Mobs für deine Stufe gefunden.")
+		return
+	end
+	say("important", Find.pickNote("cloth", picks[1]))
+	local ids = {}
+	for _, c in ipairs(picks[1].cloth or {}) do ids[#ids + 1] = c.item end
+	Find.stockSay(ids)
+	local gid, err = Find.open(ns, "sgfind", arg)
+	if not gid then Find.fail(err, "Stoff-Suche") end
+end
+
+---------------------------------------------------------------------------
+-- Die Knopfliste, die Auswahl je Charakter und die Reihe in der Leiste
+---------------------------------------------------------------------------
+
+Find.BTN = {
+	{ key = "level", title = "Leveln",
+		tip = "Bestes Gebiet zum Leveln - allein oder mit Gruppe, je nach Modus. Öffnet es wie 'Gebiet prüfen'.",
+		-- Gelbes "!" der Questgeber (Spielbild seit jeher im Client), ganz, ohne Zuschnitt.
+		icon = function() return "Interface\\GossipFrame\\AvailableQuestIcon", true end, auto = Find.yes, run = function() Find.level() end },
+	{ key = "party", title = "Gruppe",
+		tip = "Führt zu einem Gruppenmitglied. Im selben Gebiet folgt Polestars Pfeil ihm, sonst führt Polestar zu der Stelle, an der es beim Klick war.",
+		-- Bild: das Portraet des ersten Mitglieds (wie in den Gruppenrahmen des Spiels), sonst das Fragezeichen.
+		need = IsInGroup, icon = function() return Find.QMARK end, auto = IsInGroup,
+		portrait = function() return Find.members()[1] end,
+		run = function(owner) Find.party(owner) end },
+	{ key = "flight", title = "Flugmeister", tip = "Führt zum nächsten Flugmeister in diesem Gebiet.",
+		icon = function() return 132057 end, auto = Find.yes, run = function() Find.service("flight") end },
+	{ key = "inn", title = "Gasthaus", tip = "Führt zum nächsten Gasthaus in diesem Gebiet.",
+		icon = function() return Find.itemIcon(6948) end, auto = Find.yes, run = function() Find.service("inn") end },
+	{ key = "gear", title = "Ausrüstung", tip = "Die Quest in Reichweite mit dem besten Ausrüstungs-Upgrade.",
+		icon = function()
+			local ok, t = pcall(GetInventoryItemTexture, "player", 5)
+			return (ok and t) or Find.itemIcon(2589)
+		end,
+		auto = function() return Polestar and Polestar.Gear and true or false end, run = function() Find.gear() end },
+	{ key = "class", title = "Klassenquest", tip = "Die nächsten offenen Quests deiner Klasse.",
+		titleFn = function() return Find.classTitle() end,
+		icon = function()
+			local _, cls = UnitClass("player")
+			if not cls then return nil end
+			return "Interface\\Icons\\ClassIcon_" .. cls:sub(1, 1) .. cls:sub(2):lower()
+		end,
+		auto = Find.yes, run = function() Find.class() end },
+	{ key = "ammo", title = "Munition", tip = "Führt zum nächsten Händler mit der besten Munition für deine Waffe und Stufe.",
+		need = function() return Find.isHunter() end, auto = function() return Find.isHunter() end,
+		icon = function()
+			local ok, t = pcall(GetInventoryItemTexture, "player", 0)
+			return (ok and t) or Find.itemIcon(2512)
+		end,
+		run = function() Find.ammo() end },
+	{ key = "petfood", title = "Tierfutter", tip = "Führt zum nächsten Händler mit Futter, das dein Tier frisst, passend zu seiner Stufe.",
+		need = function() return Find.isHunter() end, auto = function() return Find.isHunter() end,
+		icon = function() return Find.itemIcon(2287) or Find.itemIcon(117) end,
+		run = function() Find.petFood() end },
+	{ key = "tame", title = "Zähmen",
+		tip = "Ziel ein Wildtier an und drück den Knopf: Familie, was sie kann und ob sie sich lohnt (Einschätzung aus Classic, Forever kann abweichen).",
+		need = function() return Find.isHunter() end, auto = function() return Find.isHunter() end,
+		icon = function()
+			local ok, t = pcall(GetSpellTexture, 1515)
+			return (ok and t) or "Interface\\Icons\\Ability_Hunter_BeastTaming"
+		end,
+		run = function() Find.tame() end },
+	{ key = "skin", title = "Leder", tip = "Gute Stellen zum Kürschnern in diesem Gebiet; gibt es hier nichts, das beste Gebiet überall.",
+		icon = function() return Find.itemIcon(2318) end,
+		auto = function() return Find.skinSkill() ~= nil end, run = function() Find.leather() end },
+	{ key = "herb", title = "Kräuter", tip = "Die dichtesten Fundstellen der Kräuter, die du pflücken kannst, in diesem Gebiet.",
+		icon = function() return Find.itemIcon(765) end,
+		auto = function() return Find.rank(182) > 0 end, run = function() Find.gather("herb") end },
+	{ key = "ore", title = "Erz", tip = "Die dichtesten Fundstellen der Erze, die du abbauen kannst, in diesem Gebiet.",
+		icon = function() return Find.itemIcon(2770) end,
+		auto = function() return Find.rank(186) > 0 end, run = function() Find.gather("ore") end },
+	{ key = "fish", title = "Fischschwärme", tip = "Die dichtesten Fischschwärme, die du befischen kannst, in diesem Gebiet.",
+		icon = function() return Find.itemIcon(6256) end,
+		auto = function() return Find.rank(356) > 0 end, run = function() Find.gather("fish") end },
+	{ key = "cloth", title = "Stoff", tip = "Mobs deiner Stufe mit der besten Stoffchance, bevorzugt in diesem Gebiet.",
+		icon = function() return Find.itemIcon(2589) end,
+		auto = function() return Find.rank(197) > 0 or Find.rank(129) > 0 end, run = function() Find.cloth() end },
+	{ key = "gold", title = "Gold", tip = "Mobs, bei denen sich das Töten am meisten lohnt (Schätzung aus Dropraten und Preisen).",
+		icon = function() return "Interface\\MoneyFrame\\UI-GoldIcon", true end, auto = Find.yes, run = function() Find.gold() end },
+}
+
+function Find.btnTitle(b)
+	return b.titleFn and b.titleFn() or b.title
+end
+
+-- Einstellung je Charakter: { auto = true, on = { [key] = true } }.
+function Find.cfg()
+	if type(SarevocSoftGuiderCharDB) ~= "table" then SarevocSoftGuiderCharDB = {} end
+	local d = SarevocSoftGuiderCharDB
+	if type(d.iconBar) ~= "table" then d.iconBar = { auto = true, on = {} } end
+	local c = d.iconBar
+	if c.auto == nil then c.auto = true end
+	if type(c.on) ~= "table" then c.on = {} end
+	return c
+end
+
+-- Die Auswahl nach Klasse und Berufen: Reihenfolge der Liste, hoechstens 10.
+function Find.autoList()
+	local out = {}
+	for _, b in ipairs(Find.BTN) do
+		if #out >= 10 then break end
+		local ok, yes = pcall(b.auto)
+		if ok and yes then out[#out + 1] = b end
+	end
+	return out
+end
+
+-- Die gezeigten Knoepfe: automatisch oder die angehakten, in Reihenfolge der Liste, hoechstens 10.
+function Find.selected()
+	local c = Find.cfg()
+	if c.auto then return Find.autoList() end
+	local out = {}
+	for _, b in ipairs(Find.BTN) do
+		if #out < 10 and c.on[b.key] and (not b.need or b.need()) then out[#out + 1] = b end
+	end
+	return out
+end
+
+-- Automatik ein- oder ausschalten; beim Ausschalten wird die jetzige Auswahl in `on` uebernommen.
+function Find.setAuto(v)
+	local c = Find.cfg()
+	v = v and true or false
+	if v == c.auto then return end
+	if not v then
+		c.on = {}
+		for _, b in ipairs(Find.autoList()) do c.on[b.key] = true end
+	end
+	c.auto = v
+end
+
+-- Zahl der von Hand angehakten Knoepfe.
+function Find.countOn()
+	local c, n = Find.cfg(), 0
+	for _, b in ipairs(Find.BTN) do
+		if c.on[b.key] then n = n + 1 end
+	end
+	return n
+end
+
+function Find.runBtn(b, owner)
+	local ok, err = pcall(b.run, owner)
+	if not ok then say("error", Find.btnTitle(b) .. " ging nicht: " .. tostring(err)) end
+end
+
+-- Die Reihe neu belegen: Symbole, Tooltips, unbenutzte Plaetze verstecken.
+function Find.iconsRefresh()
+	local slots = Find.slots
+	if not slots then return end
+	local list = Find.selected()
+	for i, s in ipairs(slots) do
+		local b = list[i]
+		if b then
+			s.def = b
+			local ok, tex, full = pcall(b.icon)
+			if not (ok and tex) then tex, full = Find.QMARK, false end
+			s.icon:SetTexture(tex)
+			if full then s.icon:SetTexCoord(0, 1, 0, 1) else s.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+			if b.portrait then
+				local okU, u = pcall(b.portrait)
+				if okU and u and pcall(SetPortraitTexture, s.icon, u) then s.icon:SetTexCoord(0.12, 0.88, 0.12, 0.88) end
+			end
+			s:Show()
+		else
+			s.def = nil
+			s:Hide()
+		end
+	end
+end
+
+-- Die Reihe bauen: 10 Plaetze 26x26 ab x = 22 im Abstand 30, y = -49. Faengt auch die Ereignisse zum Auffrischen.
+function Find.makeRow(parent)
+	if Find.slots then return end
+	Find.slots = {}
+	for i = 1, 10 do
+		local s = CreateFrame("Button", nil, parent)
+		s:SetSize(26, 26)
+		s:SetPoint("TOPLEFT", 22 + (i - 1) * 30, -49)
+		local bg = s:CreateTexture(nil, "BORDER")
+		bg:SetAllPoints()
+		bg:SetColorTexture(0, 0, 0, 1)
+		local ic = s:CreateTexture(nil, "ARTWORK")
+		ic:SetPoint("TOPLEFT", 1, -1)
+		ic:SetPoint("BOTTOMRIGHT", -1, 1)
+		s.icon = ic
+		s:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+		s:SetScript("OnMouseDown", function(self)
+			self.icon:SetPoint("TOPLEFT", 2, -2)
+			self.icon:SetPoint("BOTTOMRIGHT", 0, 0)
+		end)
+		s:SetScript("OnMouseUp", function(self)
+			self.icon:SetPoint("TOPLEFT", 1, -1)
+			self.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+		end)
+		s:SetScript("OnClick", function(self)
+			if self.def then Find.runBtn(self.def, self) end
+		end)
+		s:SetScript("OnEnter", function(self)
+			if not self.def then return end
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:AddLine(Find.btnTitle(self.def))
+			GameTooltip:AddLine(self.def.tip, 1, 1, 1, true)
+			GameTooltip:Show()
+		end)
+		s:SetScript("OnLeave", GameTooltip_Hide)
+		s:Hide()
+		Find.slots[i] = s
+	end
+	local ev = CreateFrame("Frame")
+	local due = false
+	ev:SetScript("OnEvent", function()
+		if due then return end
+		due = true
+		C_Timer.After(0.5, function()
+			due = false
+			local ok, err = pcall(Find.iconsRefresh)
+			if not ok then say("error", "Knopfzeile nicht aufgefrischt: " .. tostring(err)) end
+		end)
+	end)
+	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "GROUP_ROSTER_UPDATE" }) do
+		pcall(ev.RegisterEvent, ev, e)
+	end
+end
+
+---------------------------------------------------------------------------
+-- Bestand: was auf der Bank und in den Taschen lagert. Die Bank wird bei jedem Bankabruf neu gemerkt
+-- (SarevocSoftGuiderDB.stock[Name-Realm]) und gilt bis zum naechsten Abruf; die Taschen der anderen Charaktere ebenfalls.
+---------------------------------------------------------------------------
+
+function Find.charKey()
+	return tostring(UnitName("player")) .. "-" .. tostring(GetRealmName())
+end
+
+-- Der Eintrag dieses Charakters im Konto-Speicher.
+function Find.stockRec()
+	local a = acct()
+	if type(a.stock) ~= "table" then a.stock = {} end
+	local key = Find.charKey()
+	local r = a.stock[key]
+	if type(r) ~= "table" then
+		r = {}
+		a.stock[key] = r
+	end
+	local _, cls = UnitClass("player")
+	r.name, r.class = UnitName("player"), cls
+	return r
+end
+
+-- Inhalt der Behaelter `list` als { [itemID] = Anzahl }; C_Container, sonst die alten Funktionen.
+function Find.scan(list)
+	local out = {}
+	local CC = C_Container
+	for _, bag in ipairs(list) do
+		local n
+		if CC and CC.GetContainerNumSlots then n = CC.GetContainerNumSlots(bag) elseif GetContainerNumSlots then n = GetContainerNumSlots(bag) end
+		for slot = 1, n or 0 do
+			local id, count
+			if CC and CC.GetContainerItemInfo then
+				local info = CC.GetContainerItemInfo(bag, slot)
+				if type(info) == "table" then id, count = info.itemID, info.stackCount end
+			elseif GetContainerItemInfo then
+				local t = { GetContainerItemInfo(bag, slot) }
+				id, count = t[10], t[2]
+			end
+			if id then out[id] = (out[id] or 0) + (count or 1) end
+		end
+	end
+	return out
+end
+
+function Find.bagList()
+	local list = {}
+	for b = 0, NUM_BAG_SLOTS or 4 do list[#list + 1] = b end
+	return list
+end
+
+function Find.bankList()
+	local list = { BANK_CONTAINER or -1 }
+	local first = (NUM_BAG_SLOTS or 4) + 1
+	for b = first, first - 1 + (NUM_BANKBAGSLOTS or 6) do list[#list + 1] = b end
+	return list
+end
+
+-- final: beim Schliessen. Liefert der Client die Bank nicht (0 Plaetze), bleibt der alte Stand; beim Schliessen
+-- ersetzt ein leeres Ergebnis keinen vollen Stand (die Bank kann dann schon geleert gemeldet werden).
+function Find.snapBank(final)
+	local CC = C_Container
+	local slots = CC and CC.GetContainerNumSlots or GetContainerNumSlots
+	local okN, n = pcall(slots, BANK_CONTAINER or -1)
+	if not (okN and tonumber(n) and n > 0) then return end
+	local items = Find.scan(Find.bankList())
+	local r = Find.stockRec()
+	if final and next(items) == nil and type(r.bank) == "table" and next(r.bank) ~= nil then return end
+	r.bank, r.bankTime = items, time()
+end
+
+function Find.snapBags()
+	local r = Find.stockRec()
+	r.bags, r.bagsTime = Find.scan(Find.bagList()), time()
+end
+
+-- Ereignisse fuer die Merker; einmal beim Einloggen aufrufen.
+function Find.stockInit()
+	if Find.stockFrame then return end
+	local f = CreateFrame("Frame")
+	Find.stockFrame = f
+	local bankDue, bagsDue = false, false
+	local function guarded(fn)
+		local ok, err = pcall(fn)
+		if not ok then say("error", "Bestand nicht gemerkt: " .. tostring(err)) end
+	end
+	f:SetScript("OnEvent", function(_, event)
+		if event == "BANKFRAME_OPENED" then
+			Find.bankOpen = true
+			guarded(Find.snapBank)
+		elseif event == "BANKFRAME_CLOSED" then
+			-- Nur wenn seit dem letzten Merker noch eine Aenderung wartet; sonst gilt der Stand von der offenen Bank.
+			if Find.bankOpen and bankDue then guarded(function() Find.snapBank(true) end) end
+			Find.bankOpen = false
+		elseif event == "PLAYER_LOGOUT" then
+			guarded(Find.snapBags)
+		else
+			if Find.bankOpen and not bankDue then
+				bankDue = true
+				C_Timer.After(0.5, function()
+					bankDue = false
+					if Find.bankOpen then guarded(Find.snapBank) end
+				end)
+			end
+			if event == "BAG_UPDATE" and not bagsDue then
+				bagsDue = true
+				C_Timer.After(5, function()
+					bagsDue = false
+					guarded(Find.snapBags)
+				end)
+			end
+		end
+	end)
+	for _, e in ipairs({ "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "BAG_UPDATE", "PLAYER_LOGOUT" }) do
+		pcall(f.RegisterEvent, f, e)
+	end
+end
+
+-- Bestand eines Items: { bags, bank, bankTime, polestar, alts = { { name, bags, bank } } }.
+function Find.stock(id)
+	local out = { bags = 0, bank = 0, alts = {} }
+	local okC, n = pcall(GetItemCount, id)
+	if okC and tonumber(n) then out.bags = n end
+	local key = Find.charKey()
+	local mine = Find.stockRec()
+	if mine.bankTime and type(mine.bank) == "table" then
+		out.bank, out.bankTime = mine.bank[id] or 0, mine.bankTime
+	else
+		local M = Polestar and Polestar.Materials
+		if M and M.Have then
+			local ok, _, parts = pcall(M.Have, id)
+			if ok and type(parts) == "table" then out.bank, out.polestar = parts.bank or 0, true end
+		end
+	end
+	local tail = "-" .. tostring(GetRealmName())
+	for k, r in pairs(acct().stock or {}) do
+		if k ~= key and type(r) == "table" and k:sub(-#tail) == tail then
+			local b = type(r.bags) == "table" and r.bags[id] or 0
+			local bk = type(r.bank) == "table" and r.bank[id] or 0
+			if b + bk > 0 then out.alts[#out.alts + 1] = { name = r.name or k, bags = b, bank = bk } end
+		end
+	end
+	table.sort(out.alts, function(a, b) return a.name < b.name end)
+	return out
+end
+
+-- "<Item>: 12 in den Taschen, 40 auf der Bank (Stand 14.12. 10:30). Twinks: Name 20."; nil, wenn nirgends etwas liegt.
+function Find.stockText(id)
+	local s = Find.stock(id)
+	local total = s.bags + s.bank
+	for _, a in ipairs(s.alts) do total = total + a.bags + a.bank end
+	if total <= 0 then return nil end
+	local parts = {}
+	if s.bags > 0 then parts[#parts + 1] = s.bags .. " in den Taschen" end
+	if s.bank > 0 then
+		local stand = s.bankTime and (" (Stand " .. date("%d.%m. %H:%M", s.bankTime) .. ")") or (s.polestar and " (laut Polestar)" or "")
+		parts[#parts + 1] = s.bank .. " auf der Bank" .. stand
+	end
+	local text = Find.itemName(id) .. ":"
+	if #parts > 0 then text = text .. " " .. table.concat(parts, ", ") .. "." else text = text .. " nichts bei diesem Charakter." end
+	if #s.alts > 0 then
+		local tw = {}
+		for _, a in ipairs(s.alts) do tw[#tw + 1] = a.name .. " " .. (a.bags + a.bank) end
+		text = text .. " Twinks: " .. table.concat(tw, ", ") .. "."
+	end
+	return text
+end
+
+-- Je Item (hoechstens 3) eine Bestandszeile; hat keins etwas: "Bestand: nichts davon."
+function Find.stockSay(ids)
+	local n, any = 0, false
+	for _, id in ipairs(ids or {}) do
+		if n >= 3 then break end
+		n = n + 1
+		local ok, text = pcall(Find.stockText, id)
+		if ok and text then
+			any = true
+			say("important", text)
+		end
+	end
+	if n > 0 and not any then say("important", "Bestand: nichts davon.") end
+end
+
+-- Freitext: der Treffer von Polestars Suche (Item, genauer Name zuerst) und sein Bestand.
+function Find.freeStock(ns, text)
+	local S2 = ns.Search
+	if not (S2 and S2.Query) then return end
+	local ok, results = pcall(S2.Query, text, { kinds = { item = true }, limit = 3 })
+	if not (ok and type(results) == "table" and results[1]) then return end
+	local pick = results[1]
+	for _, r in ipairs(results) do
+		if tostring(r.title or ""):lower() == text:lower() then pick = r; break end
+	end
+	local id = tonumber(pick.id)
+	if not id then return end
+	local okT, line = pcall(Find.stockText, id)
+	if okT and line then say("important", line) end
+end
+
+-- Ausruestung in den Taschen und auf der Bank (unser Merker), die besser ist als das getragene Teil.
+function Find.betterOwned(G)
+	local seen, out = {}, {}
+	local function check(id, where)
+		if #out >= 3 or seen[id] then return end
+		seen[id] = true
+		local ok, up = pcall(G.IsUpgrade, "item:" .. id)
+		if ok and up then out[#out + 1] = { id = id, where = where } end
+	end
+	for id in pairs(Find.scan(Find.bagList())) do check(id, "in den Taschen") end
+	local r = Find.stockRec()
+	for id in pairs(type(r.bank) == "table" and r.bank or {}) do check(id, "auf der Bank") end
+	return out
+end
+
+---------------------------------------------------------------------------
+-- Gruppe: zu einem Gruppenmitglied reisen
+---------------------------------------------------------------------------
+
+function Find.members()
+	local out = {}
+	local raid = IsInRaid()
+	for i = 1, raid and 40 or 4 do
+		local u = (raid and "raid" or "party") .. i
+		if UnitExists(u) and not UnitIsUnit(u, "player") and UnitIsConnected(u) then out[#out + 1] = u end
+	end
+	return out
+end
+
+-- Planer "sgfind" mit "party": ein Schritt zu der Stelle, an der das Mitglied beim Klick war.
+function Find.partyGuide()
+	local d = SarevocSoftGuiderCharDB
+	local p = type(d) == "table" and type(d.find) == "table" and d.find.party
+	if type(p) ~= "table" or not (p.map and p.x and p.y) then return nil, "noguide" end
+	return { title = "Gruppe: " .. tostring(p.name), steps = { { title = "Zu " .. tostring(p.name),
+		note = tostring(p.name) .. " war beim Klick hier.",
+		goals = { { t = "goto", text = tostring(p.name), map = p.map, x = p.x, y = p.y } } } } }
+end
+
+function Find.partyGo(unit)
+	local ns = Find.ready()
+	if not ns then return end
+	local K = ns.Compat
+	local name = UnitName(unit) or "?"
+	local okM, map, x, y = pcall(K.GetUnitMapPosition, unit)
+	if not okM then map = nil end
+	local okA, mine = pcall(K.GetUnitZone, "player")
+	local okB, theirs = pcall(K.GetUnitZone, unit)
+	if not okA then mine = nil end
+	if not okB then theirs = nil end
+	local P = ns.Party
+	if map and P and P.PointAt and mine and theirs == mine then
+		local ok, res = pcall(P.PointAt, unit)
+		if ok and res then
+			say("important", "Pfeil folgt " .. name .. ".")
+			return
+		end
+	end
+	if map and x and y then
+		if type(SarevocSoftGuiderCharDB) ~= "table" then SarevocSoftGuiderCharDB = {} end
+		local d = SarevocSoftGuiderCharDB
+		if type(d.find) ~= "table" then d.find = {} end
+		d.find.party = { name = name, map = map, x = x, y = y }
+		local gid, err = Find.open(ns, "sgfind", "party", nil, true)
+		if gid then
+			say("important", name .. " ist in " .. zoneName(map) .. ": Polestar führt zu der Stelle, an der " .. name .. " beim Klick war.")
+		else
+			Find.fail(err, "Gruppen-Führung")
+		end
+		return
+	end
+	say("important", name .. " ist in " .. (theirs and zoneName(theirs) or "unbekannt") .. " - dorthin kann ich nicht führen.")
+end
+
+-- Die Liste unter dem Knopf, wenn es mehrere Mitglieder gibt.
+function Find.partyList(owner)
+	local f = Find.plist
+	if not f then
+		f = CreateFrame("Frame", "SarevocSoftGuiderPartyList", UIParent)
+		f:SetFrameStrata("DIALOG")
+		f:SetClampedToScreen(true)
+		f:EnableMouse(true)
+		local bg = f:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints()
+		bg:SetColorTexture(0, 0, 0, 0.85)
+		f.rows = {}
+		Find.plist = f
+		if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "SarevocSoftGuiderPartyList") end
+	end
+	local ns = Polestar
+	local K = ns and ns.Compat
+	local units = Find.members()
+	f:ClearAllPoints()
+	f:SetPoint("TOPLEFT", owner or UIParent, "BOTTOMLEFT", 0, -2)
+	f:SetSize(230, 8 + #units * 20)
+	for i, u in ipairs(units) do
+		local row = f.rows[i]
+		if not row then
+			row = CreateFrame("Button", nil, f)
+			row:SetHeight(20)
+			row:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 20)
+			row:SetPoint("TOPRIGHT", -4, -4 - (i - 1) * 20)
+			row:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+			row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+			row.text:SetPoint("LEFT", 4, 0)
+			row.text:SetPoint("RIGHT", -4, 0)
+			row.text:SetJustifyH("LEFT")
+			row:SetScript("OnClick", function(self)
+				f:Hide()
+				if self.unit then
+					local ok, err = pcall(Find.partyGo, self.unit)
+					if not ok then say("error", "Gruppe ging nicht: " .. tostring(err)) end
+				end
+			end)
+			f.rows[i] = row
+		end
+		row.unit = u
+		local _, cls = UnitClass(u)
+		local c = cls and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
+		local hex = c and string.format("|cff%02x%02x%02x", math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255)) or "|cffffffff"
+		local okZ, zone = pcall(K.GetUnitZone, u)
+		row.text:SetText(hex .. tostring(UnitName(u)) .. "|r  " .. ((okZ and zone) and zoneName(zone) or "unbekannt"))
+		row:Show()
+	end
+	for i = #units + 1, #f.rows do f.rows[i]:Hide() end
+	f:Show()
+end
+
+-- Knopf "Gruppe": ein Mitglied geht gleich, mehrere zeigen die Liste (zweiter Klick schliesst sie).
+function Find.party(owner)
+	if Find.plist and Find.plist:IsShown() then
+		Find.plist:Hide()
+		return
+	end
+	local units = Find.members()
+	if #units == 0 then
+		say("important", "Kein Gruppenmitglied in Reichweite (nicht verbunden oder keine Gruppe).")
+	elseif #units == 1 then
+		Find.partyGo(units[1])
+	else
+		Find.partyList(owner or _G.SarevocSoftGuiderSearch)
+	end
+end
+
+---------------------------------------------------------------------------
+-- Jaeger: Munition, Tierfutter und Zaehmen. Die Knoepfe belegen nur bei Jaegern einen Platz.
+---------------------------------------------------------------------------
+
+function Find.isHunter()
+	return select(2, UnitClass("player")) == "HUNTER"
+end
+
+-- Munition und Futter: { Item-ID, Stufe }, nach Stufe aufsteigend. Namen und IDs gegen Polestars Codex geprueft; die
+-- Stufen sind der Rueckfall, wenn das Spiel das Item noch nicht kennt (GetItemInfo, 5. Wert, geht vor).
+Find.AMMO = {
+	arrow = { { 2512, 1 }, { 2515, 10 }, { 3030, 25 }, { 11285, 40 } },
+	bullet = { { 2516, 1 }, { 2519, 10 }, { 3033, 25 }, { 11284, 40 } },
+}
+Find.FOOD = {
+	meat = { { 117, 1 }, { 2287, 5 }, { 3770, 15 }, { 3771, 25 }, { 4599, 35 }, { 8952, 45 } },
+	bread = { { 4540, 1 }, { 4541, 5 }, { 4542, 15 }, { 4544, 25 }, { 4601, 35 }, { 8950, 45 } },
+	fish = { { 787, 1 }, { 4592, 5 }, { 4593, 15 }, { 4594, 25 }, { 21552, 35 }, { 8957, 45 } },
+	cheese = { { 2070, 1 }, { 414, 5 }, { 422, 15 }, { 1707, 25 }, { 3927, 35 }, { 8932, 45 } },
+	fruit = { { 4536, 1 }, { 4537, 5 }, { 4538, 15 }, { 4539, 25 }, { 4602, 35 }, { 8953, 45 } },
+	fungus = { { 4604, 1 }, { 4605, 5 }, { 4606, 15 }, { 4607, 25 }, { 4608, 35 }, { 8948, 45 } },
+}
+Find.DIET = { "meat", "fish", "bread", "cheese", "fruit", "fungus" }
+Find.DIETDE = { meat = "Fleisch", fish = "Fisch", bread = "Brot", cheese = "Käse", fruit = "Obst", fungus = "Pilz" }
+Find.DIETWORD = {
+	fleisch = "meat", meat = "meat", fisch = "fish", fish = "fish", brot = "bread", bread = "bread",
+	["käse"] = "cheese", cheese = "cheese", obst = "fruit", fruit = "fruit",
+	pilz = "fungus", pilze = "fungus", fungus = "fungus",
+}
+
+-- Benoetigte Stufe: das Spiel, sonst die Tabelle.
+function Find.reqLevel(id, fallback)
+	local ok, lvl = pcall(function() return (select(5, GetItemInfo(id))) end)
+	if ok and tonumber(lvl) then return tonumber(lvl) end
+	return fallback
+end
+
+-- Das teuerste Teil der Liste (nach Stufe aufsteigend), das `level` noch traegt: id, benoetigte Stufe.
+function Find.bestFor(list, level)
+	local bid, blv
+	for _, e in ipairs(list) do
+		local lv = Find.reqLevel(e[1], e[2])
+		if lv <= level and (not blv or lv >= blv) then bid, blv = e[1], lv end
+	end
+	return bid, blv
+end
+
+function Find.ammo()
+	local ns = Find.ready()
+	if not ns then return end
+	local okL, link = pcall(GetInventoryItemLink, "player", 18)
+	local kind
+	if okL and link then
+		local okI, _, _, _, _, _, classID, subID = pcall(GetItemInfoInstant, link)
+		if okI and classID == 2 then
+			if subID == 2 or subID == 18 then kind = "arrow" elseif subID == 3 then kind = "bullet" end
+		end
+	end
+	if not kind then
+		say("important", "Keine Fernkampfwaffe, die Munition braucht.")
+		return
+	end
+	local id, lv = Find.bestFor(Find.AMMO[kind], UnitLevel("player") or 1)
+	if not id then
+		say("important", "Keine passende Munition für deine Stufe gefunden.")
+		return
+	end
+	say("important", "Munition: " .. Find.itemName(id) .. " (ab Stufe " .. lv .. ") - Polestar führt zum nächsten Händler.")
+	Find.stockSay({ id })
+	local gid, err = Find.open(ns, "item", id, nil, true)
+	if not gid then Find.fail(err, "Munitions-Suche") end
+end
+
+function Find.petFood()
+	local ns = Find.ready()
+	if not ns then return end
+	if not UnitExists("pet") then
+		say("important", "Ruf erst dein Tier, dann weiß ich, was es frisst.")
+		return
+	end
+	local raw = { GetPetFoodTypes() }
+	local eats = {}
+	for _, v in ipairs(raw) do
+		for part in tostring(v):gmatch("[^,;/]+") do
+			local t = Find.DIETWORD[part:match("^%s*(.-)%s*$"):lower()]
+			if t then eats[t] = true end
+		end
+	end
+	local plevel = UnitLevel("pet") or 1
+	local kind, id, lv
+	local names = {}
+	for _, t in ipairs(Find.DIET) do
+		if eats[t] then
+			names[#names + 1] = Find.DIETDE[t]
+			if not kind then
+				local i, l = Find.bestFor(Find.FOOD[t], plevel)
+				if i then kind, id, lv = t, i, l end
+			end
+		end
+	end
+	if #names == 0 then
+		say("important", "Was dein Tier frisst, konnte ich nicht lesen.")
+		return
+	end
+	if not id then
+		say("important", "Kein Futter für die Stufe deines Tiers gefunden.")
+		return
+	end
+	say("important", "Tierfutter für " .. tostring(UnitName("pet")) .. " (frisst " .. table.concat(names, ", ") .. "): "
+		.. Find.itemName(id) .. " (Stufe " .. lv .. ") - Polestar führt zum nächsten Händler.")
+	Find.stockSay({ id })
+	local gid, err = Find.open(ns, "item", id, nil, true)
+	if not gid then Find.fail(err, "Futter-Suche") end
+end
+
+-- Familien: { deutscher Name, Einschaetzung, Faehigkeiten }; Schluessel klein, deutsch und englisch.
+Find.FAMILY = {}
+do
+	local function add(de, en, rating, skills)
+		local e = { de, rating, skills }
+		Find.FAMILY[de:lower()] = e
+		Find.FAMILY[en:lower()] = e
+	end
+	add("Katze", "Cat", "hoher Schaden, gut zum Leveln", "Klaue, Spurt, Schleichen, Ducken")
+	add("Raptor", "Raptor", "hoher Schaden", "Biss, Klaue, Ducken")
+	add("Wolf", "Wolf", "Gruppe: Wütendes Geheul stärkt alle", "Biss, Spurt, Wütendes Geheul")
+	add("Eber", "Boar", "robust, Sturmangriff hält Gegner auf", "Biss, Sturmangriff, Spurt")
+	add("Bär", "Bear", "viel Leben, Tank", "Biss, Klaue")
+	add("Gorilla", "Gorilla", "Tank für mehrere Gegner", "Biss, Donnerstampfen")
+	add("Krabbe", "Crab", "viel Rüstung, wenig Schaden", "Klaue")
+	add("Schildkröte", "Turtle", "viel Rüstung, wenig Schaden", "Biss, Panzerschild")
+	add("Windnatter", "Wind Serpent", "guter Schaden mit Blitzatem", "Biss, Sturzflug, Blitzatem")
+	add("Fledermaus", "Bat", "guter Schaden", "Biss, Sturzflug, Kreischen")
+	add("Eule", "Owl", "guter Schaden", "Klaue, Sturzflug, Kreischen")
+	add("Aasvogel", "Carrion Bird", "guter Schaden", "Biss, Klaue, Sturzflug, Kreischen")
+	add("Spinne", "Spider", "guter Schaden", "Biss")
+	add("Skorpid", "Scorpid", "robust, Gift", "Klaue, Skorpidgift")
+	add("Hyäne", "Hyena", "solide", "Biss, Spurt")
+	add("Krokilisk", "Crocolisk", "robust", "Biss")
+	add("Weitschreiter", "Tallstrider", "solide", "Biss, Spurt")
+end
+
+function Find.tame()
+	if not UnitExists("target") or UnitIsPlayer("target") then
+		say("important", "Ziel ein Wildtier an und drück den Knopf.")
+		say("important", "Gut zum Leveln: Katze und Raptor (Schaden), Eber (Sturmangriff), Wolf (in der Gruppe), Windnatter (Blitzatem). Eher zum Tanken: Bär, Gorilla, Schildkröte, Krabbe.")
+		return
+	end
+	local family = UnitCreatureFamily("target")
+	if not family or family == "" then
+		say("important", "Das kann man nicht zähmen.")
+		return
+	end
+	local e = Find.FAMILY[family:lower()]
+	local lvl = UnitLevel("target") or 0
+	local head = tostring(UnitName("target")) .. " (Stufe " .. (lvl > 0 and lvl or "??") .. ", " .. (e and e[1] or family) .. "): "
+	local text
+	if e then
+		text = head .. e[2] .. ". Kann lehren: " .. e[3] .. "."
+	else
+		text = head .. "dazu habe ich keine Einschätzung."
+	end
+	if lvl > (UnitLevel("player") or 1) then text = text .. " Zu hoch für dich (ab Stufe " .. lvl .. " zähmbar)." end
+	say("important", text)
+end
+
+-- Das Suchfeld: Stichwort oder freier Text. Jeder Fehler bleibt im pcall und kommt als deutsche Zeile in den Chat.
+local function runSearch(text)
+	local orig = tostring(text or ""):match("^%s*(.-)%s*$")
+	local word = orig:lower()
+	if word == "" then return end
+	local kind = Find.WORDS[word]
+	local ok, err = pcall(function()
+		if kind == "flight" or kind == "inn" then Find.service(kind)
+		elseif kind == "gear" then Find.gear()
+		elseif kind == "skin" then Find.skin()
+		elseif kind == "gold" then Find.gold()
+		elseif kind == "level" then Find.level()
+		elseif kind == "class" then Find.class()
+		elseif kind == "herb" or kind == "ore" or kind == "fish" then Find.gather(kind)
+		elseif kind == "cloth" then Find.cloth()
+		elseif kind == "party" then Find.party()
+		elseif kind == "ammo" then Find.ammo()
+		elseif kind == "petfood" then Find.petFood()
+		elseif kind == "tame" then Find.tame()
+		else
+			local ns = Find.ready()
+			if not ns then return end
+			Find.freeStock(ns, orig)
+			if ns.Lookup.Show then ns.Lookup.Show(orig) else say("error", "Polestars Suche fehlt.") end
+		end
+	end)
+	if not ok then say("error", "Suche ging nicht: " .. tostring(err)) end
+end
+
 local function makeBar()
 	local gf = _G.PolestarGuideFrame
 	if bar or not gf then return bar ~= nil end
 	bar = CreateFrame("Frame", "SarevocSoftGuiderBar", gf)
-	bar:SetSize(318, 48)
+	bar:SetSize(318, 98)
 	bar:SetPoint("TOPLEFT", gf, "BOTTOMLEFT", 0, -2)
 	-- Oberflaeche neu laden (wie /reload), links vor dem Gebiet-Knopf.
 	local rl = CreateFrame("Button", nil, bar)
@@ -1808,8 +4323,49 @@ local function makeBar()
 		GameTooltip:AddLine("Dungeons für deine Stufe zum Anhaken. Ist einer angehakt, springt der grüne Haken hierher, alle anderen Reiter gehen zu, und Polestar führt zu den Questgebern und zum Eingang - hat der Dungeon keine Quests für dich, nur zum Eingang. Nach dem Lauf führt Abgeben zu den Abgaben. Im Fenster beendet der Knopf Dungeon beenden den Modus, ebenso Solo spielen, Gruppe oder ein Gebiet.", 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
+	-- Dritte Reihe: bis zu 10 Symbolknoepfe, y = -49 bis -75. Vierte Reihe: Suchfeld mit Fragezeichen.
+	Find.makeRow(bar)
+	local box = CreateFrame("EditBox", "SarevocSoftGuiderSearch", bar, "InputBoxTemplate")
+	box:SetSize(250, 20)
+	box:SetPoint("TOPLEFT", 30, -75)
+	box:SetAutoFocus(false)
+	box:SetMaxLetters(60)
+	box:SetScript("OnEnterPressed", function(self)
+		runSearch(self:GetText())
+		self:ClearFocus()
+	end)
+	box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+	box:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:AddLine("Suchen: Wort eingeben und Enter drücken")
+		GameTooltip:Show()
+	end)
+	box:SetScript("OnLeave", GameTooltip_Hide)
+	local help = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+	help:SetSize(22, 22)
+	help:SetPoint("TOPLEFT", 286, -74)
+	help:SetText("?")
+	help:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:AddLine("Suchwörter")
+		GameTooltip:AddLine("flug - nächster Flugmeister", 1, 1, 1)
+		GameTooltip:AddLine("gasthaus - nächstes Gasthaus", 1, 1, 1)
+		GameTooltip:AddLine("gear - Quest mit Ausrüstungs-Upgrade", 1, 1, 1)
+		GameTooltip:AddLine("leder - bestes Kürschner-Gebiet", 1, 1, 1)
+		GameTooltip:AddLine("gold - Goldspot (Schätzung)", 1, 1, 1)
+		GameTooltip:AddLine("leveln - bestes Gebiet zum Leveln", 1, 1, 1)
+		GameTooltip:AddLine("klasse - offene Klassenquests", 1, 1, 1)
+		GameTooltip:AddLine("kräuter, erz, fisch - Fundstellen im Gebiet", 1, 1, 1)
+		GameTooltip:AddLine("stoff - Mobs mit Stoffdrops", 1, 1, 1)
+		GameTooltip:AddLine("gruppe - zu einem Gruppenmitglied", 1, 1, 1)
+		GameTooltip:AddLine("munition, futter, zähmen - für Jäger", 1, 1, 1)
+		GameTooltip:AddLine("alles andere - Polestar-Suche", 1, 1, 1)
+		GameTooltip:Show()
+	end)
+	help:SetScript("OnLeave", GameTooltip_Hide)
 	bar:SetShown(S().showBar and true or false)
 	refreshModeButtons()
+	Find.iconsRefresh()
 	return true
 end
 
@@ -1945,6 +4501,7 @@ local function settingsChanged()
 	lastState = nil
 	apply()
 	refreshBar()
+	Find.iconsRefresh()
 end
 
 -- Ein Polestar-Wert einer Spalte wurde geaendert: Merkzeichen ihres Profils loeschen, bei aktivem Profil gleich setzen.
@@ -2023,6 +4580,9 @@ local GENERAL = {
 		tip = "Fokussierst du eine Quest in Questie, führt Polestar zu genau dieser Quest.", rec = "an" },
 	{ key = "showBar", label = "Knopfleiste anzeigen",
 		tip = "Zeigt die Knopfleiste unter dem Polestar-Fenster (samt Neu-laden-Knopf).", rec = "an" },
+	{ key = "prequestZone", label = "Dungeon-Vorquests im Gebiet zeigen",
+		tip = "Der Gebiet-Reiter nimmt offene Vorquests für Dungeons deiner Stufe mit, deren Geber hier steht - auch über der üblichen Stufengrenze. Erledigt markierte Dungeons zählen nicht.",
+		rec = "an" },
 }
 local CHAT_TIP = { title = "Chatmeldungen",
 	text = "Welche Meldungen SoftGuider im Chat zeigt: Wichtige (Ergebnisse und Fehler), Alle oder Keine (dann nur Fehler).",
@@ -2085,6 +4645,7 @@ local function buildSettings()
 		cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
 		tipOn(cb, tip)
 		refreshers[#refreshers + 1] = function() cb:SetChecked(get() and true or false) end
+		return cb
 	end
 
 	local function makeStepper(x, y, get, set, r, tip)
@@ -2220,6 +4781,67 @@ local function buildSettings()
 	end, chatTip)
 	y = y - ROWH - 12
 
+	-- Knopfzeile: gilt je Charakter (SarevocSoftGuiderCharDB.iconBar), nicht fuer das Konto.
+	label("Knopfzeile (dieser Charakter)", 8, y, 400, "GameFontNormal")
+	y = y - 24
+	local autoTip = { title = "Automatisch nach Klasse und Berufen",
+		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe: Leveln, Flugmeister, Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz, Fischschwärme und Stoff, wenn dieser Charakter den Beruf hat, und zuletzt Gold, solange Platz ist. Ausgeschaltet wählst du die Knöpfe selbst.",
+		rec = "an" }
+	local autoHit = hitFrame(0, y, 690, autoTip)
+	label("Automatisch nach Klasse und Berufen", 36, y - 8, 400)
+	makeCheck(autoHit, 8, y - 1, function() return Find.cfg().auto end, function(v)
+		Find.setAuto(v)
+		refreshAll()
+		Find.iconsRefresh()
+	end, autoTip)
+	y = y - ROWH
+	label("Erweitert:", 8, y, 200, "GameFontNormal")
+	y = y - 24
+	local boxes = {}
+	for i, b in ipairs(Find.BTN) do
+		local right = i > 8
+		local x = right and 350 or 8
+		local by = y - ((right and i - 9 or i - 1) * ROWH)
+		local tip = { title = Find.btnTitle(b), text = b.tip }
+		local hit = hitFrame(x, by, 330, tip)
+		local lab = label(Find.btnTitle(b), x + 28, by - 8, 295)
+		local cb = makeCheck(hit, x, by - 1, function()
+			local c = Find.cfg()
+			if c.auto then
+				for _, s in ipairs(Find.autoList()) do
+					if s == b then return true end
+				end
+				return false
+			end
+			return c.on[b.key]
+		end, function(v)
+			local c = Find.cfg()
+			if c.auto then refreshAll(); return end
+			if v and not c.on[b.key] and Find.countOn() >= 10 then
+				say("error", "Höchstens 10 Knöpfe.")
+				refreshAll()
+				return
+			end
+			c.on[b.key] = v or nil
+			Find.iconsRefresh()
+		end, tip)
+		boxes[#boxes + 1] = { cb = cb, lab = lab, b = b }
+	end
+	refreshers[#refreshers + 1] = function()
+		local auto = Find.cfg().auto
+		for _, e in ipairs(boxes) do
+			e.lab:SetText(Find.btnTitle(e.b))
+			if auto then
+				e.cb:Disable()
+				e.lab:SetTextColor(0.5, 0.5, 0.5)
+			else
+				e.cb:Enable()
+				e.lab:SetTextColor(1, 1, 1)
+			end
+		end
+	end
+	y = y - 8 * ROWH - 12
+
 	local reset = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
 	reset:SetSize(190, 24)
 	reset:SetPoint("TOPLEFT", content, "TOPLEFT", 8, y)
@@ -2228,6 +4850,7 @@ local function buildSettings()
 		local acc = acct()
 		acc.settings = copyOf(DEFAULTS)
 		acc.setup = {}
+		if type(SarevocSoftGuiderCharDB) == "table" then SarevocSoftGuiderCharDB.iconBar = nil end
 		S()
 		refreshAll()
 		settingsChanged()
@@ -2281,15 +4904,27 @@ local function refreshZoneTab()
 			local ns = Polestar
 			local map = db().playing
 			local E, Lk = ns and ns.Engine, ns and ns.Lookup
-			if not (map and E and E.GetTabs and E.ReloadTab and Lk and Lk.BuildGuide and ns.RegisterGuide) then return end
-			local gid = "lookup/sgzone/" .. map
-			local open = false
+			if not (E and E.GetTabs and E.ReloadTab and Lk and Lk.BuildGuide and ns.RegisterGuide) then return end
+			-- Offene Reiter sammeln: der Gebiet-Reiter des gespielten Gebiets und Vorquest-Reiter.
+			local zoneGid = map and ("lookup/sgzone/" .. map) or nil
+			local todo = {}
 			for _, t in ipairs(E.GetTabs()) do
-				if t.guideId == gid then open = true; break end
+				local gid = t.guideId
+				if type(gid) == "string" then
+					local arg = gid:match("^lookup/sgprequest/(.+)$")
+					if gid == "lookup/sgfind/class" then
+						todo[#todo + 1] = { gid = gid, kind = "sgfind", arg = "class" }
+					elseif gid == zoneGid then
+						todo[#todo + 1] = { gid = gid, kind = "sgzone", arg = map }
+					elseif arg then
+						todo[#todo + 1] = { gid = gid, kind = "sgprequest", arg = arg }
+					end
+				end
 			end
-			if not open then return end
-			local def = Lk.BuildGuide("sgzone", map)
-			if type(def) == "table" and def.id == gid and ns.RegisterGuide(def) then E.ReloadTab(gid) end
+			for _, t in ipairs(todo) do
+				local def = Lk.BuildGuide(t.kind, t.arg)
+				if type(def) == "table" and def.id == t.gid and ns.RegisterGuide(def) then E.ReloadTab(t.gid) end
+			end
 		end)
 		if not ok then say("error", "Gebiet-Reiter nicht neu gebaut: " .. tostring(err)) end
 	end
@@ -2330,6 +4965,8 @@ setup:SetScript("OnEvent", function(_, event, name)
 		if Polestar and Polestar.Lookup and Polestar.Lookup.RegisterPlanner then
 			Polestar.Lookup.RegisterPlanner("sgzone", zoneGuide)
 			Polestar.Lookup.RegisterPlanner(DUNGEON_PLANNER, dungeonGuide)
+			Polestar.Lookup.RegisterPlanner("sgprequest", prequestGuide)
+			Polestar.Lookup.RegisterPlanner("sgfind", Find.guide)
 		end
 	elseif event == "PLAYER_LOGIN" then
 		if originalActive() then
@@ -2341,6 +4978,7 @@ setup:SetScript("OnEvent", function(_, event, name)
 		C_Timer.After(2, waitForWindow)
 		hookQuestie()
 		registerSettings()
+		Find.stockInit()
 		C_Timer.After(15, startBookWatch)
 		C_Timer.After(5, function()
 			local ok, err = pcall(applyMetric)

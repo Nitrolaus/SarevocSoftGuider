@@ -1,5 +1,15 @@
 # Änderungen
 
+## 1.1.16 - 2026-12-14
+- Dungeon-Vorquests: Im Dungeon-Fenster führt der Knopf "Vorquests" zu den Questgebern der Vorquests für die gewählten Dungeons (ohne Auswahl für alle im Fenster). Dazu gibt es je Dungeon einen Haken "erledigt"; solche Dungeons zählen nicht mehr und stehen grau in der Liste. Auf Wunsch (Einstellungsseite, "Dungeon-Vorquests im Gebiet zeigen", ab Werk an) nimmt der Gebiet-Reiter offene Vorquests für Dungeons deiner Stufe mit, mit dem Hinweis "Vorquest für ...".
+- Suchfeld: Ein Wort und Enter in der Knopfleiste führt aus, was gemeint ist: flug, gasthaus, gear, leder, gold, leveln, klasse, kraeuter, erz, fisch, stoff, gruppe, munition, futter, zaehmen. Alles andere geht an Polestars Suche.
+- Knopfzeile: Unter den Modusknöpfen stehen bis zu 10 Symbolknöpfe: Leveln, Flugmeister, Gasthaus, Ausrüstung, Klassenquest, dazu je nach Beruf Leder, Kräuter, Erz, Fischschwärme und Stoff, zuletzt Gold. Die Auswahl macht der SoftGuider je Charakter nach Klasse und Berufen; auf der Einstellungsseite lässt sie sich ausschalten und von Hand wählen.
+- Fundorte: Kräuter, Erz, Fischschwärme und Stoff zeigen die dichtesten Fundstellen im Gebiet, Leder und Gold die besten Gebiete und Mobs, Leveln das beste Gebiet für dich, Klassenquest die offenen Quests deiner Klasse.
+- Leder, Stoff und Gold brauchen das Addon Tnny's Mob Loot (Gold nimmt Auktionspreise von Auctionator, wenn es da ist). Ist es nicht da, kommt ein Hinweis im Chat. Ausrüstung nutzt Polestars Ausrüstungsdaten, wenn Polestar sie hat; sonst kommt ebenfalls ein Hinweis.
+- Bestand und Bank: Bei jedem Bankabruf merkt sich der SoftGuider, was auf der Bank liegt (gilt bis zum nächsten Abruf). Leder, Kräuter, Erz, Stoff, Freitext und Ausrüstung nennen den Bestand in Taschen, Bank und bei deinen anderen Charakteren.
+- Knopf "Gruppe": führt zu einem Gruppenmitglied. Im selben Gebiet folgt Polestars Pfeil ihm, sonst führt Polestar zu der Stelle, an der es beim Klick war. Bei mehreren Mitgliedern erscheint eine Liste.
+- Jäger: Drei neue Knöpfe nur für Jäger: Munition (die beste Munition zu Waffe und Stufe, mit Weg zum Händler), Tierfutter (Futter zu Diät und Stufe des Tiers) und Zähmen (Ziel ansehen: Familie, Fähigkeiten, Einschätzung).
+
 ## 1.1.15 - 2026-12-13
 - Dungeon-Auswahl: Der Versunkene Tempel gilt ab Stufe 45 statt Polestars 50 und steht als "Stufe 45-60" in der Liste. Polestars eigene Daten bleiben unverändert, "am besten ab" ist weiter Polestars Empfehlung.
 

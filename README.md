@@ -14,7 +14,7 @@ steht unten unter [Installation](#installation).
 
 ## Was es kann
 
-Unter dem Polestar-Fenster erscheinen zwei Reihen Knöpfe:
+Unter dem Polestar-Fenster erscheinen drei Reihen: die Modusknöpfe, die Knopfzeile mit Symbolen und das Suchfeld.
 
 | Knopf | Was passiert |
 | --- | --- |
@@ -26,9 +26,21 @@ Unter dem Polestar-Fenster erscheinen zwei Reihen Knöpfe:
 | **Gruppe** | Fest auf Gruppe: Profil "Gilde" oder "Gruppe" je nach Mitspielern; Elite- und Gruppenquests zählen mit, Dungeonquests nicht. |
 | **Dungeon** | Die Dungeons für deine Stufe zum Anhaken, auch solche ohne Quests für dich. Darunter, unter "Mit Stärkeren (über deiner Stufe)", die Dungeons über deiner Stufe, falls dich jemand mitnimmt. Ist einer angehakt, springt der grüne Haken auf diesen Knopf, alle anderen Reiter gehen zu (unter Polestars "Zuletzt geschlossen" wieder zu holen), und Polestar führt zu den Questgebern und zum Eingang; hat der Dungeon keine Quests für dich, gibt es einen Reiter mit dem Weg zum Eingang. "Abgeben" führt nach dem Lauf zu den Abgaben. Der Knopf "Dungeon beenden" im Fenster beendet den Modus, die Auswahl bleibt für "Abgeben"; "Solo spielen", "Gruppe" und jedes Gebiet beenden ihn auch. Die Auswahl ist dieselbe wie in Polestars Dungeon-Übersicht. |
 
+Im Dungeon-Fenster steht rechts neben jedem Dungeon ein Haken **erledigt** (solche Dungeons zählen nicht mehr und stehen grau in der Liste) und unten der Knopf **Vorquests**: Er führt zu den Questgebern der Vorquests für die gewählten Dungeons, ohne Auswahl für alle im Fenster. Auf der Einstellungsseite nimmt "Dungeon-Vorquests im Gebiet zeigen" (ab Werk an) offene Vorquests auch in den Gebiet-Reiter mit, mit dem Hinweis "Vorquest für ...".
+
 Der aktive Modus trägt einen grünen Haken. Noch ein Klick auf ihn schaltet zurück auf die **Automatik**:
 allein das Profil "Default", in einer Gruppe mit Gildenmitglied "Gilde", sonst "Gruppe". Im Kampf wird erst
 danach umgeschaltet.
+
+### Knopfzeile, Suchfeld und Bestand
+
+- **Knopfzeile:** Unter den Modusknöpfen stehen bis zu 10 Symbolknöpfe: Leveln (bestes Gebiet zum Leveln, allein oder mit Gruppe), Flugmeister, Gasthaus, Ausrüstung (die Quest in Reichweite mit dem besten Upgrade), Klassenquest, je nach Beruf Leder, Kräuter, Erz, Fischschwärme und Stoff, zuletzt Gold. Welche es sind, wählt der SoftGuider je Charakter nach Klasse und Berufen. Auf der Einstellungsseite unter "Knopfzeile (dieser Charakter)" lässt sich das ausschalten und von Hand wählen.
+- **Suchfeld:** Ein Wort und Enter führt aus, was gemeint ist: `flug`, `gasthaus`, `gear`, `leder`, `gold`, `leveln`, `klasse`, `kraeuter`, `erz`, `fisch`, `stoff`, `gruppe`, `munition`, `futter`, `zaehmen`. Alles andere geht als Suche an Polestar (Items, Quests, Orte).
+- **Fundorte:** Kräuter, Erz, Fischschwärme und Stoff zeigen die dichtesten Fundstellen im Gebiet, Leder und Gold die besten Gebiete und Mobs.
+- **Mit anderen Addons:** Leder, Stoff und Gold brauchen **Tnny's Mob Loot** (Gold nimmt Auktionspreise von Auctionator, wenn es da ist), Ausrüstung nutzt **Polestars Ausrüstungsdaten**, wenn Polestar sie hat. Fehlt etwas davon, erscheint ein Hinweis im Chat, sonst passiert nichts.
+- **Bestand und Bank:** Bei jedem Bankabruf merkt sich der SoftGuider, was auf der Bank liegt (gilt bis zum nächsten Abruf). Leder, Kräuter, Erz, Stoff, Freitext und Ausrüstung nennen den Bestand in Taschen, Bank und bei deinen anderen Charakteren.
+- **Knopf Gruppe:** Führt zu einem Gruppenmitglied. Im selben Gebiet folgt Polestars Pfeil ihm, sonst führt Polestar zu der Stelle, an der es beim Klick war. Bei mehreren Mitgliedern erscheint eine Liste.
+- **Jäger:** Nur bei Jägern drei weitere Knöpfe: **Munition** (die beste zu Waffe und Stufe), **Tierfutter** (zu Diät und Stufe des Tiers) und **Zähmen** (Ziel ansehen: Familie, Fähigkeiten, Einschätzung).
 
 Dazu kommen:
 
@@ -72,7 +84,7 @@ Die meisten Zeilen gibt es je Spielweise einzeln, in drei Spalten **Solo**, **Gr
 | Gruppe | als Gruppenführer Gebiet vorgeben; "Mitmachen?" fragen; Vorgabe ohne Frage übernehmen (ab Werk aus); Polestar wartet auf Mitspieler |
 | Polestar | Profil je Spielweise; was Polestar mit Gruppenquests und abgebrochenen Quests tut |
 
-Für alle gemeinsam: Reiter beim Gebietswechsel schließen, dabei die Levelroute behalten, doppelte Reiter beim
+Je Charakter: die Knopfzeile (automatisch oder von Hand gewählt). Für alle gemeinsam: Dungeon-Vorquests im Gebiet zeigen, Reiter beim Gebietswechsel schließen, dabei die Levelroute behalten, doppelte Reiter beim
 Einloggen schließen, Merkliste, Questie-Fokus, Knopfleiste anzeigen und wie viele Meldungen im Chat erscheinen.
 
 ## Voraussetzungen
@@ -80,6 +92,7 @@ Einloggen schließen, Merkliste, Questie-Fokus, Knopfleiste anzeigen und wie vie
 - World of Warcraft mit dem Classic-Client von WoW Forever
 - [Polestar](https://github.com/fitzforge/polestar) (Pflicht)
 - Questie (freiwillig, für den Questie-Fokus)
+- Tnny's Mob Loot (freiwillig, für Leder, Stoff und Gold), Auctionator (freiwillig, für Goldpreise)
 
 ## Installation
 

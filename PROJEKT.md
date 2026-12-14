@@ -22,17 +22,17 @@ und Voreinstellungen.
 - Läuft die private Fassung (`JuPolestar`) mit, bleibt der SoftGuider aus.
 - Texte deutsch; als Striche nur `-` und `_`.
 
-## Was gebaut ist (1.1.13)
+## Was gebaut ist (1.1.16)
 
 Knöpfe "Neu laden", "Einstellungen" (Zahnrad), "Gebiet prüfen", "Nächstes Gebiet", "Solo spielen", "Gruppe", "Dungeon"; Profilumschaltung
 nach Lage oder fest; Merkliste; Questie-Fokus; ein Reiter je Gebiet, andere schließen, sobald ein Gebiet läuft;
 einmalige Ansicht; Gruppenspiel mit Stufe für alle und Gebietsvorgabe des Gruppenführers; Einstellungsseite mit
 Spalten Solo, Gruppe, Gildengruppe; Quests im Questlog als Schritt im Gebiet-Reiter und in der Gebietszählung;
 Buchquests nur mit dem Buch in den Taschen, Bibliotheksbücher in der Nähe (Wächter und erster Schritt);
-Entfernungen in Metern (Polestar, TomTom, OpenMap). Einzelheiten in `README.md`, Fundorte im Code in `CODEMAP.csv`.
+Entfernungen in Metern (Polestar, TomTom, OpenMap); Dungeon-Vorquests (Knopf, Haken "erledigt", Gebiet-Reiter); Suchfeld mit Stichwörtern; Knopfzeile mit bis zu 10 Symbolknöpfen je Charakter (Fundorte, Leder, Stoff, Gold mit Tnny's Mob Loot); Bestand und Bankmerker; Knopf Gruppe; Jäger-Knöpfe (Munition, Tierfutter, Zähmen). Einzelheiten in `README.md`, Fundorte im Code in `CODEMAP.csv`.
 
 Im Spiel noch nicht geprüft: Breite der Einstellungsseite und der Auswahlfelder, `C_QuestLog.IsUnitOnQuest`
-auf dem Forever-Client.
+auf dem Forever-Client; Knopfzeile (Aufbau, Zahl der Plätze, Auswahl je Charakter), Fundpunkt-Markierungen auf der Karte, Bankmerker (Abruf und Bestandszeilen), Gruppen-Knopf (Reise zum Mitglied, Liste), Jäger-Knöpfe (Munition, Tierfutter, Zähmen).
 
 ## Offen
 
