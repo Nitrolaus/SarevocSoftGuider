@@ -398,6 +398,10 @@ local function hidden(id)
 	local d, s = SarevocSoftGuiderCharDB, S()
 	return d and ((s.rememberDropped and d.dropped and d.dropped[id]) or (s.rememberRepeat and d.repeatDone and d.repeatDone[id])) and true or false
 end
+-- Fuer andere Addons: ist diese Quest abgebrochen oder als wiederholbar erledigt gemerkt? Der zweite Name bleibt fuer
+-- Erweiterungen, die noch unter dem Namen der frueheren privaten Fassung fragen; er wird nur gesetzt, wenn er frei ist.
+SarevocSoftGuider_Hidden = hidden
+if JuPolestar_Hidden == nil then JuPolestar_Hidden = hidden end
 
 local function isRepeatable(q)
 	local C = Polestar and Polestar.Codex
