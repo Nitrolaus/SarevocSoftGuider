@@ -3665,9 +3665,9 @@ function Find.iconsRefresh()
 	end
 end
 
--- Deckkraft der Symbole samt schwarzer Kachel (1.2.1): 1 = voll deckend wie bis 1.2.0, 0 = unsichtbar. Das
--- Aufleuchten unter der Maus bleibt voll.
-Find.ICON_ALPHA = 0.6
+-- Deckkraft der schwarzen Kachel hinter jedem Symbol (1.2.2): 1 = voll deckend wie bis 1.2.0, 0 = ganz durchsichtig.
+-- Die Symbole selbst bleiben voll deckend, ebenso das Aufleuchten unter der Maus.
+Find.ICON_TILE_ALPHA = 0
 
 -- Die Reihe bauen: 10 Plaetze 26x26 ab x = 22 im Abstand 30, y = -49. Faengt auch die Ereignisse zum Auffrischen.
 function Find.makeRow(parent)
@@ -3680,11 +3680,10 @@ function Find.makeRow(parent)
 		local bg = s:CreateTexture(nil, "BORDER")
 		bg:SetAllPoints()
 		bg:SetColorTexture(0, 0, 0, 1)
-		bg:SetAlpha(Find.ICON_ALPHA)
+		bg:SetAlpha(Find.ICON_TILE_ALPHA)
 		local ic = s:CreateTexture(nil, "ARTWORK")
 		ic:SetPoint("TOPLEFT", 1, -1)
 		ic:SetPoint("BOTTOMRIGHT", -1, 1)
-		ic:SetAlpha(Find.ICON_ALPHA)
 		s.icon = ic
 		s:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 		s:SetScript("OnMouseDown", function(self)

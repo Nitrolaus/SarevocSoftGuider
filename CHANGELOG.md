@@ -1,5 +1,8 @@
 # Änderungen
 
+## 1.2.2 - 2026-12-14
+- Knopfzeile: Die Symbole der Reihe sind wieder voll deckend. Durchsichtig ist nur die schwarze Kachel hinter ihnen (ab Werk ganz, einstellbar im Code über `Find.ICON_TILE_ALPHA`). Das ersetzt die Änderung aus 1.2.1, die Symbol und Kachel zusammen abgeschwächt hatte.
+
 ## 1.2.1 - 2026-12-14
 - Knopfzeile: Das Suchfeld sitzt 7 Pixel tiefer, mit Luft zu den Symbolen, und schließt links bündig mit ihnen ab. Das Fragezeichen steht rechts am Ende der Zeile.
 - Knopfzeile: Die roten Knöpfe (Gebiet prüfen, Nächstes Gebiet, Solo spielen, Gruppe, Dungeon, Fragezeichen) haben durchscheinende Flächen (Deckkraft 0,6). Schrift und das Aufleuchten unter der Maus bleiben voll.
