@@ -34,9 +34,10 @@ danach umgeschaltet.
 
 ### Knopfzeile, Suchfeld und Bestand
 
-- **Knopfzeile:** Unter den Modusknöpfen stehen bis zu 10 Symbolknöpfe: Meiste Erfahrung (gelbes "!": die Quest in Reichweite, die die meiste Erfahrung bringt), Flugmeister, Gasthaus, Ausrüstung (die Quest in Reichweite mit dem besten Upgrade), Klassenquest, je nach Beruf Leder (öffnet ein Menü: "Hier im Gebiet" für das Gebiet, in dem du stehst, ohne Treffer grau mit Hinweis, oder "Bestes Gebiet für meine Stufe"; im Flug wartet die Suche bis zur Landung), Kräuter, Erz, Fischschwärme und Stoff, zuletzt Gold. Welche es sind, wählt der SoftGuider je Charakter nach Klasse und Berufen. Auf der Einstellungsseite unter "Knopfzeile (dieser Charakter)" lässt sich das ausschalten und von Hand wählen.
+- **Knopfzeile:** Unter den Modusknöpfen stehen bis zu 10 Symbolknöpfe: Meiste Erfahrung (gelbes "!": die Quest in Reichweite, die die meiste Erfahrung bringt), Flugmeister, Gasthaus, Ausrüstung (öffnet eine Tabelle mit Getragenem, besserem Besitz und bester Questbelohnung je Platz; das Symbol ist eine kleine Rüstungsfigur, grün bei einem Upgrade), Klassenquest, je nach Beruf Leder (öffnet ein Menü: "Hier im Gebiet" für das Gebiet, in dem du stehst, ohne Treffer grau mit Hinweis, oder "Bestes Gebiet für meine Stufe"; im Flug wartet die Suche bis zur Landung), Kräuter, Erz, Fischschwärme und Stoff, zuletzt Gold. Welche es sind, wählt der SoftGuider je Charakter nach Klasse und Berufen. Auf der Einstellungsseite unter "Knopfzeile (dieser Charakter)" lässt sich das ausschalten und von Hand wählen.
 - **Suchfeld:** Ein Wort und Enter führt aus, was gemeint ist: `flug`, `gasthaus`, `gear`, `leder`, `gold`, `leveln`, `klasse`, `kraeuter`, `erz`, `fisch`, `stoff`, `gruppe`, `munition`, `futter`, `zaehmen`. Alles andere geht als Suche an Polestar (Items, Quests, Orte).
 - **Fundorte:** Kräuter, Erz, Fischschwärme und Stoff zeigen die dichtesten Fundstellen im Gebiet, Leder und Gold die besten Gebiete und Mobs.
+- **Ausrüstung (Knopf):** Ein Klick öffnet das Fenster "Ausrüstung" (Esc schließt). Eine Zeile je Platz, Spalten "Getragen", "Besser im Besitz" (bestes Teil aus Taschen oder gemerkter Bank, mit +X % und Fundort) und "Beste Questbelohnung" (nur, wenn sie auch das Teil im Besitz übertrifft; ein leerer Platz heißt "freier Platz"). Beim Daraufzeigen erscheint der Tooltip des Teils, ein Klick auf eine Zeile mit Quest führt Polestar dorthin. Stand die Bank noch nie offen, steht unter der Tabelle: "Bank noch nicht gesehen - einmal die Bank öffnen." Das Symbol des Knopfs ist eine kleine Kopie der Rüstungsfigur des Spiels (zur Laufzeit aus dessen Teilen gelesen, keine mitgelieferte Grafik): grau, bei einem Fund auf dem Platz grün; Hals, Rücken, Ringe und Schmuck haben kein Figurenteil und zünden einen grünen Punkt unten rechts. Der Tooltip nennt die Plätze mit Fund. Gerechnet wird im Hintergrund, nur außerhalb des Kampfs und höchstens alle 30 Sekunden.
 - **Mit anderen Addons:** Leder, Stoff und Gold brauchen **Tnny's Mob Loot** (Gold nimmt Auktionspreise von Auctionator, wenn es da ist), Ausrüstung nutzt **Polestars Ausrüstungsdaten**, wenn Polestar sie hat. Fehlt etwas davon, erscheint ein Hinweis im Chat, sonst passiert nichts.
 - **Bestand und Bank:** Bei jedem Bankabruf merkt sich der SoftGuider, was auf der Bank liegt (gilt bis zum nächsten Abruf). Leder, Kräuter, Erz, Stoff, Freitext und Ausrüstung nennen den Bestand in Taschen, Bank und bei deinen anderen Charakteren.
 - **Knopf Gruppe:** Führt zu einem Gruppenmitglied. Im selben Gebiet folgt Polestars Pfeil ihm, sonst führt Polestar zu der Stelle, an der es beim Klick war. Bei mehreren Mitgliedern erscheint eine Liste.
@@ -65,6 +66,10 @@ Dazu kommen:
   ein Gebiet, schließen die anderen Reiter, bei jeder Gebietsprüfung und nach dem Einloggen; Polestar hält sie
   unter "Zuletzt geschlossen" bereit. Einen eigenen Guide beim Einloggen (etwa den ersten Guide deines Volkes) lädt
   Polestar nicht mehr; zurückholen kannst du das in Polestar unter Willkommen, "Load a guide for me when I log in".
+
+### Aufwertung in der Tooltip-Zeile ohne ForeverLevelingBiS
+
+Polestar 0.5.0 zeigt "+X Aufwertung / Abwertung" und bewertet Ausrüstung nur über das Addon ForeverLevelingBiS. Ohne dieses Addon springt der SoftGuider ein: Die Datei `Bewertung.lua` legt einen Ersatz der Schnittstelle an, der mit den Gewichten und der Wertung von Polestar 0.4.5.2 rechnet. Die Tooltip-Zeile, der Ausrüstungsknopf und die Gear-Suche gehen damit wieder. Ist ForeverLevelingBiS installiert, bleibt der Ersatz aus und das echte Addon antwortet. Polestar nennt die Quelle weiter "Forever Leveling BiS", das lässt sich ohne Änderung an Polestar nicht ändern. Herkunft und Lizenz stehen in `THIRD-PARTY-NOTICES.md`.
 
 ## In der Gruppe
 
@@ -219,4 +224,4 @@ Code von Claude (Anthropic) nach Sarevocs Vorgaben.
 ## Lizenz
 
 GPLv3, siehe [LICENSE](LICENSE). Polestar gehört seinen Autoren und steht ebenfalls unter der GPLv3. Einzelne
-Prüfungen des SoftGuiders, etwa ob eine Quest eine Gruppe braucht, sind Polestars freiem Modus nachempfunden.
+Prüfungen des SoftGuiders, etwa ob eine Quest eine Gruppe braucht, sind Polestars freiem Modus nachempfunden. Die Ausrüstungsbewertung in `Bewertung.lua` ist von Polestar 0.4.5.2 abgeleitet (GPLv3), die Gewichte von PoleSim und wowsims (MIT); Einzelheiten in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

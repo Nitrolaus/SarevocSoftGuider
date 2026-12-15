@@ -28,9 +28,9 @@ nach Lage oder fest; Merkliste; Questie-Fokus; ein Reiter je Gebiet, andere schl
 einmalige Ansicht; Gruppenspiel mit Stufe für alle und Gebietsvorgabe des Gruppenführers; Einstellungsseite mit
 Spalten Solo, Gruppe, Gildengruppe; Quests im Questlog als Schritt im Gebiet-Reiter und in der Gebietszählung;
 Buchquests nur mit dem Buch in den Taschen, Bibliotheksbücher in der Nähe (Wächter und erster Schritt);
-Entfernungen in Metern (Polestar, TomTom, OpenMap); Dungeon-Vorquests (Knopf, Haken "erledigt", Gebiet-Reiter); Suchfeld mit Stichwörtern; Knopfzeile mit bis zu 10 Symbolknöpfen je Charakter (Fundorte, Leder, Stoff, Gold mit Tnny's Mob Loot); Bestand und Bankmerker; Knopf Gruppe; Jäger-Knöpfe (Munition, Tierfutter, Zähmen); Spezialisierung automatisch (Ausrüstung und Talente je Charakter und Profil auf "automatisch", Meldung der erkannten Spezialisierung). Einzelheiten in `README.md`, Fundorte im Code in `CODEMAP.csv`.
+Entfernungen in Metern (Polestar, TomTom, OpenMap); Dungeon-Vorquests (Knopf, Haken "erledigt", Gebiet-Reiter); Suchfeld mit Stichwörtern; Knopfzeile mit bis zu 10 Symbolknöpfen je Charakter (Fundorte, Leder, Stoff, Gold mit Tnny's Mob Loot); Bestand und Bankmerker; Ausrüstungsknopf mit Tabelle (getragen, besser im Besitz, beste Questbelohnung je Platz), Rüstungsfigur als Symbol und Hintergrundrechnung (`Ausruestung.lua`, ab 1.5.0); Knopf Gruppe; Jäger-Knöpfe (Munition, Tierfutter, Zähmen); Spezialisierung automatisch (Ausrüstung und Talente je Charakter und Profil auf "automatisch", Meldung der erkannten Spezialisierung). Einzelheiten in `README.md`, Fundorte im Code in `CODEMAP.csv`.
 
-Im Spiel noch nicht geprüft: Breite der Einstellungsseite und der Auswahlfelder, `C_QuestLog.IsUnitOnQuest`
+Im Spiel noch nicht geprüft: Ausrüstungstabelle, Rüstungsfigur im Knopf (Lesen der DurabilityFrame-Teile) und Hintergrundrechnung; Breite der Einstellungsseite und der Auswahlfelder, `C_QuestLog.IsUnitOnQuest`
 auf dem Forever-Client; Knopfzeile (Aufbau, Zahl der Plätze, Auswahl je Charakter), Fundpunkt-Markierungen auf der Karte, Bankmerker (Abruf und Bestandszeilen), Gruppen-Knopf (Reise zum Mitglied, Liste), Jäger-Knöpfe (Munition, Tierfutter, Zähmen).
 
 ## Offen
@@ -42,7 +42,7 @@ auf dem Forever-Client; Knopfzeile (Aufbau, Zahl der Plätze, Auswahl je Charakt
 - Änderungen entstehen hier; eine private Fassung gibt es nicht mehr.
 - Vor jeder Fassung: Lua-Syntax prüfen, `tools\codemap-pruefen.ps1 -Projekt .` laufen lassen, Fassung in
   `SarevocSoftGuider.toc` und `CHANGELOG.md` nachziehen.
-- Paket mit `tools\paket.ps1`: ZIP mit dem Ordner `SarevocSoftGuider` (TOC, Lua, LICENSE, README.md), als
+- Paket mit `tools\paket.ps1`: ZIP mit dem Ordner `SarevocSoftGuider` (TOC, Lua, Bewertung.lua, Ausruestung.lua, LICENSE, THIRD-PARTY-NOTICES.md, README.md), als
   Release-Anhang auf GitHub. Der Anhang heißt in jedem Release `SarevocSoftGuider.zip`, ohne Fassung: Der
   Download-Link oben im README zeigt auf `releases/latest/download/SarevocSoftGuider.zip` und findet ihn nur
   unter diesem Namen.

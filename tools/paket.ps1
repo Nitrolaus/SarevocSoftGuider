@@ -1,6 +1,6 @@
 <#
     Baut das Spielerpaket: dist\SarevocSoftGuider.zip mit dem Ordner SarevocSoftGuider
-    (TOC, Lua, LICENSE, README.md). Die Fassung kommt aus SarevocSoftGuider.toc und steht nur in der Ausgabe.
+    (TOC, Lua, Bewertung.lua, Ausruestung.lua, LICENSE, THIRD-PARTY-NOTICES.md, README.md). Die Fassung kommt aus SarevocSoftGuider.toc und steht nur in der Ausgabe.
 
     Der Name bleibt mit Absicht ohne Fassung: Der Download-Link im README
     (releases/latest/download/SarevocSoftGuider.zip) findet den Anhang jedes Release nur unter diesem Namen.
@@ -17,7 +17,7 @@ $zeile = Select-String -Path $toc -Pattern '^## Version:\s*(\S+)' | Select-Objec
 if (-not $zeile) { throw 'Keine "## Version:"-Zeile in SarevocSoftGuider.toc.' }
 $fassung = $zeile.Matches[0].Groups[1].Value
 
-$dateien = 'SarevocSoftGuider.toc', 'SarevocSoftGuider.lua', 'LICENSE', 'README.md'
+$dateien = 'SarevocSoftGuider.toc', 'Bewertung.lua', 'Ausruestung.lua', 'SarevocSoftGuider.lua', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'README.md'
 $dist = Join-Path $root 'dist'
 $stufe = Join-Path $dist 'stufe'
 $ordner = Join-Path $stufe 'SarevocSoftGuider'

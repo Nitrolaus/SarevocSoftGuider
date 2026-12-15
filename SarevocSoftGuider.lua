@@ -2124,7 +2124,7 @@ end
 -- Die Hilfsfunktionen haengen an der Tabelle Find, damit die Hauptfunktion nicht an die Grenze von 200 Locals stoesst.
 ---------------------------------------------------------------------------
 
-local Find = { mem = {}, prices = {}, version = "1.1.16" }
+local Find = { mem = {}, prices = {}, version = "1.1.16", A = (select(2, ...) or {}).Ausruestung }
 local PENDING_HINT = " (Polestar rechnet noch, gleich noch einmal versuchen)"
 local SCAN_LIMIT = 2000 -- Quests, die die Gear-Rueckfallsuche hoechstens prueft
 
@@ -2285,7 +2285,9 @@ end
 
 -- Rueckfall ohne Route: alle Quests durchgehen, die jetzt annehmbar sind, und nach Belohnungen mit Upgrade suchen.
 -- Filter wie zoneGuide, dazu Stufe hoechstens +3 (und hoechstens 8 darunter) und nach SCAN_LIMIT Quests Schluss.
-function Find.scanGear(ns, G, DB)
+-- sink (optional): bekommt jede Belohnung mit Upgrade, nicht nur die beste je Quest ({ slot = Platznummer, ... }); tick
+-- (optional) wird je geprueftem Eintrag gerufen und darf in einer Coroutine abgeben (hier steht kein pcall dazwischen).
+function Find.scanGear(ns, G, DB, sink, tick)
 	local C, Lk, K = ns.Codex, ns.Lookup, ns.Compat
 	local out, pending, cut = {}, false, false
 	if not (C.Each and C.Quest and Lk.PlayerInfo and Lk.QuestBlock and K.IsQuestCompleted and K.IsOnQuest) then
@@ -2298,6 +2300,7 @@ function Find.scanGear(ns, G, DB)
 	C.Each("quest", function(id) ids[#ids + 1] = id end)
 	for _, id in ipairs(ids) do
 		if checked >= SCAN_LIMIT then cut = true; break end
+		if tick then tick() end
 		local rec = DB.Quest(id)
 		local lv = rec and rec.level
 		if rec and ((rec.choices and #rec.choices > 0) or (rec.items and #rec.items > 0))
@@ -2314,6 +2317,10 @@ function Find.scanGear(ns, G, DB)
 				local function consider(itemID)
 					local r, pend = Find.reward(G, itemID)
 					if pend then pending = true end
+					if r and sink then
+						sink[#sink + 1] = { slot = r.slot, delta = r.delta, pct = r.pct, empty = r.empty, item = itemID,
+							quest = id, title = q.title or rec.name }
+					end
 					if r and (not best or Find.better(r, best)) then r.item = itemID; best = r end
 				end
 				for _, itemID in ipairs(rec.choices or {}) do consider(itemID) end
@@ -3691,12 +3698,14 @@ Find.BTN = {
 		icon = function() return 132057 end, auto = Find.yes, run = function() Find.service("flight") end },
 	{ key = "inn", title = "Gasthaus", tip = "Führt zum nächsten Gasthaus in diesem Gebiet.",
 		icon = function() return Find.itemIcon(6948) end, auto = Find.yes, run = function() Find.service("inn") end },
-	{ key = "gear", title = "Ausrüstung", tip = "Die Quest in Reichweite mit dem besten Ausrüstungs-Upgrade.",
+	{ key = "gear", title = "Ausrüstung",
+		tip = "Öffnet die Tabelle: je Platz das Getragene, ein besseres Teil im Besitz und die beste Questbelohnung in Reichweite. Die kleine Figur zeigt grün, wo es ein Upgrade gibt; der Punkt unten rechts steht für Plätze ohne Figurenteil (Hals, Rücken, Ringe, Schmuck).",
+		doll = function(btn) return Find.dollDraw(btn) end, tipExtra = function() return Find.ausrTip() end,
 		icon = function()
 			local ok, t = pcall(GetInventoryItemTexture, "player", 5)
 			return (ok and t) or Find.itemIcon(2589)
 		end,
-		auto = function() return Polestar and Polestar.Gear and true or false end, run = function() Find.gear() end },
+		auto = function() return Polestar and Polestar.Gear and true or false end, run = function() Find.ausrOpen() end },
 	{ key = "class", title = "Klassenquest", tip = "Die nächsten offenen Quests deiner Klasse.",
 		titleFn = function() return Find.classTitle() end,
 		icon = function()
@@ -3846,6 +3855,14 @@ function Find.iconsRefresh()
 				local okU, u = pcall(b.portrait)
 				if okU and u and pcall(SetPortraitTexture, s.icon, u) then s.icon:SetTexCoord(0.12, 0.88, 0.12, 0.88) end
 			end
+			-- Haken `doll`: der Knopf zeichnet sich selbst (Figur, Punkt); gelingt das nicht, bleibt das Symbol.
+			if b.doll then
+				local okD, drawn = pcall(b.doll, s)
+				s.icon:SetAlpha((okD and drawn) and 0 or 1)
+			else
+				s.icon:SetAlpha(1)
+				if s.dollTex then pcall(Find.dollHide, s) end
+			end
 			s:Show()
 		else
 			s.def = nil
@@ -3893,6 +3910,10 @@ function Find.makeRow(parent)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:AddLine(Find.btnTitle(self.def))
 			GameTooltip:AddLine(self.def.tip, 1, 1, 1, true)
+			if self.def.tipExtra then
+				local okX, text, r, g, b = pcall(self.def.tipExtra)
+				if okX and text then GameTooltip:AddLine(text, r or 1, g or 1, b or 1, true) end
+			end
 			GameTooltip:Show()
 		end)
 		s:SetScript("OnLeave", GameTooltip_Hide)
@@ -4128,6 +4149,400 @@ function Find.betterOwned(G)
 	local r = Find.stockRec()
 	for id in pairs(type(r.bank) == "table" and r.bank or {}) do check(id, "auf der Bank") end
 	return out
+end
+
+---------------------------------------------------------------------------
+-- Ausruestung (ab 1.5.0): Tabelle je Platz - getragen, besser im Besitz, beste Questbelohnung -, die Figur im
+-- Knopf und die Rechnung im Hintergrund. Die reine Logik steht in Ausruestung.lua (Find.A = priv.Ausruestung).
+-- Gerechnet wird nur ausserhalb des Kampfs, hoechstens alle 30 Sekunden, die Quests in einer Coroutine mit etwa
+-- 40 Eintraegen je Bild. Innerhalb der Coroutine steht kein pcall um eine Abgabe (Lua 5.1 erlaubt das nicht);
+-- geschuetzt wird sie als Ganzes durch coroutine.resume.
+---------------------------------------------------------------------------
+
+Find.AUSR_WAIT = 30 -- Sekunden zwischen zwei Rechnungen
+Find.ausr = { last = -1000, stamp = -1000, retries = 0, lit = {}, labels = {} }
+
+-- Getragene Teile: { [Platz] = { link, name } }.
+function Find.ausrEquipped()
+	local eq = {}
+	for _, s in ipairs(Find.A.SLOTS) do
+		local ok, link = pcall(GetInventoryItemLink, "player", s[1])
+		if ok and link then
+			local okI, name = pcall(GetItemInfo, link)
+			eq[s[1]] = { link = link, name = (okI and name) or link }
+		end
+	end
+	return eq
+end
+
+-- Die Rechnung (laeuft in einer Coroutine): Besitz, Belohnungen, Zusammenfuehrung. Schreibt das Ergebnis erst am Ende.
+function Find.ausrWork(st)
+	local A = Find.A
+	local owned, rewards, pending = {}, {}, false
+	local n = 0
+	local function tick()
+		n = n + 1
+		if n % 40 == 0 then coroutine.yield() end
+	end
+	local equipped = Find.ausrEquipped()
+	local ns = Polestar
+	local G, DB = ns and ns.Gear, ns and ns.ItemDB
+	local noGear = not (G and G.RouteUpgrades and G.CompareToEquipped and G.IsUpgrade and DB and DB.IsLoaded and DB.Quest)
+	if not noGear then
+		if not DB.IsLoaded() and DB.Load and not InCombatLockdown() then pcall(DB.Load) end
+		if not DB.IsLoaded() then noGear = true end
+	end
+	if not noGear then
+		-- Besitz: Taschen, dann die gemerkte Bank (wie betterOwned, aber alle Funde mit ihrem Platz).
+		local seen = {}
+		local function own(ids, where)
+			for id in pairs(ids) do
+				tick()
+				if not seen[where .. id] then
+					seen[where .. id] = true
+					local r, pend = Find.reward(G, id)
+					if pend then pending = true end
+					if r and r.slot then
+						owned[#owned + 1] = { slot = r.slot, delta = r.delta, pct = r.pct, empty = r.empty, id = id, where = where }
+					end
+				end
+			end
+		end
+		local okB, bag = pcall(Find.scan, Find.bagList())
+		if okB and type(bag) == "table" then own(bag, "Taschen") end
+		local okS, rec = pcall(Find.stockRec)
+		if okS and type(rec.bank) == "table" then own(rec.bank, "Bank") end
+		-- Belohnungen: Polestars Route zuerst (dazu alle Belohnungen jeder Quest), sonst die Rueckfallsuche.
+		local okR, list, meta = pcall(G.RouteUpgrades, true)
+		if not (okR and type(meta) == "table") then meta = {} end
+		local seenQ = {}
+		local function add(c)
+			local key = tostring(c.quest) .. ":" .. tostring(c.item)
+			if c.slot and not seenQ[key] then seenQ[key] = true; rewards[#rewards + 1] = c end
+		end
+		if okR and type(list) == "table" then
+			for _, e in ipairs(list) do
+				tick()
+				if e.kind == "quest" and e.quest and e.item then
+					add({ slot = e.slot, delta = e.delta, pct = e.pct, empty = e.empty and true or false, item = e.item,
+						quest = e.quest, title = e.questTitle })
+					local okQ, qrec = pcall(DB.Quest, e.quest)
+					if okQ and type(qrec) == "table" then
+						for _, group in ipairs({ qrec.choices or {}, qrec.items or {} }) do
+							for _, itemID in ipairs(group) do
+								local r, pend = Find.reward(G, itemID)
+								if pend then pending = true end
+								if r then
+									add({ slot = r.slot, delta = r.delta, pct = r.pct, empty = r.empty, item = itemID,
+										quest = e.quest, title = e.questTitle })
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+		if meta.pending then pending = true end
+		if #rewards == 0 or meta.noGuide then
+			rewards = {}
+			local _, pend = Find.scanGear(ns, G, DB, rewards, tick)
+			if pend then pending = true end
+		end
+	end
+	local okK, rec2 = pcall(Find.stockRec)
+	st.next = { rows = A.merge(equipped, owned, rewards), pending = pending, noGear = noGear,
+		bankSeen = okK and rec2.bankTime ~= nil or false }
+end
+
+-- Ein Schritt der Rechnung (je Bild einmal, nicht im Kampf). Fertig oder gescheitert: Treiber aus.
+function Find.ausrStep()
+	local st = Find.ausr
+	if not st.running or not st.co or InCombatLockdown() then return end
+	local ok = coroutine.resume(st.co)
+	if ok and coroutine.status(st.co) ~= "dead" then return end
+	st.running, st.co = false, nil
+	if Find.ausrDriver then Find.ausrDriver:Hide() end
+	local nxt = ok and st.next or nil
+	st.next = nil
+	if nxt then
+		st.rows, st.pending, st.noGear, st.bankSeen = nxt.rows, nxt.pending, nxt.noGear, nxt.bankSeen
+		st.lit, st.labels = Find.A.lit(nxt.rows), Find.A.litLabels(nxt.rows)
+		st.stamp = GetTime()
+		-- Laedt Polestar noch Gegenstandsdaten, kommt in 30 Sekunden ein neuer Versuch (hoechstens dreimal).
+		if nxt.pending and st.retries < 3 then
+			st.retries = st.retries + 1
+			Find.ausrRequest(Find.AUSR_WAIT)
+		else
+			st.retries = 0
+		end
+	end
+	pcall(Find.iconsRefresh)
+	pcall(Find.ausrFill)
+	if st.dirty then Find.ausrRequest(0) end
+end
+
+function Find.ausrStart()
+	local st = Find.ausr
+	if st.running or not Find.A then return end
+	if InCombatLockdown() then st.waitCombat = true; return end
+	st.dirty, st.waitCombat, st.running, st.last = false, false, true, GetTime()
+	st.co = coroutine.create(function() Find.ausrWork(st) end)
+	if not Find.ausrDriver then
+		Find.ausrDriver = CreateFrame("Frame")
+		Find.ausrDriver:SetScript("OnUpdate", function() pcall(Find.ausrStep) end)
+	end
+	Find.ausrDriver:Show()
+end
+
+-- Eine Rechnung anfordern: fruehestens nach `delay` Sekunden und nie naeher als 30 Sekunden an der letzten.
+function Find.ausrRequest(delay)
+	local st = Find.ausr
+	st.dirty = true
+	if st.timer then return end
+	local wait = math.max(delay or 0, Find.AUSR_WAIT - (GetTime() - st.last))
+	st.timer = true
+	C_Timer.After(math.max(wait, 0), function()
+		st.timer = nil
+		if st.running then return end
+		pcall(Find.ausrStart)
+	end)
+end
+
+-- Ereignisse; einmal beim Einloggen. Das Anstossen ist billig, die Rechnung selbst gedrosselt.
+function Find.ausrInit()
+	if Find.ausrFrame or not Find.A then return end
+	local f = CreateFrame("Frame")
+	Find.ausrFrame = f
+	f:SetScript("OnEvent", function(_, event)
+		if event == "PLAYER_REGEN_ENABLED" then
+			if Find.ausr.waitCombat then Find.ausrRequest(0) end
+		elseif event == "PLAYER_ENTERING_WORLD" then
+			Find.ausrRequest(10)
+		elseif event == "BANKFRAME_CLOSED" or event == "PLAYER_EQUIPMENT_CHANGED" then
+			Find.ausrRequest(1)
+		else
+			Find.ausrRequest(0)
+		end
+	end)
+	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "BANKFRAME_CLOSED",
+		"QUEST_TURNED_IN", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED" }) do
+		pcall(f.RegisterEvent, f, e)
+	end
+	Find.ausrRequest(10)
+end
+
+-- Zeile der Tabelle: nur Text und Verweise.
+function Find.ausrCells(row)
+	local A = Find.A
+	local grey = "|cff808080"
+	local c = { eq = grey .. "leer|r", ow = grey .. "-|r", rw = grey .. "-|r" }
+	if row.equipped then c.eq, c.eqLink = row.equipped.link, row.equipped.link end
+	local o, r = row.owned, row.reward
+	if o then
+		c.ow = Find.itemText(o.id) .. " " .. A.gain(o) .. " (" .. tostring(o.where) .. ")"
+		c.owLink = "item:" .. o.id
+	end
+	if r then
+		c.rw = Find.itemText(r.item) .. " " .. A.gain(r) .. " - " .. tostring(r.title or ("#" .. tostring(r.quest)))
+		c.rwLink = "item:" .. r.item
+	end
+	return c
+end
+
+function Find.ausrRowClick(row)
+	local r = row and row.reward
+	if not (r and r.quest) then return end
+	local ns = Find.ready()
+	if not ns then return end
+	local gid, err = Find.open(ns, "quest", r.quest)
+	if not gid then Find.fail(err, "Quest-Führung") end
+end
+
+function Find.ausrHover(self)
+	if not self.link then return end
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	if pcall(GameTooltip.SetHyperlink, GameTooltip, self.link) then GameTooltip:Show() else GameTooltip:Hide() end
+end
+
+Find.AUSR_X = { 8, 88, 288, 528 } -- linke Kante der vier Spalten
+Find.AUSR_W = { 76, 194, 234, 296 }
+
+function Find.ausrBuild()
+	if Find.ausrWin then return Find.ausrWin end
+	local f = CreateFrame("Frame", "SarevocSoftGuiderAusruestung", UIParent, "BasicFrameTemplateWithInset")
+	f:SetSize(850, 46 + #Find.A.SLOTS * 24 + 62)
+	f:SetPoint("CENTER")
+	f:SetFrameStrata("DIALOG")
+	f:SetClampedToScreen(true)
+	f:SetMovable(true)
+	f:EnableMouse(true)
+	f:RegisterForDrag("LeftButton")
+	f:SetScript("OnDragStart", f.StartMoving)
+	f:SetScript("OnDragStop", f.StopMovingOrSizing)
+	tinsert(UISpecialFrames, "SarevocSoftGuiderAusruestung") -- Esc schliesst
+	local title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	title:SetPoint("TOP", 0, -5)
+	title:SetText("Ausrüstung")
+	local heads = { "Platz", "Getragen", "Besser im Besitz", "Beste Questbelohnung" }
+	for i, h in ipairs(heads) do
+		local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		fs:SetPoint("TOPLEFT", 14 + Find.AUSR_X[i], -30)
+		fs:SetText(h)
+	end
+	f.rows = {}
+	for i = 1, #Find.A.SLOTS do
+		local r = CreateFrame("Button", nil, f)
+		r:SetSize(822, 24)
+		r:SetPoint("TOPLEFT", 14, -46 - (i - 1) * 24)
+		r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+		r:SetScript("OnClick", function(self) Find.ausrRowClick(self.data) end)
+		r.slotText = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		r.slotText:SetPoint("LEFT", Find.AUSR_X[1], 0)
+		r.slotText:SetWidth(Find.AUSR_W[1])
+		r.slotText:SetJustifyH("LEFT")
+		r.cell = {}
+		for k = 1, 3 do
+			local c = CreateFrame("Button", nil, r)
+			c:SetSize(Find.AUSR_W[k + 1], 24)
+			c:SetPoint("LEFT", Find.AUSR_X[k + 1], 0)
+			c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+			c.text:SetAllPoints()
+			c.text:SetJustifyH("LEFT")
+			if c.text.SetWordWrap then c.text:SetWordWrap(false) end
+			c:SetScript("OnEnter", Find.ausrHover)
+			c:SetScript("OnLeave", GameTooltip_Hide)
+			c:SetScript("OnClick", function(self) Find.ausrRowClick(self:GetParent().data) end)
+			r.cell[k] = c
+		end
+		f.rows[i] = r
+	end
+	f.status = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	f.status:SetPoint("BOTTOMLEFT", 14, 28)
+	f.status:SetWidth(820)
+	f.status:SetJustifyH("LEFT")
+	f.bank = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	f.bank:SetPoint("BOTTOMLEFT", 14, 12)
+	f.bank:SetWidth(820)
+	f.bank:SetJustifyH("LEFT")
+	f:SetScript("OnShow", function()
+		local st = Find.ausr
+		if not st.rows or GetTime() - st.stamp > Find.AUSR_WAIT then Find.ausrRequest(0) end
+	end)
+	f:Hide()
+	Find.ausrWin = f
+	return f
+end
+
+-- Tabelle fuellen: mit dem letzten Ergebnis, bis es eins gibt nur mit den getragenen Teilen.
+function Find.ausrFill()
+	local f = Find.ausrWin
+	if not (f and f:IsShown()) then return end
+	local st = Find.ausr
+	local rows = st.rows or Find.A.merge(Find.ausrEquipped(), {}, {})
+	for i, r in ipairs(f.rows) do
+		local d = rows[i]
+		r.data = d
+		if d then
+			local c = Find.ausrCells(d)
+			r.slotText:SetText(d.label)
+			local texts, links = { c.eq, c.ow, c.rw }, { c.eqLink, c.owLink, c.rwLink }
+			for k = 1, 3 do
+				r.cell[k].text:SetText(texts[k])
+				r.cell[k].link = links[k]
+			end
+			r:Show()
+		else
+			r:Hide()
+		end
+	end
+	local msg
+	if st.running then msg = "Rechnet im Hintergrund ..."
+	elseif st.noGear then msg = "Polestars Ausrüstungsdaten fehlen - Besitz und Belohnungen lassen sich nicht vergleichen."
+	elseif st.pending then msg = PENDING_HINT:gsub("^%s*%((.*)%)$", "%1") end
+	f.status:SetText(msg or "")
+	local seen = st.rows == nil or st.bankSeen
+	f.bank:SetText(seen and "" or "Bank noch nicht gesehen - einmal die Bank öffnen.")
+end
+
+function Find.ausrOpen()
+	local f = Find.ausrBuild()
+	if f:IsShown() then f:Hide(); return end
+	f:Show()
+	Find.ausrFill()
+end
+
+-- Die Figur im Knopf: Teile von DurabilityFrame nachgebaut (nur gelesen). Rueckgabe true, wenn gezeichnet.
+function Find.dollHide(btn)
+	for _, t in ipairs(btn.dollTex or {}) do t:Hide() end
+	if btn.dot then btn.dot:Hide() end
+	if btn.dotBg then btn.dotBg:Hide() end
+end
+
+function Find.dollDraw(btn)
+	local A, st = Find.A, Find.ausr
+	if not A then return false end
+	local d = st.doll
+	if not (d and d.ok) then
+		local ok, r = pcall(A.readDoll)
+		d = ok and r or nil
+		st.doll = d
+	end
+	btn.dollTex = btn.dollTex or {}
+	local drawn = false
+	local list = d and d.ok and A.scale(d, 24, 24) or nil
+	if list then
+		for i, e in ipairs(list) do
+			local t = btn.dollTex[i]
+			if not t then
+				t = btn:CreateTexture(nil, "OVERLAY")
+				btn.dollTex[i] = t
+			end
+			local p = e.part
+			t:ClearAllPoints()
+			t:SetPoint("TOPLEFT", btn, "TOPLEFT", 1 + e.x, -(1 + e.y))
+			t:SetSize(e.w, e.h)
+			pcall(function()
+				if p.atlas then
+					t:SetAtlas(p.atlas, false)
+				else
+					t:SetTexture(p.tex)
+					if p.coord then t:SetTexCoord(unpack(p.coord)) else t:SetTexCoord(0, 1, 0, 1) end
+				end
+			end)
+			t:SetSize(e.w, e.h)
+			if t.SetDesaturated then t:SetDesaturated(true) end
+			local c = A.partLit(p, st.lit) and A.GREEN or A.GREY
+			t:SetVertexColor(c[1], c[2], c[3])
+			t:Show()
+		end
+		for i = #list + 1, #btn.dollTex do btn.dollTex[i]:Hide() end
+		drawn = true
+	else
+		for _, t in ipairs(btn.dollTex) do t:Hide() end
+	end
+	-- Gruener Punkt rechts unten: Fund auf einem Platz ohne Figurenteil (ohne lesbare Figur: jeder Fund).
+	if not btn.dot then
+		btn.dotBg = btn:CreateTexture(nil, "OVERLAY", nil, 1)
+		btn.dotBg:SetSize(9, 9)
+		btn.dotBg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0)
+		btn.dotBg:SetColorTexture(0, 0, 0, 1)
+		btn.dot = btn:CreateTexture(nil, "OVERLAY", nil, 2)
+		btn.dot:SetSize(7, 7)
+		btn.dot:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+		btn.dot:SetColorTexture(Find.A.GREEN[1], Find.A.GREEN[2], Find.A.GREEN[3], 1)
+	end
+	local on = A.dotNeeded(st.lit, A.covered(d))
+	btn.dot:SetShown(on)
+	btn.dotBg:SetShown(on)
+	return drawn
+end
+
+-- Zusatzzeile im Tooltip des Knopfs.
+function Find.ausrTip()
+	local st = Find.ausr
+	if not st.rows then return "Die Suche nach Upgrades läuft noch.", 0.7, 0.7, 0.7 end
+	if #st.labels == 0 then return "Kein Upgrade gefunden", 0.7, 0.7, 0.7 end
+	return "Upgrade gefunden: " .. table.concat(st.labels, ", "), Find.A.GREEN[1], Find.A.GREEN[2], Find.A.GREEN[3]
 end
 
 ---------------------------------------------------------------------------
@@ -5311,6 +5726,7 @@ setup:SetScript("OnEvent", function(_, event, name)
 		hookQuestie()
 		registerSettings()
 		Find.stockInit()
+		pcall(Find.ausrInit)
 		C_Timer.After(15, startBookWatch)
 		C_Timer.After(8, Spec.notice)
 		C_Timer.After(5, function()

@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.5.0 - 2026-12-15
+- Ausrüstungsknopf: Ein Klick öffnet jetzt das Fenster "Ausrüstung" statt Chatzeilen und einer Führung. Je Platz (Kopf bis Fernkampf) steht dort das Getragene, das beste bessere Teil aus Taschen oder gemerkter Bank (mit "+X %") und die beste Questbelohnung, die auch das Teil im Besitz übertrifft, mit Quest. Teile zeigen beim Daraufzeigen ihren Tooltip, ein Klick auf eine Zeile mit Quest führt Polestar dorthin. Hat die Bank noch nie offen gestanden, steht eine Zeile darunter. Neue Datei Ausruestung.lua (Logik, im Paket).
+- Ausrüstungsknopf: Das Symbol ist eine kleine Kopie der Rüstungsfigur, die das Spiel bei beschädigter Ausrüstung zeigt, zur Laufzeit aus den Teilen von DurabilityFrame gelesen (es wird keine Grafik mitgeliefert, das Spielfenster bleibt unberührt). Teile grau, bei einem Fund grün; Plätze ohne Figurenteil (Hals, Rücken, Ringe, Schmuck) zünden einen grünen Punkt unten rechts. Der Tooltip nennt die Plätze ("Upgrade gefunden: Kopf, Ring") oder "Kein Upgrade gefunden". Lässt sich die Figur nicht lesen, bleibt das alte Symbol und nur der Punkt.
+- Die Daten rechnet der SoftGuider im Hintergrund: nur außerhalb des Kampfs, höchstens alle 30 Sekunden, die Quests in Häppchen von etwa 40 je Bild. Anstoß 10 Sekunden nach dem Einloggen und bei Ausrüstungswechsel, Stufenaufstieg, Bank schließen, Quest abgeben und Taschenänderung. Das Suchwort "gear" schreibt weiter wie bisher in den Chat.
+
+## 1.4.0 - 2026-12-15
+- Ausrüstungsbewertung ohne ForeverLevelingBiS: Neue Datei `Bewertung.lua` legt, wenn das Addon fehlt, einen Ersatz der Schnittstelle `ForeverLevelingBiS_API` (Fassung 2) an. Er rechnet mit den Gewichten und der Wertung von Polestar 0.4.5.2 (GPLv3, Gewichte von PoleSim und wowsims, MIT). Damit zeigt Polestar 0.5.0 die Zeile "Aufwertung / Abwertung" im Tooltip wieder, und `CompareToEquipped`, `IsUpgrade` und `RouteUpgrades` (Ausrüstungsknopf, Gear-Suche) gehen ohne ForeverLevelingBiS. Ist das echte Addon da, bleibt der Ersatz aus. Neu im Paket: `Bewertung.lua` und `THIRD-PARTY-NOTICES.md`. Nicht übernommen: Rassenmerkmale, eigene Gewichtsänderungen, Pawn-Skalen.
+
 ## 1.3.0 - 2026-12-15
 - Dungeon-Fenster: Neue Gruppe "Niedrigere Dungeons (unter deiner Stufe)" unten, anhakbar wie die anderen. Hinter jedem Dungeonnamen steht jetzt das Gebiet des Eingangs, zum Beispiel "Versunkener Tempel (Sümpfe des Elends)"; ohne bekannten Eingang steht nur der Name.
 - Knopfzeile: Der Knopf mit dem gelben "!" heißt jetzt "Meiste Erfahrung" und führt zur Quest in Reichweite (Log und annehmbare), die die meiste Erfahrung bringt; die besten drei stehen im Chat.
