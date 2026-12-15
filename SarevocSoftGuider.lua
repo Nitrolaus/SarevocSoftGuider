@@ -755,21 +755,25 @@ local function dungeonCandidates(p)
 	local ns = Polestar
 	local Dg = ns and ns.Dungeons
 	local DS = ns and ns.UI and ns.UI.DungeonsSection
-	local list, higher, bestOf = {}, {}, {}
-	if not (Dg and Dg.List and DS and DS.Choice and DS.Choice.has) then return list, higher, bestOf end
+	local list, higher, bestOf, lower = {}, {}, {}, {}
+	if not (Dg and Dg.List and DS and DS.Choice and DS.Choice.has) then return list, higher, bestOf, lower end
 	local lvl, side = p.level, p.code
 	for _, d in ipairs(Dg.List() or {}) do
 		local usable = d.kind ~= "raid" and d.minLevel and not (Dg.EnemyCapital and Dg.EnemyCapital(d.key, side))
 		local fits = usable and lvl >= dungeonFloor(d) and lvl <= (d.maxLevel or d.minLevel)
 		-- Ueber der Stufe (wer von Staerkeren mitgenommen wird): eigene Gruppe unten.
 		local above = usable and not fits and lvl < dungeonFloor(d)
-		if fits or above or DS.Choice.has(d.key) then
+		-- Unter der Stufe: letzte Gruppe, nur wer nicht ohnehin gewaehlt ist (der steht oben bei den passenden).
+		local below = usable and not fits and not above and not DS.Choice.has(d.key)
+		if fits or above or below or DS.Choice.has(d.key) then
 			-- Eigene Tabelle: Polestars Dungeon-Eintraege bleiben unveraendert.
 			bestOf[d.key] = (Dg.BestAt and Dg.BestAt(d.key)) or d.minLevel
-			if above then higher[#higher + 1] = d else list[#list + 1] = d end
+			if above then higher[#higher + 1] = d
+			elseif below then lower[#lower + 1] = d
+			else list[#list + 1] = d end
 		end
 	end
-	return list, higher, bestOf
+	return list, higher, bestOf, lower
 end
 
 -- Je Dungeon die Quests mit Kette, fuer die Sitzung gemerkt (Polestar entschluesselt nur eine Seite auf einmal).
@@ -1838,7 +1842,7 @@ end
 -- Polestars Dungeon-Uebersicht uebereinstimmt.
 ---------------------------------------------------------------------------
 
-local DROWS = 18 -- passende Dungeons, Zwischenzeile, Dungeons ueber der Stufe
+local DROWS = 26 -- passende Dungeons, Zwischenzeile, Dungeons ueber der Stufe, Zwischenzeile, Dungeons darunter
 local dungeonFrame
 
 local function makeDungeonFrame()
@@ -1974,13 +1978,13 @@ local function openDungeons()
 	end
 	local p = ns.Lookup.PlayerInfo()
 	local lvl, side = p.level, p.code
-	local list, higher, bestOf = dungeonCandidates(p)
+	local list, higher, bestOf, lower = dungeonCandidates(p)
 	table.sort(list, function(a, b)
 		local da, db2 = math.abs((bestOf[a.key] or lvl) - lvl), math.abs((bestOf[b.key] or lvl) - lvl)
 		if da ~= db2 then return da < db2 end
 		return tostring(a.name) < tostring(b.name)
 	end)
-	local none = #list == 0 and #higher == 0
+	local none = #list == 0 and #higher == 0 and #lower == 0
 	if #higher > 0 then
 		table.sort(higher, function(a, b)
 			if dungeonLow(a) ~= dungeonLow(b) then return dungeonLow(a) < dungeonLow(b) end
@@ -1988,6 +1992,15 @@ local function openDungeons()
 		end)
 		list[#list + 1] = { header = "Mit Stärkeren (über deiner Stufe)" }
 		for _, d in ipairs(higher) do list[#list + 1] = d end
+	end
+	if #lower > 0 then
+		-- Naechstniedrigere zuerst.
+		table.sort(lower, function(a, b)
+			if dungeonLow(a) ~= dungeonLow(b) then return dungeonLow(a) > dungeonLow(b) end
+			return tostring(a.name) < tostring(b.name)
+		end)
+		list[#list + 1] = { header = "Niedrigere Dungeons (unter deiner Stufe)" }
+		for _, d in ipairs(lower) do list[#list + 1] = d end
 	end
 	-- Offene Vorquests je Dungeon: nur beim Oeffnen des Fensters gezaehlt.
 	local shown, counts = {}, {}
@@ -2062,7 +2075,8 @@ local function openDungeons()
 			r.check:Show()
 			local q = d.quests or {}
 			local best = bestOf[d.key]
-			local text = d.name .. " - Stufe " .. dungeonLow(d) .. "-" .. (d.maxLevel or d.minLevel) .. " - "
+			local ent = d.entrance
+			local text = d.name .. ((ent and ent.map) and (" (" .. zoneName(ent.map) .. ")") or "") .. " - Stufe " .. dungeonLow(d) .. "-" .. (d.maxLevel or d.minLevel) .. " - "
 				.. (q[side] or 0) .. " Quests"
 				.. ((best and best ~= dungeonLow(d)) and (" - am besten ab " .. best) or "")
 			if dungeonDone[d.key] then
@@ -2369,6 +2383,80 @@ function Find.gear()
 			.. tostring(e.title or ("#" .. tostring(e.quest)))
 		if i == math.min(3, #picks) and pending then text = text .. PENDING_HINT end
 		say("important", text)
+	end
+	local gid, err = Find.open(ns, "quest", picks[1].quest)
+	if not gid then Find.fail(err, "Quest-Führung") end
+end
+
+-- Erfahrung einer Quest fuer den Charakter oder nil: bei einer Quest im Log die Zahl des Clients (wie Polestars
+-- Own.questXp, das lokal ist), sonst der Codex-Wert mal Levels.Share.
+function Find.questXp(ns, id, q, lvl, inLog)
+	if inLog and type(GetQuestLogRewardXP) == "function" then
+		local ok, n = pcall(GetQuestLogRewardXP, id)
+		if ok and type(n) == "number" and n > 0 then return n end
+	end
+	local xp = type(q) == "table" and q.xp
+	if type(xp) ~= "number" or xp <= 0 then return nil end
+	local Lv = ns.Levels
+	if Lv and Lv.Share and Lv.QuestLevel then
+		local okL, ql = pcall(Lv.QuestLevel, id)
+		local okS, share = pcall(Lv.Share, lvl, (okL and ql) or q.level or lvl)
+		if okS and type(share) == "number" then return math.floor(xp * share) end
+	end
+	return xp
+end
+
+-- Meiste Erfahrung: alle Quests im Log (gleich wo) und alle jetzt annehmbaren (Filter wie scanGear), die im
+-- Gebiet des Spielers beginnen (Gebietsregel wie survey: questMap); ohne bekanntes Gebiet nur das Log. Die mit der
+-- meisten Erfahrung zuerst; Polestar fuehrt zur besten.
+function Find.xp()
+	local ns = Find.ready()
+	if not ns then return end
+	local C, Lk, K = ns.Codex, ns.Lookup, ns.Compat
+	if not (C and C.Each and C.Quest and Lk and Lk.PlayerInfo and Lk.QuestBlock and K.IsQuestCompleted and K.IsOnQuest) then
+		say("important", "Quest-Daten fehlen - ohne sie geht die Suche nach der meisten Erfahrung nicht.")
+		return
+	end
+	local p = Lk.PlayerInfo()
+	local lvl = p.level or UnitLevel("player")
+	local c = col()
+	local okZ, here = pcall(function() return K.GetUnitZone and K.GetUnitZone("player") or nil end)
+	if not okZ then here = nil end
+	local ids, picks, checked, cut = {}, {}, 0, false
+	C.Each("quest", function(id) ids[#ids + 1] = id end)
+	for _, id in ipairs(ids) do
+		if checked >= SCAN_LIMIT then cut = true; break end
+		local q = C.Quest(id)
+		if type(q) == "table" and q.xp then
+			local inLog = K.IsOnQuest(id) and true or false
+			local inWindow = q.level and q.level <= lvl + 3 and q.level >= lvl - 8
+			if inLog or (here and inWindow) then checked = checked + 1 end
+			local ok = inLog
+			if not ok and here and inWindow then
+				ok = not q.unseen and not hidden(id)
+					and not K.IsQuestCompleted(id) and not Lk.QuestBlock(q, p)
+					and prereqsDone(q, K) and not waitsForBook(q, K)
+					and allowedClass(q, C, ns.Dungeons, p.code, c)
+					and questMap(q, C, Lk, p) == here
+			end
+			if ok then
+				local xp = Find.questXp(ns, id, q, lvl, inLog)
+				if xp then picks[#picks + 1] = { quest = id, title = q.title, xp = xp } end
+			end
+		end
+	end
+	if cut then say("all", "Suche nach " .. SCAN_LIMIT .. " geprüften Quests beendet.") end
+	if #picks == 0 then
+		say("important", "Keine Quest mit Erfahrung in diesem Gebiet oder im Log gefunden.")
+		return
+	end
+	table.sort(picks, function(a, b)
+		if a.xp ~= b.xp then return a.xp > b.xp end
+		return a.quest < b.quest
+	end)
+	for i = 1, math.min(3, #picks) do
+		local e = picks[i]
+		say("important", tostring(e.title or ("#" .. tostring(e.quest))) .. " - " .. e.xp .. " EP")
 	end
 	local gid, err = Find.open(ns, "quest", picks[1].quest)
 	if not gid then Find.fail(err, "Quest-Führung") end
@@ -3422,16 +3510,15 @@ function Find.zoneGuide(ns, word, arg)
 	return { title = Find.TITLE[word], steps = steps }
 end
 
--- Leder-Knopf: zuerst das Gebiet, sonst die bestehende Suche ueber alle Gebiete.
-function Find.leather()
+-- Leder-Knopf, Teil 1: Leder im Gebiet, in dem der Spieler steht (nicht im gefuehrten). Ohne Treffer kein Rueckfall.
+function Find.leatherHere()
 	local ns = Find.ready()
 	if not ns then return end
-	local zone = Find.zoneHere(ns)
-	local picks
-	if zone then picks = Find.get(ns, "skin" .. zone) end
+	local ok, zone = pcall(ns.Compat.GetUnitZone, "player")
+	if not (ok and zone) then say("important", "Gebiet nicht erkannt."); return end
+	local picks = Find.get(ns, "skin" .. zone)
 	if not picks then
-		say("important", "Hier" .. (zone and (" in " .. zoneName(zone)) or "") .. " gibt es nichts Häutbares für deine Kürschnerstufe - ich suche im besten Gebiet.")
-		Find.skin()
+		say("important", "In " .. zoneName(zone) .. " gibt es nichts zu häuten.")
 		return
 	end
 	local p = picks[1]
@@ -3439,6 +3526,85 @@ function Find.leather()
 	Find.stockSay(p.leather)
 	local gid, err = Find.open(ns, "sgfind", "skin" .. zone)
 	if not gid then Find.fail(err, "Leder-Suche") end
+end
+
+-- Fliegt der Spieler (Flugpunkt-Taxi oder eigenes Fliegen)?
+function Find.flying()
+	if UnitOnTaxi and UnitOnTaxi("player") then return true end
+	return (IsFlying and IsFlying()) and true or false
+end
+
+-- Die gewaehlte Suche ("here" oder "best") ausfuehren; im Flug erst nach der Landung (Pruefung je Sekunde, nach
+-- 10 Minuten still aufgegeben, eine neue Wahl ersetzt die wartende).
+function Find.leatherRun(which)
+	local function go()
+		if which == "best" then Find.skin() else Find.leatherHere() end
+	end
+	if Find.leatherTicker then Find.leatherTicker:Cancel(); Find.leatherTicker = nil end
+	if not Find.flying() then go(); return end
+	say("important", "Du fliegst gerade - ich suche, sobald du gelandet bist.")
+	local waited = 0
+	Find.leatherTicker = C_Timer.NewTicker(1, function(t)
+		waited = waited + 1
+		if Find.flying() then
+			if waited >= 600 then t:Cancel(); if Find.leatherTicker == t then Find.leatherTicker = nil end end
+			return
+		end
+		t:Cancel()
+		if Find.leatherTicker == t then Find.leatherTicker = nil end
+		local ok, err = pcall(go)
+		if not ok then say("error", "Leder-Suche ging nicht: " .. tostring(err)) end
+	end)
+end
+
+-- Leder-Knopf, Teil 2: kleines Menue unter dem Knopf. Zweiter Klick auf den Knopf, Esc oder eine Wahl schliesst es.
+function Find.leather(owner)
+	local f = Find.leatherMenu
+	if f and f:IsShown() and f.owner == owner then f:Hide(); return end
+	if not f then
+		f = CreateFrame("Frame", "SarevocSoftGuiderLeatherMenu", UIParent, "BackdropTemplate")
+		f:SetSize(250, 82)
+		f:SetFrameStrata("DIALOG")
+		f:SetClampedToScreen(true)
+		if f.SetBackdrop then
+			f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+				edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+			f:SetBackdropColor(0, 0, 0, 0.9)
+		end
+		tinsert(UISpecialFrames, "SarevocSoftGuiderLeatherMenu") -- Esc schliesst
+		f.here = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+		f.here:SetSize(234, 22)
+		f.here:SetPoint("TOP", 0, -8)
+		f.here:SetText("Hier im Gebiet")
+		f.here:SetScript("OnClick", function() f:Hide(); Find.leatherRun("here") end)
+		f.best = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+		f.best:SetSize(234, 22)
+		f.best:SetPoint("TOP", f.here, "BOTTOM", 0, -4)
+		f.best:SetText("Bestes Gebiet für meine Stufe")
+		f.best:SetScript("OnClick", function() f:Hide(); Find.leatherRun("best") end)
+		f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		f.hint:SetPoint("TOP", f.best, "BOTTOM", 0, -5)
+		f.hint:SetWidth(234)
+		Find.leatherMenu = f
+	end
+	-- Hat das Gebiet, in dem der Spieler steht, etwas zum Haeuten? Sonst ist "Hier im Gebiet" grau.
+	local hint
+	local ns = Find.ready()
+	local okZ, zone = false, nil
+	if ns then okZ, zone = pcall(ns.Compat.GetUnitZone, "player") end
+	if not (okZ and zone) then
+		hint = "Gebiet nicht erkannt"
+	else
+		local okG, picks = pcall(Find.get, ns, "skin" .. zone)
+		if not (okG and picks) then hint = "In " .. zoneName(zone) .. " gibt es nichts zu häuten" end
+	end
+	if hint then f.here:Disable() else f.here:Enable() end
+	f.hint:SetText(hint or "")
+	f:SetHeight(hint and 98 or 82)
+	f.owner = owner
+	f:ClearAllPoints()
+	if owner then f:SetPoint("TOP", owner, "BOTTOM", 0, -2) else f:SetPoint("CENTER") end
+	f:Show()
 end
 
 -- Kraeuter, Erz, Fischschwaerme.
@@ -3511,10 +3677,10 @@ end
 ---------------------------------------------------------------------------
 
 Find.BTN = {
-	{ key = "level", title = "Leveln",
-		tip = "Bestes Gebiet zum Leveln - allein oder mit Gruppe, je nach Modus. Öffnet es wie 'Gebiet prüfen'.",
+	{ key = "level", title = "Meiste Erfahrung",
+		tip = "Führt zur Quest in Reichweite, die die meiste Erfahrung bringt.",
 		-- Gelbes "!" der Questgeber (Spielbild seit jeher im Client), ganz, ohne Zuschnitt.
-		icon = function() return "Interface\\GossipFrame\\AvailableQuestIcon", true end, auto = Find.yes, run = function() Find.level() end },
+		icon = function() return "Interface\\GossipFrame\\AvailableQuestIcon", true end, auto = Find.yes, run = function() Find.xp() end },
 	{ key = "party", title = "Gruppe",
 		tip = "Führt zu einem Gruppenmitglied. Im selben Gebiet folgt Polestars Pfeil ihm, sonst führt Polestar zu der Stelle, an der es beim Klick war.",
 		-- Bild: das Portraet des ersten Mitglieds (wie in den Gruppenrahmen des Spiels), sonst das Fragezeichen.
@@ -3558,9 +3724,9 @@ Find.BTN = {
 			return (ok and t) or "Interface\\Icons\\Ability_Hunter_BeastTaming"
 		end,
 		run = function() Find.tame() end },
-	{ key = "skin", title = "Leder", tip = "Gute Stellen zum Kürschnern in diesem Gebiet; gibt es hier nichts, das beste Gebiet überall.",
+	{ key = "skin", title = "Leder", tip = "Öffnet ein Menü: Leder im Gebiet, in dem du stehst, oder das beste Gebiet für deine Stufe.",
 		icon = function() return Find.itemIcon(2318) end,
-		auto = function() return Find.skinSkill() ~= nil end, run = function() Find.leather() end },
+		auto = function() return Find.skinSkill() ~= nil end, run = function(owner) Find.leather(owner) end },
 	{ key = "herb", title = "Kräuter", tip = "Die dichtesten Fundstellen der Kräuter, die du pflücken kannst, in diesem Gebiet.",
 		icon = function() return Find.itemIcon(765) end,
 		auto = function() return Find.rank(182) > 0 end, run = function() Find.gather("herb") end },
@@ -4951,7 +5117,7 @@ local function buildSettings()
 	label("Knopfzeile (dieser Charakter)", 8, y, 400, "GameFontNormal")
 	y = y - 24
 	local autoTip = { title = "Automatisch nach Klasse und Berufen",
-		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe: Leveln, Flugmeister, Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz, Fischschwärme und Stoff, wenn dieser Charakter den Beruf hat, und zuletzt Gold, solange Platz ist. Ganz hinten steht immer der Knopf zum angewählten Gruppenmitglied. Ausgeschaltet wählst du die Knöpfe selbst.",
+		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe: Meiste Erfahrung, Flugmeister, Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz, Fischschwärme und Stoff, wenn dieser Charakter den Beruf hat, und zuletzt Gold, solange Platz ist. Ganz hinten steht immer der Knopf zum angewählten Gruppenmitglied. Ausgeschaltet wählst du die Knöpfe selbst.",
 		rec = "an" }
 	local autoHit = hitFrame(0, y, 690, autoTip)
 	label("Automatisch nach Klasse und Berufen", 36, y - 8, 400)

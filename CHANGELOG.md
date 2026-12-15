@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.3.0 - 2026-12-15
+- Dungeon-Fenster: Neue Gruppe "Niedrigere Dungeons (unter deiner Stufe)" unten, anhakbar wie die anderen. Hinter jedem Dungeonnamen steht jetzt das Gebiet des Eingangs, zum Beispiel "Versunkener Tempel (Sümpfe des Elends)"; ohne bekannten Eingang steht nur der Name.
+- Knopfzeile: Der Knopf mit dem gelben "!" heißt jetzt "Meiste Erfahrung" und führt zur Quest in Reichweite (Log und annehmbare), die die meiste Erfahrung bringt; die besten drei stehen im Chat.
+- Knopfzeile: Der Lederknopf öffnet ein Menü mit "Hier im Gebiet" (das Gebiet, in dem du stehst; gibt es dort nichts zu häuten, ist der Eintrag grau, kein stiller Rückfall mehr) und "Bestes Gebiet für meine Stufe". Beim Fliegen wartet die Suche, bis du gelandet bist.
+
 ## 1.2.5 - 2026-12-14
 - Knopfzeile: Der Knopf "Zum Gruppenmitglied im Ziel" ist jetzt immer da, nicht mehr nur in einer Gruppe. Ohne Gruppe meldet ein Klick im Chat, dass kein Gruppenmitglied da ist.
 
