@@ -1327,6 +1327,24 @@ end
 
 local focus = {} -- Questie-Fokus (siehe unten), hier oben, weil openZone den Fokus-Reiter schont
 
+-- Vorquest-Modus: gilt, bis der Spieler ihn selbst beendet (Gebiet, Solo, Gruppe, Dungeon, Reiter zu).
+-- Hilfsfunktionen haengen an focus (die Hauptdatei hat fast 200 locals). prequestGid gibt die Reiter-Kennung.
+function focus.prequestGid()
+	local k = db().prequest
+	if not k then return nil end
+	return "lookup/sgprequest/" .. k
+end
+
+function focus.prequestOn()
+	local gid = focus.prequestGid()
+	local E = Polestar and Polestar.Engine
+	if not (gid and E and E.GetTabs) then return false end
+	for _, t in ipairs(E.GetTabs()) do
+		if t.guideId == gid then return true end
+	end
+	return false
+end
+
 -- Beim Gebietswechsel: alle Reiter ausser dem Gebiets-Reiter (und dem Questie-Fokus-Reiter) schliessen;
 -- nicht leise, damit sie unter Polestars "Zuletzt geschlossen" wieder zu holen sind.
 -- all = true (Dungeon-Fuehrung): auch Polestar-Routen und der Questie-Fokus-Reiter gehen zu.
@@ -1343,7 +1361,8 @@ local function closeOtherTabs(keepGid, all)
 	for i = #tabs, 1, -1 do
 		local gid = tabs[i].guideId
 		local route = keepRoute and type(gid) == "string" and gid:sub(1, 7) ~= "lookup/"
-		if gid ~= keepGid and not (not all and focus.gid and gid == focus.gid) and not route then
+		local pre = not all and gid == focus.prequestGid()
+		if gid ~= keepGid and not (not all and focus.gid and gid == focus.gid) and not route and not pre then
 			E.CloseTab(i, false)
 			n = n + 1
 		end
@@ -1373,6 +1392,7 @@ end
 
 local function setDungeonOn(on)
 	db().dungeon = on and true or nil
+	if on then db().prequest = nil end -- ein Dungeon zu waehlen beendet den Vorquest-Modus
 	if modeRefresh then modeRefresh() end
 end
 
@@ -1403,7 +1423,8 @@ local function noneMessage()
 end
 
 local function openZone(map)
-	-- Ein Gebiet zu spielen beendet den Dungeon-Modus.
+	-- Ein Gebiet zu spielen beendet den Vorquest-Modus und den Dungeon-Modus.
+	db().prequest = nil
 	if dungeonOn() then setDungeonOn(false) end
 	-- Hat Polestar fuer dieses Gebiet schon eine Route offen, gilt die (die Route bleibt erhalten).
 	local E = Polestar.Engine
@@ -1481,11 +1502,11 @@ handleAddon = function(prefix, text, _, sender)
 			if K.UnitFullName then full, first = K.UnitFullName(u) end
 			local who = first or UnitName(u) or "?"
 			local c = col()
-			if c.leadAuto then
+			if c.leadAuto and not focus.prequestOn() then
 				if openZone(map) then
 					say("important", who .. " gibt das Gebiet vor: " .. zoneName(map) .. " - übernommen.")
 				end
-			elseif c.leadAsk then
+			elseif c.leadAsk or c.leadAuto then -- leadAuto landet hier nur im Vorquest-Modus: dann fragen
 				StaticPopup_Show("SAREVOCSOFTGUIDER_LEAD", who, zoneName(map), { map = map })
 			end
 			return
@@ -1800,6 +1821,7 @@ end
 
 -- Laeuft ein Gebiet, bleiben nur sein Reiter und der Questie-Fokus offen - auch nach Einloggen und Neuladen.
 local function closeForPlayed()
+	if focus.prequestOn() then return end -- Vorquest-Modus: nichts schliessen
 	local m = playedZone()
 	if not m then return end
 	local gid
@@ -1831,6 +1853,7 @@ end
 
 -- Fester Modus: nil = Automatik. apply() kuemmert sich selbst um die Kampfsperre.
 local function setMode(m)
+	db().prequest = nil -- Solo/Gruppe beendet den Vorquest-Modus
 	db().mode = m
 	lastState = nil
 	apply()
@@ -2052,6 +2075,7 @@ local function openDungeons()
 			ok, err = ns.Lookup.Guide("sgprequest", arg)
 		end
 		if ok then
+			db().prequest = arg -- Vorquest-Modus an, bis der Spieler ihn beendet
 			if ns.Set then pcall(ns.Set, "ui.shown", true) end
 			-- Wie ein Gebiet (openZone): Polestar-Routen bleiben offen, nur bei der Dungeon-Fuehrung gehen auch sie zu.
 			closeOtherTabs("lookup/sgprequest/" .. arg)
@@ -2101,6 +2125,21 @@ local function openDungeons()
 		else
 			r:Hide()
 		end
+	end
+	-- Breite nach der laengsten Zeile, damit keine Zeile umbricht (Ju, 15.12.2026): mindestens wie bisher (430),
+	-- hoechstens 1000. Zeile = Text + 60 (Haken links, Erledigt rechts), Fenster = Text + 90.
+	local widest = 430
+	for _, r in ipairs(f.rows) do
+		if r:IsShown() then
+			local ok, w = pcall(r.text.GetUnboundedStringWidth, r.text)
+			if ok and type(w) == "number" and w > widest then widest = w end
+		end
+	end
+	widest = math.min(math.ceil(widest) + 6, 1000)
+	f:SetWidth(widest + 90)
+	for _, r in ipairs(f.rows) do
+		r:SetWidth(widest + 60)
+		r.text:SetWidth(widest)
 	end
 	f.empty:SetShown(none)
 	updateButtons()
@@ -2185,7 +2224,15 @@ function Find.open(ns, kind, id, index, keep)
 	local gid, err = try()
 	if not gid and err == "tabs" and S().closeTabs and not keep then
 		local E = ns.Engine
-		if E and E.GetTabs and E.CloseTab then pcall(function() E.CloseTab(#E.GetTabs(), false) end) end
+		if E and E.GetTabs and E.CloseTab then
+			pcall(function()
+				-- den letzten Reiter schliessen, der nicht der Vorquest-Reiter ist
+				local tabs, pg = E.GetTabs(), focus.prequestGid()
+				for i = #tabs, 1, -1 do
+					if not (pg and tabs[i].guideId == pg) then E.CloseTab(i, false); break end
+				end
+			end)
+		end
 		gid, err = try()
 	end
 	if not gid then return nil, err end
@@ -4735,19 +4782,38 @@ function Find.bestFor(list, level)
 	return bid, blv
 end
 
+-- Munitionsart der Waffe im Fernkampfplatz (18): "arrow", "bullet" oder nil plus Grund fuer die Meldung.
+-- Ingo (Jaeger) bekam am 15.12.2026 "keine Fernkampfwaffe": die alte Fassung fragte nur das globale
+-- GetItemInfoInstant mit dem Link. Jetzt C_Item zuerst, Item-ID vor Link, Rueckfall ueber den Unterklassennamen.
+function Find.rangedKind()
+	local okID, itemID = pcall(GetInventoryItemID, "player", 18)
+	local okL, link = pcall(GetInventoryItemLink, "player", 18)
+	local ref = (okID and type(itemID) == "number" and itemID) or (okL and type(link) == "string" and link) or nil
+	if not ref then return nil, "Fernkampfplatz leer" end
+	local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+	local classID, subID, subName
+	if fn then
+		local ok, _, _, sub, _, _, cls, sid = pcall(fn, ref)
+		if ok then classID, subID, subName = cls, sid, sub end
+	end
+	if classID == 2 then
+		if subID == 2 or subID == 18 then return "arrow" end
+		if subID == 3 then return "bullet" end
+	end
+	local s = type(subName) == "string" and subName:lower() or ""
+	local bows = s:find("bogen", 1, true) or (type(subName) == "string" and subName:find("ögen", 1, true))   -- lower() fasst Umlaute nicht sicher an
+	if bows or s:find("bow", 1, true) or s:find("armbr", 1, true) then return "arrow" end
+	if s:find("schuss", 1, true) or s:find("gun", 1, true) then return "bullet" end
+	return nil, tostring(subName or "unbekannt") .. ", Klasse " .. tostring(classID) .. "/" .. tostring(subID)
+end
+
 function Find.ammo()
 	local ns = Find.ready()
 	if not ns then return end
-	local okL, link = pcall(GetInventoryItemLink, "player", 18)
-	local kind
-	if okL and link then
-		local okI, _, _, _, _, _, classID, subID = pcall(GetItemInfoInstant, link)
-		if okI and classID == 2 then
-			if subID == 2 or subID == 18 then kind = "arrow" elseif subID == 3 then kind = "bullet" end
-		end
-	end
+	local okK, kind, why = pcall(Find.rangedKind)
+	if not okK then kind, why = nil, "Abfrage fehlgeschlagen" end
 	if not kind then
-		say("important", "Keine Fernkampfwaffe, die Munition braucht.")
+		say("important", "Keine Fernkampfwaffe, die Munition braucht (" .. tostring(why or "?") .. ").")
 		return
 	end
 	local id, lv = Find.bestFor(Find.AMMO[kind], UnitLevel("player") or 1)
@@ -5122,13 +5188,15 @@ local function waitForWindow()
 	local function tidy()
 		tries = tries + 1
 		local d = db()
-		if not d.recheck and not dungeonOn() and not playedZone() and tries < 15 then
+		local waitPre = d.prequest and not focus.prequestOn()
+		if (waitPre or (not d.recheck and not dungeonOn() and not playedZone())) and tries < 15 then
 			C_Timer.After(2, tidy)
 			return
 		end
+		if waitPre then d.prequest = nil end -- Reiter kam nicht zurueck: Modus aufgeben
 		tidyAtLogin()
 		-- Neu-laden-Knopf: nach dem Neuladen das Gebiet neu pruefen.
-		if dungeonOn() then
+		if dungeonOn() or focus.prequestOn() then
 			d.recheck = nil
 		elseif d.recheck then
 			d.recheck = nil

@@ -1,5 +1,16 @@
 # Änderungen
 
+## 1.5.3 - 2026-12-15
+- Munition für Jäger: Der Knopf erkennt Bogen, Armbrust und Schusswaffe jetzt sicher (er fragte das Spiel auf einem Weg, den WoW Forever nicht zuverlässig beantwortet). Findet er trotzdem keine passende Waffe, nennt die Meldung den Grund, etwa "Fernkampfplatz leer" oder die Waffenart.
+
+## 1.5.2 - 2026-12-15
+- Dungeon-Fenster: Das Fenster richtet seine Breite nach der längsten Zeile, damit keine Zeile mehr umbricht (mindestens so breit wie bisher, höchstens 1000 Punkte).
+
+## 1.5.1 - 2026-12-15
+- Vorquests: Der Reiter mit den Vorquests bleibt jetzt offen, bis du ihn selbst beendest - mit "Gebiet prüfen", "Nächstes Gebiet", "Solo spielen", "Gruppe", einem Dungeon oder indem du den Reiter schließt. Neuladen, Einloggen, der Neu-laden-Knopf und Gebietswechsel lassen ihn stehen.
+- Vorquests: Gibt der Gruppenführer ein Gebiet vor, während der Vorquest-Reiter offen ist, fragt der SoftGuider nach, auch bei "Vorgabe ohne Frage übernehmen", und wechselt nicht von allein.
+- Vorquests: Die Suchknöpfe öffnen ihre Reiter neben dem Vorquest-Reiter; sind alle sechs Plätze belegt, geht ein anderer Reiter zu, nie der der Vorquests.
+
 ## 1.5.0 - 2026-12-15
 - Ausrüstungsknopf: Ein Klick öffnet jetzt das Fenster "Ausrüstung" statt Chatzeilen und einer Führung. Je Platz (Kopf bis Fernkampf) steht dort das Getragene, das beste bessere Teil aus Taschen oder gemerkter Bank (mit "+X %") und die beste Questbelohnung, die auch das Teil im Besitz übertrifft, mit Quest. Teile zeigen beim Daraufzeigen ihren Tooltip, ein Klick auf eine Zeile mit Quest führt Polestar dorthin. Hat die Bank noch nie offen gestanden, steht eine Zeile darunter. Neue Datei Ausruestung.lua (Logik, im Paket).
 - Ausrüstungsknopf: Das Symbol ist eine kleine Kopie der Rüstungsfigur, die das Spiel bei beschädigter Ausrüstung zeigt, zur Laufzeit aus den Teilen von DurabilityFrame gelesen (es wird keine Grafik mitgeliefert, das Spielfenster bleibt unberührt). Teile grau, bei einem Fund grün; Plätze ohne Figurenteil (Hals, Rücken, Ringe, Schmuck) zünden einen grünen Punkt unten rechts. Der Tooltip nennt die Plätze ("Upgrade gefunden: Kopf, Ring") oder "Kein Upgrade gefunden". Lässt sich die Figur nicht lesen, bleibt das alte Symbol und nur der Punkt.
