@@ -777,6 +777,7 @@ local function dungeonCandidates(p)
 end
 
 local focus = {} -- Questie-Fokus und Hilfen der Vorquest-Reiter; hier oben, weil prequestGuide sie braucht
+local Hand = {} -- Abgaberunde (Planer sghandin); der Code steht vor Find.BTN, hier oben, weil openZone und activeTask sie brauchen
 
 -- Je Dungeon die Quests mit Kette, fuer die Sitzung gemerkt (Polestar entschluesselt nur eine Seite auf einmal).
 -- { { id, title, faction, chain = { ids } } ... }; leer, solange Polestars Dungeon-Teil nicht geladen ist.
@@ -1359,7 +1360,8 @@ local function zoneOfGuide(gid)
 	local m = gid:match("^lookup/sgzone/(%d+)$")
 	if m then return tonumber(m), true end
 	-- Reiter des Suchfelds sind keine Polestar-Route: sonst hielte "Gebiet pruefen" das Gebiet fuer belegt.
-	if gid:sub(1, 14) == "lookup/sgfind/" or gid:sub(1, 12) == "lookup/zone/" or gid:sub(1, 13) == "lookup/quest/" then return nil end
+	if gid:sub(1, 14) == "lookup/sgfind/" or gid:sub(1, 12) == "lookup/zone/" or gid:sub(1, 13) == "lookup/quest/"
+		or gid:sub(1, 16) == "lookup/sghandin/" then return nil end
 	local G = Polestar.Guides
 	local g = G and G.Get and G.Get(gid)
 	return g and tonumber(g.zone) or nil, false
@@ -1442,6 +1444,8 @@ function focus.activeTask()
 	if not (E and E.GetTabs) then return nil end
 	local ok, tabs, active = pcall(E.GetTabs)
 	if not (ok and type(tabs) == "table" and type(active) == "number") then return nil end
+	local hi = Hand.index(tabs) -- laeuft eine Abgaberunde, zaehlt sie immer als gewaehlte Aufgabe
+	if hi then return hi, tabs[hi] end
 	local t = tabs[active]
 	local gid = type(t) == "table" and t.guideId
 	if type(gid) ~= "string" or gid:sub(1, 14) == "lookup/sgzone/" then return nil end
@@ -1495,7 +1499,7 @@ end
 
 local function setDungeonOn(on)
 	db().dungeon = on and true or nil
-	if on then db().prequest = nil end -- ein Dungeon zu waehlen beendet den Vorquest-Modus
+	if on then db().prequest = nil; Hand.stop(true) end -- ein Dungeon zu waehlen beendet den Vorquest-Modus und die Abgaberunde
 	if modeRefresh then modeRefresh() end
 end
 
@@ -1528,6 +1532,7 @@ end
 local function openZone(map)
 	-- Ein Gebiet zu spielen beendet den Vorquest-Modus und den Dungeon-Modus.
 	db().prequest = nil
+	Hand.stop(true) -- ein Gebiet zu spielen beendet auch die Abgaberunde
 	if dungeonOn() then setDungeonOn(false) end
 	-- Hat Polestar fuer dieses Gebiet schon eine Route offen, gilt die (die Route bleibt erhalten).
 	local E = Polestar.Engine
@@ -2008,6 +2013,7 @@ end
 -- Fester Modus: nil = Automatik. apply() kuemmert sich selbst um die Kampfsperre.
 local function setMode(m)
 	db().prequest = nil -- Solo/Gruppe beendet den Vorquest-Modus
+	Hand.stop(true) -- und die Abgaberunde
 	db().mode = m
 	lastState = nil
 	apply()
@@ -2222,6 +2228,7 @@ local function openDungeons()
 		table.sort(keys)
 		local arg = table.concat(keys, ",")
 		setDungeonOn(false)
+		Hand.stop(true) -- Vorquests beenden eine laufende Abgaberunde
 		focus.preState = {} -- neuer Reiter: der erste Blick merkt sich die Zustaende nur, meldet nichts
 		local ok, err = ns.Lookup.Guide("sgprequest", arg)
 		if not ok and err == "tabs" and S().closeTabs then
@@ -3881,6 +3888,420 @@ function Find.cloth()
 end
 
 ---------------------------------------------------------------------------
+-- Abgaberunde (Knopf "Abgeben", Planer "sghandin"): alle abgabebereiten Quests im Log, eine Station je NPC, in der
+-- kuerzesten offenen Tour ab dem Spieler. Gespeichert in SarevocSoftGuiderCharDB.handin = { stations = { { questId, ... }, ... } }
+-- (Reihenfolge der Tour); der Planer baut den Reiter daraus, auch nach /reload. Die Runde gilt als gewaehlte Aufgabe
+-- (focus.activeTask), bis alles abgegeben ist oder ein anderer Knopf oder Modus gewaehlt wird. Die Rechnung ist still.
+---------------------------------------------------------------------------
+
+Hand.ID = "runde"
+Hand.GID = "lookup/sghandin/runde"
+Hand.BIG = 1e6 -- Sekunden fuer "Weg unbekannt"
+
+-- TOUR BEGIN
+-- Offene Tour ab dem Spieler: d0[i] = Kosten Spieler -> i, d[i][j] = Kosten i -> j, n Stationen.
+-- Bis 12 Stationen exakt (Held-Karp), darueber naechster zuerst plus 2-opt und Or-opt.
+-- Gibt die Reihenfolge (Liste der Stationsnummern) und die Gesamtkosten zurueck. Rein, ohne Spiel-Aufrufe.
+Hand.tour = function(d0, d, n)
+	local BIG = 1e9
+	local function c0(i) return d0[i] or BIG end
+	local function c(i, j)
+		local r = d[i]
+		return r and r[j] or BIG
+	end
+	if n <= 0 then return {}, 0 end
+	if n == 1 then return { 1 }, c0(1) end
+	if n <= 12 then
+		local p = {}
+		for j = 1, n do p[j] = 2 ^ (j - 1) end
+		local full = 2 ^ n - 1
+		local dp, par = {}, {}
+		for j = 1, n do dp[p[j] * n + j] = c0(j) end
+		for mask = 1, full do
+			for j = 1, n do
+				local cur = dp[mask * n + j]
+				if cur and math.floor(mask / p[j]) % 2 == 1 then
+					for k = 1, n do
+						if math.floor(mask / p[k]) % 2 == 0 then
+							local idx = (mask + p[k]) * n + k
+							local v = cur + c(j, k)
+							if not dp[idx] or v < dp[idx] then
+								dp[idx] = v
+								par[idx] = j
+							end
+						end
+					end
+				end
+			end
+		end
+		local bj, bv
+		for j = 1, n do
+			local v = dp[full * n + j]
+			if v and (not bv or v < bv) then bj, bv = j, v end
+		end
+		local order, mask, j = {}, full, bj
+		for pos = n, 1, -1 do
+			order[pos] = j
+			local pj = par[mask * n + j]
+			mask = mask - p[j]
+			j = pj
+		end
+		return order, bv
+	end
+	-- Naechster zuerst
+	local order, left, at = {}, {}, nil
+	for i = 1, n do left[i] = true end
+	for _ = 1, n do
+		local bi, bd
+		for i = 1, n do
+			if left[i] then
+				local dd = at and c(at, i) or c0(i)
+				if not bd or dd < bd then bi, bd = i, dd end
+			end
+		end
+		order[#order + 1] = bi
+		left[bi] = nil
+		at = bi
+	end
+	local function cost(o)
+		local t = c0(o[1])
+		for i = 2, #o do t = t + c(o[i - 1], o[i]) end
+		return t
+	end
+	local best = cost(order)
+	local EPS = 1e-9
+	local rounds = 0
+	local improved = true
+	while improved and rounds < 60 do
+		improved = false
+		rounds = rounds + 1
+		-- 2-opt: ein Stueck i..j umdrehen
+		for i = 1, n - 1 do
+			for j = i + 1, n do
+				local cand = {}
+				for k = 1, i - 1 do cand[#cand + 1] = order[k] end
+				for k = j, i, -1 do cand[#cand + 1] = order[k] end
+				for k = j + 1, n do cand[#cand + 1] = order[k] end
+				local v = cost(cand)
+				if v < best - EPS then order, best, improved = cand, v, true end
+			end
+		end
+		-- Or-opt: ein Stueck von 1 bis 3 Stationen an eine andere Stelle setzen
+		for len = 1, 3 do
+			for i = 1, n - len + 1 do
+				local seg, rest = {}, {}
+				for k = i, i + len - 1 do seg[#seg + 1] = order[k] end
+				for k = 1, n do
+					if k < i or k >= i + len then rest[#rest + 1] = order[k] end
+				end
+				for pos = 0, #rest do
+					if pos ~= i - 1 then
+						local cand = {}
+						for k = 1, pos do cand[#cand + 1] = rest[k] end
+						for k = 1, len do cand[#cand + 1] = seg[k] end
+						for k = pos + 1, #rest do cand[#cand + 1] = rest[k] end
+						local v = cost(cand)
+						if v < best - EPS then order, best, improved = cand, v, true; break end
+					end
+				end
+				if improved then break end
+			end
+			if improved then break end
+		end
+	end
+	return order, best
+end
+-- TOUR END
+
+-- Gespeicherte Runde, wenn es eine gibt.
+function Hand.state()
+	local h = db().handin
+	if type(h) == "table" and type(h.stations) == "table" then return h end
+	return nil
+end
+
+-- Nummer des Runden-Reiters in `tabs`, wenn eine Runde gespeichert und ihr Reiter offen ist.
+function Hand.index(tabs)
+	if not Hand.state() or type(tabs) ~= "table" then return nil end
+	for i, t in ipairs(tabs) do
+		if type(t) == "table" and t.guideId == Hand.GID then return i end
+	end
+	return nil
+end
+
+function Hand.on()
+	local E = Polestar and Polestar.Engine
+	if not (E and E.GetTabs) then return false end
+	local ok, tabs = pcall(E.GetTabs)
+	return ok and Hand.index(tabs) ~= nil
+end
+
+-- Runde beenden: Speicher leeren, laufende Rechnung abbrechen, auf Wunsch den Reiter schliessen.
+function Hand.stop(closeTab)
+	local had = Hand.state() ~= nil
+	if not (had or Hand.job) then return end
+	Hand.job = nil
+	db().handin = nil
+	Hand.cache = nil
+	if not closeTab then return end
+	local E = Polestar and Polestar.Engine
+	if not (E and E.GetTabs and E.CloseTab) then return end
+	local ok, tabs = pcall(E.GetTabs)
+	if not (ok and type(tabs) == "table") then return end
+	for i = #tabs, 1, -1 do
+		if tabs[i].guideId == Hand.GID then pcall(E.CloseTab, i, false) end
+	end
+end
+
+-- Nach einem Symbolknopf (nicht Abgeben): oeffnete er eine andere Fuehrung, ist die Runde zu Ende.
+function Hand.afterButton()
+	if not (Hand.state() or Hand.job) then return end
+	local E = Polestar and Polestar.Engine
+	local ok, tabs, active = false, nil, nil
+	if E and E.GetTabs then ok, tabs, active = pcall(E.GetTabs) end
+	if not (ok and type(tabs) == "table") then return end
+	local mine = Hand.index(tabs)
+	local t = type(active) == "number" and tabs[active]
+	if mine and not (t and t.guideId == Hand.GID) then
+		Hand.stop(true)
+	elseif not mine then
+		Hand.stop(false)
+	end
+end
+
+-- Nach Abgabe oder Abbruch einer Quest: ist keine Quest der Runde mehr im Log, ist die Runde fertig.
+function Hand.after()
+	local h = Hand.state()
+	local K = Polestar and Polestar.Compat
+	if not (h and K and K.IsOnQuest) then return end
+	for _, ids in ipairs(h.stations) do
+		for _, id in ipairs(ids) do
+			if K.IsOnQuest(id) then return end
+		end
+	end
+	say("important", "Abgaberunde fertig.")
+	Hand.stop(true)
+end
+
+-- Der Abgabe-Schritt einer Quest im Log: gibt das turnin-Ziel zurueck, sonst nil und den Grund ("dungeon", "ort").
+function Hand.turnin(rec, from)
+	local Lk = Polestar and Polestar.Lookup
+	if not (type(rec) == "table" and Lk and Lk.QuestStep) then return nil, "ort" end
+	local ok, step = pcall(Lk.QuestStep, rec, from, { direct = true, inLog = true })
+	if not (ok and type(step) == "table") then return nil, "ort" end
+	local goal
+	for _, g in ipairs(step.goals or {}) do
+		if g.t == "turnin" then goal = g end
+	end
+	if not (goal and goal.map and goal.x and goal.y) then return nil, "ort" end
+	if goal.group then return nil, "dungeon" end
+	local okM, info = pcall(C_Map.GetMapInfo, goal.map)
+	if okM and type(info) == "table" and info.mapType == 4 then return nil, "dungeon" end
+	return goal
+end
+
+-- Alle abgabebereiten Quests im Log: gibt Stationen { key, place, name, quests, goals }, die ausgelassenen
+-- { title, why } und die Zahl der bereiten Quests zurueck; nil, wenn Polestar noch nicht bereit ist.
+function Hand.collect(from)
+	local ns = Polestar
+	local C, K = ns and ns.Codex, ns and ns.Compat
+	if not (C and K and C.Quest and K.GetLogQuests and K.IsQuestReadyForTurnIn) then return nil end
+	if C.Load then C.Load() end
+	local stations, byKey, left, ready = {}, {}, {}, 0
+	for _, id in ipairs(K.GetLogQuests()) do
+		if K.IsQuestReadyForTurnIn(id) and not (K.IsQuestFailed and K.IsQuestFailed(id)) then
+			ready = ready + 1
+			local rec = C.Quest(id)
+			local title = (K.GetQuestTitle and K.GetQuestTitle(id)) or (type(rec) == "table" and rec.title) or ("Quest " .. id)
+			local goal, why = Hand.turnin(rec, from)
+			if goal then
+				local key = goal.npc and ("n" .. goal.npc) or goal.object and ("o" .. goal.object)
+					or (goal.map .. ":" .. goal.x .. ":" .. goal.y)
+				local st = byKey[key]
+				if not st then
+					st = { key = key, place = { map = goal.map, x = goal.x, y = goal.y, f = goal.f },
+						name = goal.npcName or goal.objName, quests = {} }
+					byKey[key] = st
+					stations[#stations + 1] = st
+				end
+				st.quests[#st.quests + 1] = id
+			else
+				left[#left + 1] = { title = title, why = why }
+			end
+		end
+	end
+	return stations, left, ready
+end
+
+-- Tooltip: wie viele Quests bereit sind und an wie vielen Stationen (alle 5 Sekunden neu).
+function Hand.tipExtra()
+	local now = GetTime()
+	if not (Hand.cache and now - Hand.cache.at < 5) then
+		local ns = Polestar
+		local from = ns and ns.PlayerPoint and ns.PlayerPoint()
+		local ok, stations, left, ready = pcall(Hand.collect, from)
+		if not (ok and stations) then return "Polestar ist noch nicht bereit." end
+		local n = 0
+		for _, st in ipairs(stations) do n = n + #st.quests end
+		Hand.cache = { at = now, n = n, m = #stations, ready = ready, left = #left }
+	end
+	local c = Hand.cache
+	local text
+	if c.n == 0 then
+		text = c.ready > 0 and "Keine Quest mit bekanntem Abgabeort außerhalb von Dungeons bereit." or "Keine Quest zum Abgeben bereit."
+	else
+		text = c.n .. (c.n == 1 and " Quest" or " Quests") .. " bereit, "
+			.. c.m .. (c.m == 1 and " Station." or " Stationen.")
+	end
+	if Hand.state() then text = text .. " Eine Runde läuft." end
+	return text, 0.6, 0.9, 0.6
+end
+
+-- Die Reihenfolge steht fest: speichern, Reiter oeffnen.
+function Hand.finish(ns, stations, order)
+	local saved = {}
+	for _, i in ipairs(order) do
+		local ids = {}
+		for _, id in ipairs(stations[i].quests) do ids[#ids + 1] = id end
+		saved[#saved + 1] = ids
+	end
+	db().prequest = nil -- die Runde beendet den Vorquest-Modus
+	db().handin = { stations = saved }
+	local gid, err = Find.open(ns, "sghandin", Hand.ID)
+	if not gid then
+		db().handin = nil
+		Find.fail(err, "Abgaberunde")
+	end
+end
+
+-- Knopf "Abgeben": sammeln, Kostentabelle in Haeppchen ueber mehrere Bilder fuellen (still), Tour loesen, Reiter oeffnen.
+function Hand.start()
+	local ns = Find.ready()
+	if not ns then return end
+	if Hand.job then return end -- es rechnet schon
+	local from = ns.PlayerPoint and ns.PlayerPoint()
+	local ok, stations, left, ready = pcall(Hand.collect, from)
+	if not ok then
+		say("error", "Abgeben ging nicht (" .. tostring(stations) .. ").")
+		return
+	end
+	if not stations then
+		say("error", "Polestar ist noch nicht bereit.")
+		return
+	end
+	if #left > 0 then
+		local names = {}
+		for i, e in ipairs(left) do
+			if i <= 5 then
+				names[#names + 1] = e.title .. (e.why == "dungeon" and " (Abgabe im Dungeon)" or " (Abgabeort unbekannt)")
+			end
+		end
+		local more = #left > 5 and (" und " .. (#left - 5) .. " weitere") or ""
+		say("important", "Abgaberunde ohne: " .. table.concat(names, ", ") .. more .. ".")
+	elseif #stations == 0 then
+		say("important", "Keine Quest zum Abgeben bereit.")
+	end
+	local n = #stations
+	if n == 0 then return end
+	if n == 1 then
+		Hand.finish(ns, stations, { 1 })
+		return
+	end
+	local BIG = Hand.BIG
+	local job = { n = n, d0 = {}, d = {}, k = 0, total = n + n * (n - 1) }
+	for i = 1, n do job.d[i] = {} end
+	Hand.job = job
+	local function cell(k)
+		if k <= n then
+			local s = stations[k].place
+			local okT, v = pcall(ns.TravelCost, nil, s)
+			if not (okT and type(v) == "number") then
+				local okD, w = false, nil
+				if from and ns.DirectTravelCost then okD, w = pcall(ns.DirectTravelCost, from, s) end
+				v = (okD and type(w) == "number") and w or BIG
+			end
+			job.d0[k] = v
+		else
+			local m = k - n - 1
+			local i = math.floor(m / (n - 1)) + 1
+			local j = m % (n - 1) + 1
+			if j >= i then j = j + 1 end
+			local a, b = stations[i].place, stations[j].place
+			local okT, v = pcall(ns.TravelCost, a, b)
+			if not (okT and type(v) == "number") then
+				local okD, w = pcall(ns.DirectTravelCost, a, b)
+				v = (okD and type(w) == "number") and w or BIG
+			end
+			job.d[i][j] = v
+		end
+	end
+	local function pump()
+		if Hand.job ~= job then return end -- abgebrochen (anderer Knopf oder Modus)
+		local t0 = debugprofilestop and debugprofilestop() or nil
+		local cnt = 0
+		repeat
+			job.k = job.k + 1
+			local okC, err = pcall(cell, job.k)
+			if not okC then
+				Hand.job = nil
+				say("error", "Abgaberunde ging nicht (" .. tostring(err) .. ").")
+				return
+			end
+			cnt = cnt + 1
+		until job.k >= job.total or (t0 and debugprofilestop() - t0 > 3) or (not t0 and cnt >= 4)
+		if job.k < job.total then
+			C_Timer.After(0, pump)
+			return
+		end
+		Hand.job = nil
+		local okS, order = pcall(Hand.tour, job.d0, job.d, n)
+		if not (okS and type(order) == "table" and #order == n) then
+			say("error", "Abgaberunde ging nicht (" .. tostring(order) .. ").")
+			return
+		end
+		Hand.finish(ns, stations, order)
+	end
+	C_Timer.After(0, pump)
+end
+
+-- Planer "sghandin": je Station ein Schritt mit den Abgabe-Zielen, in der gespeicherten Reihenfolge. Quests, die nicht
+-- mehr im Log oder nicht mehr abgabebereit sind, fallen weg (auch aus dem Speicher); bleibt nichts, gibt es keinen Reiter.
+function Hand.guide()
+	local ns = Polestar
+	local C, K = ns and ns.Codex, ns and ns.Compat
+	local h = Hand.state()
+	if not h then return nil, "noguide" end
+	if not (C and K and C.Quest and K.IsQuestReadyForTurnIn) then return nil, "missing" end
+	local from = ns.PlayerPoint and ns.PlayerPoint()
+	local steps, kept = {}, {}
+	for _, ids in ipairs(h.stations) do
+		local goals, keep, titles, name = {}, {}, {}, nil
+		for _, id in ipairs(ids) do
+			if K.IsQuestReadyForTurnIn(id) and not (K.IsQuestFailed and K.IsQuestFailed(id)) then
+				local g = Hand.turnin(C.Quest(id), from)
+				if g then
+					goals[#goals + 1] = g
+					keep[#keep + 1] = id
+					titles[#titles + 1] = g.title or ("Quest " .. id)
+					name = name or g.npcName or g.objName
+				end
+			end
+		end
+		if #goals > 0 then
+			kept[#kept + 1] = keep
+			steps[#steps + 1] = { title = name or "Abgabe", goals = goals, note = table.concat(titles, ", ") .. "." }
+			from = { map = goals[1].map, x = goals[1].x, y = goals[1].y, f = goals[1].f }
+		end
+	end
+	if #steps == 0 then return nil, "noguide" end
+	h.stations = kept
+	for i, s in ipairs(steps) do
+		s.note = "Station " .. i .. " von " .. #steps .. ": " .. s.note
+	end
+	return { title = "Abgaberunde: " .. #steps .. (#steps == 1 and " Station" or " Stationen"), steps = steps }
+end
+
+---------------------------------------------------------------------------
 -- Die Knopfliste, die Auswahl je Charakter und die Reihe in der Leiste
 ---------------------------------------------------------------------------
 
@@ -3889,6 +4310,11 @@ Find.BTN = {
 		tip = "Führt zur Quest in Reichweite, die die meiste Erfahrung bringt.",
 		-- Gelbes "!" der Questgeber (Spielbild seit jeher im Client), ganz, ohne Zuschnitt.
 		icon = function() return "Interface\\GossipFrame\\AvailableQuestIcon", true end, auto = Find.yes, run = function() Find.xp() end },
+	{ key = "handin", title = "Abgeben",
+		tip = "Sammelt alle Quests im Log, die du abgeben kannst, und führt dich in der kürzesten Reihenfolge von Abgabeort zu Abgabeort. Nicht dabei: Abgaben in einem Dungeon oder Raid und Quests ohne bekannten Abgabeort. Die Runde bleibt, bis alles abgegeben ist oder du einen anderen Knopf oder Modus wählst; abgegeben wird ganz normal über Polestar.",
+		tipExtra = function() return Hand.tipExtra() end,
+		-- Gelbes "?" der Questabgabe (Spielbild seit jeher im Client), ganz, ohne Zuschnitt.
+		icon = function() return "Interface\\GossipFrame\\ActiveQuestIcon", true end, auto = Find.yes, run = function() Hand.start() end },
 	{ key = "party", title = "Gruppe",
 		tip = "Führt zu einem Gruppenmitglied. Im selben Gebiet folgt Polestars Pfeil ihm, sonst führt Polestar zu der Stelle, an der es beim Klick war.",
 		-- Bild: das Portraet des ersten Mitglieds (wie in den Gruppenrahmen des Spiels), sonst das Fragezeichen.
@@ -4033,6 +4459,7 @@ end
 function Find.runBtn(b, owner)
 	local ok, err = pcall(b.run, owner)
 	if not ok then say("error", Find.btnTitle(b) .. " ging nicht: " .. tostring(err)) end
+	if b.key ~= "handin" then Hand.afterButton() end
 end
 
 -- Die Reihe neu belegen: Symbole, Tooltips, unbenutzte Plaetze verstecken.
@@ -5343,14 +5770,16 @@ local function waitForWindow()
 		tries = tries + 1
 		local d = db()
 		local waitPre = d.prequest and not focus.prequestOn()
-		if (waitPre or (not d.recheck and not dungeonOn() and not playedZone())) and tries < 15 then
+		local waitHand = d.handin and not Hand.on() -- Polestar holt den Runden-Reiter erst einige Sekunden nach dem Einloggen zurueck
+		if ((waitPre or waitHand) or (not d.recheck and not dungeonOn() and not playedZone())) and tries < 15 then
 			C_Timer.After(2, tidy)
 			return
 		end
 		if waitPre then d.prequest = nil end -- Reiter kam nicht zurueck: Modus aufgeben
+		if waitHand then d.handin = nil end -- ebenso die Abgaberunde
 		tidyAtLogin()
 		-- Neu-laden-Knopf: nach dem Neuladen das Gebiet neu pruefen.
-		if dungeonOn() or focus.prequestOn() then
+		if dungeonOn() or focus.prequestOn() or Hand.on() then
 			d.recheck = nil
 		elseif d.recheck then
 			d.recheck = nil
@@ -5930,12 +6359,14 @@ setup:RegisterEvent("QUEST_ACCEPTED")
 setup:RegisterEvent("QUEST_REMOVED")
 setup:SetScript("OnEvent", function(_, event, name)
 	if event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN" or event == "QUEST_REMOVED" then refreshZoneTab() end
+	if event == "QUEST_TURNED_IN" or event == "QUEST_REMOVED" then C_Timer.After(1.5, Hand.after) end
 	if event == "ADDON_LOADED" and name == "SarevocSoftGuider" then
 		if Polestar and Polestar.Lookup and Polestar.Lookup.RegisterPlanner then
 			Polestar.Lookup.RegisterPlanner("sgzone", zoneGuide)
 			Polestar.Lookup.RegisterPlanner(DUNGEON_PLANNER, dungeonGuide)
 			Polestar.Lookup.RegisterPlanner("sgprequest", prequestGuide)
 			Polestar.Lookup.RegisterPlanner("sgfind", Find.guide)
+			Polestar.Lookup.RegisterPlanner("sghandin", Hand.guide)
 		end
 	elseif event == "PLAYER_LOGIN" then
 		if originalActive() then

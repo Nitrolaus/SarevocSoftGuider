@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.6.0 - 2026-12-16
+- Neuer Knopf "Abgeben" (gelbes "?", in der Knopfzeile direkt nach "Meiste Erfahrung"): Ein Klick sammelt alle Quests im Log, die du abgeben kannst, und führt dich in der kürzesten Reihenfolge von Abgabeort zu Abgabeort (eine Station je NPC, offene Tour ab deiner Stelle; bis 12 Stationen exakt, darüber nächster zuerst mit Verbesserung). Der Reiter "Abgaberunde" zeigt je Station die Quests, abgegeben wird ganz normal über Polestar.
+- Abgaberunde: Nicht dabei sind Abgaben in einem Dungeon oder Raid, Quests ohne bekannten Abgabeort und gescheiterte Quests; der Chat nennt sie in einer Zeile. Die Rechnung läuft still in kleinen Häppchen über mehrere Bilder, ohne Chatzeilen und ohne Ruckeln. Der Tooltip zeigt, wie viele Quests an wie vielen Stationen bereit sind.
+- Abgaberunde: Die Runde zählt als gewählte Aufgabe (keine Gebiet-Vorschläge, keine Gebiet-Übernahme ohne Frage) und bleibt auch nach Neuladen und Einloggen, bis alle Quests der Runde abgegeben sind oder du einen anderen Knopf, "Gebiet prüfen", "Nächstes Gebiet", "Solo spielen", "Gruppe", einen Dungeon oder Vorquests wählst. Dann geht der Reiter zu.
+- Die Knopfzeile hat höchstens 10 Plätze; bei Jägern kann dadurch hinten ein Knopf der Automatik entfallen (von Hand wählbar auf der Einstellungsseite).
+
 ## 1.5.4 - 2026-12-16
 - Gebiet-Frage: Hast du gerade eine Aufgabe gewählt (Quest abgeben, Vorquests, ein Knopf der Leiste), zeigt die Frage einen dritten Knopf "Aufgabe weitermachen" - dann bleibt die Aufgabe offen und kein Reiter geht zu.
 - Gewählte Aufgabe bleibt, bis du sie selbst beendest: Beim Reisen kommt kein Gebiet-Hinweis mehr, nach dem Einloggen und Neuladen geht ihr Reiter nicht zu, eine Gebiet-Vorgabe des Gruppenleiters wird nur nach Frage übernommen, und "Gebiet prüfen" fragt auch bei passendem Gebiet erst nach ("Gebiet öffnen" oder "Aufgabe weitermachen").
