@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.7.0 - 2026-12-16
+- Der Knopf Flugmeister öffnet jetzt ein Menü (zweiter Klick oder Esc schließt es). Oben steht "Nächster Flugmeister hier" - das tut, was der Knopf bisher sofort tat. Darunter stehen die Flugpunkte, die dir noch fehlen, auf deinem Kontinent, nächste zuerst, mit Gebiet und Reisezeit. Ein Klick auf eine Zeile führt dich dorthin, damit du den Flugpunkt entdeckst (etwa im Brachland).
+- Flugmeister-Menü: Die Reisezeiten rechnet der SoftGuider still nacheinander im Hintergrund (bis dahin steht "..."), danach ordnet sich die Liste neu. Mehr als 10 Einträge scrollen mit dem Mausrad. Die unterste Zeile "Anderer Kontinent" wechselt der Reihe nach durch die Kontinente, die Polestar kennt.
+- Flugmeister-Menü: Polestar weiß erst von den fehlenden Flugpunkten eines Kontinents, wenn du dort einmal die Flugkarte bei einem Flugmeister geöffnet hast; bis dahin steht ein Hinweis statt der Liste. Das Suchwort "flug" führt weiter sofort zum nächsten Flugmeister.
+
 ## 1.6.1 - 2026-12-16
 - Abgaberunde: Die Runde plant sich jetzt selbst neu. Nach jeder Abgabe (oder jedem Abbruch), bei der noch Quests der Runde übrig sind, rechnet sie die Reihenfolge still ab der Stelle, an der du gerade stehst, und baut den offenen Reiter an Ort und Stelle neu (kein zweiter Reiter, er springt nicht nach vorn). Das behebt den Fall, dass dich die Runde nach der ersten Abgabe in der Burg zu einer weit entfernten Station schickte, obwohl die zweite Abgabe gleich nebenan war.
 - Abgaberunde: Wird unterwegs oder durch eine Abgabe (Questkette) eine Quest abgabebereit, die noch nicht in der Runde steht, kommt sie dazu (Prüfung bei QUEST_LOG_UPDATE, höchstens einmal je Sekunde). Das Neuplanen schreibt nichts in den Chat; "Abgaberunde fertig." kommt wie bisher, wenn nichts mehr offen ist.

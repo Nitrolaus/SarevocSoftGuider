@@ -15,7 +15,8 @@
 -- 9. Knopfzeile: bis zu 10 Symbolknoepfe unter den Modusknoepfen (Leveln, Flugmeister, Gasthaus, Ausruestung,
 --    Klassenquest, Leder, Kraeuter, Erz, Fischschwaerme, Stoff, Gold), je Charakter automatisch nach Klasse und Berufen
 --    oder von Hand gewaehlt (Einstellungsseite, SarevocSoftGuiderCharDB.iconBar). Das Suchfeld kennt dazu leveln, klasse, kraeuter,
---    erz, fisch und stoff.
+--    erz, fisch und stoff. Der Knopf Flugmeister oeffnet ein Menue: der naechste Flugmeister im Gebiet und alle
+--    Flugpunkte, die dem Charakter fehlen (nach Reisezeit, je Kontinent), ein Klick fuehrt hin.
 -- 10. Bestand und Gruppe: bei jedem Bankabruf wird gemerkt, was lagert (SarevocSoftGuiderDB.stock, gilt bis zum naechsten
 --    Abruf); Leder, Kraeuter, Erz, Stoff, Freitext und Ausruestung nennen den Bestand. Knopf "Gruppe": zu einem Gruppenmitglied reisen.
 -- 11. Jaeger: Knoepfe Munition (beste Munition zur Waffe und Stufe), Tierfutter (zu Diaet und Stufe des Tiers) und
@@ -4405,8 +4406,8 @@ Find.BTN = {
 		need = IsInGroup, icon = function() return Find.QMARK end, auto = IsInGroup,
 		portrait = function() return Find.members()[1] end,
 		run = function(owner) Find.party(owner) end },
-	{ key = "flight", title = "Flugmeister", tip = "Führt zum nächsten Flugmeister in diesem Gebiet.",
-		icon = function() return 132057 end, auto = Find.yes, run = function() Find.service("flight") end },
+	{ key = "flight", title = "Flugmeister", tip = "Öffnet ein Menü: oben der nächste Flugmeister in diesem Gebiet, darunter jeder Flugpunkt, der dir noch fehlt - nächste zuerst, mit Gebiet und Reisezeit. Ein Klick auf eine Zeile führt dich hin; die unterste Zeile wechselt den Kontinent.",
+		icon = function() return 132057 end, auto = Find.yes, run = function(owner) Find.flightMenu(owner) end },
 	{ key = "inn", title = "Gasthaus", tip = "Führt zum nächsten Gasthaus in diesem Gebiet.",
 		icon = function() return Find.itemIcon(6948) end, auto = Find.yes, run = function() Find.service("inn") end },
 	{ key = "gear", title = "Ausrüstung",
@@ -5401,6 +5402,336 @@ function Find.party(owner)
 end
 
 ---------------------------------------------------------------------------
+-- Flugmeister-Menue: oben der naechste Flugmeister im Gebiet, darunter alle Flugpunkte, die dem Charakter noch fehlen
+-- (nach Reisezeit), mit Wechsel des Kontinents. Die reinen Helfer stehen zwischen den Marken (Test: tmp/ssg-flug-test.py).
+---------------------------------------------------------------------------
+
+-- FLUGLISTE BEGIN
+Find.CONT = { [0] = "Östliche Königreiche", [1] = "Kalimdor", [530] = "Scherbenwelt", [571] = "Nordend" }
+
+-- Reisezeit als Text: nil leer, "pending" drei Punkte, sonst "unter 1 min" oder "ca. N min".
+function Find.flyTime(secs)
+	if secs == nil then return "" end
+	if secs == "pending" then return "..." end
+	if type(secs) ~= "number" then return "" end
+	if secs < 60 then return "unter 1 min" end
+	return "ca. " .. math.floor(secs / 60 + 0.5) .. " min"
+end
+
+-- Sortiert list (Eintraege mit c, wx, wy, secs, name) an Ort und Stelle: bekannte Zeit zuerst (aufsteigend), dann
+-- Luftlinie zum Spieler (nur auf dessen Kontinent pc), dann Name.
+function Find.flySort(list, pc, wx, wy)
+	local keys = {}
+	for _, e in ipairs(list) do
+		local d = math.huge
+		if e.c == pc and wx and wy and e.wx and e.wy then
+			local dx, dy = e.wx - wx, e.wy - wy
+			d = math.sqrt(dx * dx + dy * dy)
+		end
+		keys[e] = d
+	end
+	table.sort(list, function(a, b)
+		local sa, sb = a.secs, b.secs
+		if (sa ~= nil) ~= (sb ~= nil) then return sa ~= nil end
+		if sa and sb and sa ~= sb then return sa < sb end
+		local da, db = keys[a], keys[b]
+		if da ~= db then return da < db end
+		return tostring(a.name) < tostring(b.name)
+	end)
+	return list
+end
+
+-- Index der Zeile in rows (Gebietsquellen), die zu entry gehoert: erst Flugzeile mit gleichem Namen, dann gleiche Karte
+-- und fast gleiche Stelle. Nur fuehrbare Flugzeilen.
+function Find.flyIndex(rows, entry)
+	if type(rows) ~= "table" or type(entry) ~= "table" then return nil end
+	for i, r in ipairs(rows) do
+		if r.type == "flight" and r.guideable and r.label == entry.name then return i end
+	end
+	local ex, ey = entry.x, entry.y
+	if not ex and entry.node then ex, ey = entry.node.x, entry.node.y end
+	if ex and ey then
+		for i, r in ipairs(rows) do
+			if r.type == "flight" and r.guideable and r.map == entry.map and r.x and r.y
+				and math.abs(r.x - ex) + math.abs(r.y - ey) < 0.01 then
+				return i
+			end
+		end
+	end
+	return nil
+end
+
+-- Der naechste Kontinent nach c in der sortierten Liste conts (springt vom letzten zum ersten); nil unter zwei.
+function Find.flyNextCont(conts, c)
+	if type(conts) ~= "table" or #conts < 2 then return nil end
+	for i, v in ipairs(conts) do
+		if v == c then return conts[i % #conts + 1] end
+	end
+	return conts[1]
+end
+-- FLUGLISTE END
+
+function Find.flyContName(c)
+	return Find.CONT[c] or ("Kontinent " .. tostring(c))
+end
+
+-- Kontinente, die in Polestars Reisedaten vorkommen, sortiert.
+function Find.flyConts(ns)
+	local conts, seen = {}, {}
+	local ok, data = pcall(ns.Nav.GetTravelData)
+	if ok and type(data) == "table" and type(data.taxi) == "table" then
+		for _, n in pairs(data.taxi) do
+			local c = type(n) == "table" and n.c
+			if c ~= nil and not seen[c] then seen[c] = true; conts[#conts + 1] = c end
+		end
+	end
+	table.sort(conts)
+	return conts
+end
+
+-- Zeichnet Kopf, Zeilen, Statustext und Kontinentknopf neu und passt die Hoehe an.
+function Find.flightRefresh(f)
+	local list, status = f.list or {}, f.status
+	local N = 10
+	f.head:SetText(f.cont ~= nil and ("Noch nicht entdeckt - " .. Find.flyContName(f.cont) .. " (nächste zuerst)") or "Noch nicht entdeckt")
+	local n = status and 0 or math.min(#list, N)
+	local maxOff = math.max(0, #list - N)
+	if (f.offset or 0) > maxOff then f.offset = maxOff end
+	if (f.offset or 0) < 0 then f.offset = 0 end
+	for i = 1, N do
+		local row = f.rows[i]
+		local e = (not status) and list[(f.offset or 0) + i] or nil
+		if e then
+			row.entry = e
+			row.name:SetText(tostring(e.name))
+			row.zone:SetText(tostring(e.zone or ""))
+			row.time:SetText(Find.flyTime(e.secsDone and e.secs or "pending"))
+			if e.secsDone and e.secs == nil then row.time:SetText("") end
+			row:Show()
+		else
+			row.entry = nil
+			row:Hide()
+		end
+	end
+	local body = status and 54 or (n * 20)
+	if status then f.status_fs:SetText(status); f.status_fs:Show() else f.status_fs:Hide() end
+	local more = (not status) and #list > N
+	if more then f.more:SetText("Mausrad: " .. (#list - N) .. " weitere"); f.more:Show() else f.more:Hide() end
+	local h = 54 + body + (more and 16 or 0) + 8
+	local nxt = Find.flyNextCont(f.conts or {}, f.cont)
+	if nxt then
+		f.contBtn.fs:SetText("Anderer Kontinent: " .. Find.flyContName(nxt))
+		f.contBtn:Show()
+		h = h + 26
+	else
+		f.contBtn:Hide()
+	end
+	f:SetHeight(h)
+end
+
+-- Baut die Liste fuer f.cont neu (neue Tabelle) und rechnet die Reisezeiten nacheinander im Hintergrund.
+function Find.flightBuild(f)
+	f.gen = (f.gen or 0) + 1
+	local gen = f.gen
+	f.list, f.status, f.offset = {}, nil, 0
+	local ns = Find.ready()
+	local nav = ns and ns.Nav
+	if not (nav and nav.UnknownTaxiOn) then
+		f.status = "Polestars Reisedaten fehlen."
+		Find.flightRefresh(f)
+		return
+	end
+	local out = {}
+	pcall(nav.UnknownTaxiOn, f.cont, out)
+	local list = {}
+	for _, node in ipairs(out) do
+		local name = node.name
+		if type(nav.travel) == "table" and nav.travel.TaxiName then
+			local okN, short = pcall(nav.travel.TaxiName, node, true)
+			if okN and short then name = short end
+		end
+		list[#list + 1] = { node = node, name = name or "?", map = node.map, zone = node.map and zoneName(node.map) or "",
+			c = node.c, wx = node.wx, wy = node.wy, x = node.x, y = node.y }
+	end
+	if #list == 0 then
+		local okS, seenT = pcall(nav.GetTaxiSeen)
+		local seen = okS and type(seenT) == "table" and seenT[f.cont]
+		local cn = Find.flyContName(f.cont)
+		if seen then
+			f.status = "Auf " .. cn .. " kennst du alle Flugpunkte."
+		else
+			f.status = "Öffne auf " .. cn .. " einmal die Flugkarte bei einem Flugmeister - erst dann weiß Polestar, welche Flugpunkte dir fehlen."
+		end
+		Find.flightRefresh(f)
+		return
+	end
+	local okP, pc, pwx, pwy = pcall(ns.Compat.GetPlayerWorldPosition)
+	if not okP then pc, pwx, pwy = nil, nil, nil end
+	Find.flySort(list, pc, pwx, pwy)
+	f.list = list
+	Find.flightRefresh(f)
+	local i = 0
+	local function step()
+		if f.gen ~= gen or not f:IsShown() then return end
+		i = i + 1
+		local e = list[i]
+		if not e then
+			Find.flySort(list, pc, pwx, pwy)
+			Find.flightRefresh(f)
+			return
+		end
+		local okT, secs = pcall(ns.TravelCost, nil, { map = e.node.map, x = e.node.x, y = e.node.y, f = e.node.f }, true)
+		e.secs = (okT and type(secs) == "number") and secs or nil
+		e.secsDone = true
+		Find.flightRefresh(f)
+		C_Timer.After(0.05, step)
+	end
+	C_Timer.After(0.05, step)
+end
+
+-- Klick auf eine Zeile: Menue zu, Gebietsquellen holen, Flugpunkt finden und fuehren.
+function Find.flightGo(entry)
+	local ns = Find.ready()
+	if not ns then return end
+	local okR, rows = pcall(ns.Lookup.Sources, "zone", entry.map)
+	local idx = okR and Find.flyIndex(rows, entry) or nil
+	if not idx then
+		say("important", "Zu " .. tostring(entry.name) .. " gibt es keine Führung.")
+	else
+		local gid, err = Find.open(ns, "zone", entry.map, idx)
+		if gid then
+			say("important", "Neuer Flugpunkt " .. tostring(entry.name) .. " (" .. tostring(entry.zone) .. "): Polestar führt dich hin.")
+		else
+			Find.fail(err, "Flugpunkt-Suche")
+		end
+	end
+	pcall(Hand.afterButton)
+end
+
+-- Knopf Flugmeister: Menue unter dem Knopf. Zweiter Klick auf den Knopf, Esc oder eine Wahl schliesst es.
+function Find.flightMenu(owner)
+	local f = Find.flightMenuFrame
+	if f and f:IsShown() and f.owner == owner then f:Hide(); return end
+	local function guard(fn)
+		return function(...)
+			local ok, err = pcall(fn, ...)
+			if not ok then say("error", "Flugmeister ging nicht: " .. tostring(err)) end
+		end
+	end
+	if not f then
+		f = CreateFrame("Frame", "SarevocSoftGuiderFlightMenu", UIParent, "BackdropTemplate")
+		f:SetSize(330, 120)
+		f:SetFrameStrata("DIALOG")
+		f:SetClampedToScreen(true)
+		f:EnableMouse(true)
+		f:EnableMouseWheel(true)
+		if f.SetBackdrop then
+			f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+				edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+			f:SetBackdropColor(0, 0, 0, 0.9)
+		end
+		tinsert(UISpecialFrames, "SarevocSoftGuiderFlightMenu") -- Esc schliesst
+		f.near = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+		f.near:SetSize(314, 22)
+		f.near:SetPoint("TOP", 0, -8)
+		f.near:SetText("Nächster Flugmeister hier")
+		f.near:SetScript("OnClick", guard(function()
+			f:Hide()
+			Find.service("flight")
+			pcall(Hand.afterButton)
+		end))
+		f.head = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		f.head:SetPoint("TOPLEFT", 10, -38)
+		f.head:SetWidth(310)
+		f.head:SetJustifyH("LEFT")
+		if f.head.SetWordWrap then f.head:SetWordWrap(false) end
+		f.rows = {}
+		for i = 1, 10 do
+			local row = CreateFrame("Button", nil, f)
+			row:SetHeight(20)
+			row:SetPoint("TOPLEFT", 8, -54 - (i - 1) * 20)
+			row:SetPoint("TOPRIGHT", -8, -54 - (i - 1) * 20)
+			row:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+			row.name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+			row.name:SetPoint("LEFT", 4, 0)
+			row.name:SetWidth(122)
+			row.name:SetJustifyH("LEFT")
+			if row.name.SetWordWrap then row.name:SetWordWrap(false) end
+			row.zone = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+			row.zone:SetPoint("LEFT", 130, 0)
+			row.zone:SetWidth(116)
+			row.zone:SetJustifyH("LEFT")
+			if row.zone.SetWordWrap then row.zone:SetWordWrap(false) end
+			row.time = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+			row.time:SetPoint("RIGHT", -4, 0)
+			row.time:SetWidth(60)
+			row.time:SetJustifyH("RIGHT")
+			row.time:SetTextColor(0.55, 1, 0.55)
+			row:SetScript("OnClick", guard(function(self)
+				local e = self.entry
+				if not e then return end
+				f:Hide()
+				Find.flightGo(e)
+			end))
+			-- Mausrad auch ueber einer Zeile: an das Menue weitergeben.
+			row:EnableMouseWheel(true)
+			row:SetScript("OnMouseWheel", function(_, delta)
+				local fn = f:GetScript("OnMouseWheel")
+				if fn then fn(f, delta) end
+			end)
+			f.rows[i] = row
+		end
+		f.status_fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		f.status_fs:SetPoint("TOPLEFT", 10, -56)
+		f.status_fs:SetWidth(310)
+		f.status_fs:SetJustifyH("LEFT")
+		f.status_fs:SetJustifyV("TOP")
+		f.more = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+		f.more:SetPoint("BOTTOM", 0, 34)
+		f.contBtn = CreateFrame("Button", nil, f)
+		f.contBtn:SetSize(314, 20)
+		f.contBtn:SetPoint("BOTTOM", 0, 8)
+		f.contBtn:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+		f.contBtn.fs = f.contBtn:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+		f.contBtn.fs:SetAllPoints()
+		f.contBtn.fs:SetTextColor(0.5, 0.8, 1)
+		f.contBtn:SetScript("OnClick", guard(function()
+			local nxt = Find.flyNextCont(f.conts or {}, f.cont)
+			if nxt then
+				f.cont = nxt
+				Find.flightBuild(f)
+			end
+		end))
+		f:SetScript("OnMouseWheel", function(self, delta)
+			if self.status then return end
+			self.offset = (self.offset or 0) - delta
+			Find.flightRefresh(self)
+		end)
+		f:SetScript("OnHide", function(self) self.gen = (self.gen or 0) + 1 end)
+		Find.flightMenuFrame = f
+	end
+	f.owner = owner
+	f:ClearAllPoints()
+	if owner then f:SetPoint("TOP", owner, "BOTTOM", 0, -2) else f:SetPoint("CENTER") end
+	local ns = Find.ready()
+	f.conts = {}
+	f.cont = nil
+	if ns and ns.Nav and ns.Nav.GetTravelData then
+		f.conts = Find.flyConts(ns)
+		if ns.Compat and ns.Compat.GetPlayerWorldPosition then
+			local okP, pc = pcall(ns.Compat.GetPlayerWorldPosition)
+			if okP then f.cont = pc end
+		end
+		local has = false
+		for _, v in ipairs(f.conts) do if v == f.cont then has = true end end
+		if not has then f.cont = f.conts[1] end
+	end
+	f:Show()
+	local ok, err = pcall(Find.flightBuild, f)
+	if not ok then say("error", "Flugmeister ging nicht: " .. tostring(err)) end
+end
+
+---------------------------------------------------------------------------
 -- Jaeger: Munition, Tierfutter und Zaehmen. Die Knoepfe belegen nur bei Jaegern einen Platz.
 ---------------------------------------------------------------------------
 
@@ -6267,7 +6598,7 @@ local function buildSettings()
 	label("Knopfzeile (dieser Charakter)", 8, y, 400, "GameFontNormal")
 	y = y - 24
 	local autoTip = { title = "Automatisch nach Klasse und Berufen",
-		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe: Meiste Erfahrung, Flugmeister, Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz, Fischschwärme und Stoff, wenn dieser Charakter den Beruf hat, und zuletzt Gold, solange Platz ist. Ganz hinten steht immer der Knopf zum angewählten Gruppenmitglied. Ausgeschaltet wählst du die Knöpfe selbst.",
+		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe: Meiste Erfahrung, Flugmeister (öffnet ein Menü mit dem nächsten Flugmeister und allen Flugpunkten, die dir noch fehlen), Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz, Fischschwärme und Stoff, wenn dieser Charakter den Beruf hat, und zuletzt Gold, solange Platz ist. Ganz hinten steht immer der Knopf zum angewählten Gruppenmitglied. Ausgeschaltet wählst du die Knöpfe selbst.",
 		rec = "an" }
 	local autoHit = hitFrame(0, y, 690, autoTip)
 	label("Automatisch nach Klasse und Berufen", 36, y - 8, 400)
