@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.5.4 - 2026-12-16
+- Gebiet-Frage: Hast du gerade eine Aufgabe gewählt (Quest abgeben, Vorquests, ein Knopf der Leiste), zeigt die Frage einen dritten Knopf "Aufgabe weitermachen" - dann bleibt die Aufgabe offen und kein Reiter geht zu.
+- Gewählte Aufgabe bleibt, bis du sie selbst beendest: Beim Reisen kommt kein Gebiet-Hinweis mehr, nach dem Einloggen und Neuladen geht ihr Reiter nicht zu, eine Gebiet-Vorgabe des Gruppenleiters wird nur nach Frage übernommen, und "Gebiet prüfen" fragt auch bei passendem Gebiet erst nach ("Gebiet öffnen" oder "Aufgabe weitermachen").
+- Vorquests: Ist bei einem Dungeon die letzte offene Vorquest erledigt, erscheint grün in der Bildschirmmitte "Vorquests erledigt" (mit Ton und Chatzeile), und der Reiter führt dich zum Geber der Dungeon-Quest. Sind alle Dungeon-Quests im Log, meldet er "bereit - du kannst loslegen" und zeigt am Ende den Schritt "Bereit: <Dungeon>" mit dem Weg zum Eingang; der Reiter bleibt, bis du ihn schließt.
+
 ## 1.5.3 - 2026-12-15
 - Munition für Jäger: Der Knopf erkennt Bogen, Armbrust und Schusswaffe jetzt sicher (er fragte das Spiel auf einem Weg, den WoW Forever nicht zuverlässig beantwortet). Findet er trotzdem keine passende Waffe, nennt die Meldung den Grund, etwa "Fernkampfplatz leer" oder die Waffenart.
 

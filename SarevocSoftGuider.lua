@@ -776,6 +776,8 @@ local function dungeonCandidates(p)
 	return list, higher, bestOf, lower
 end
 
+local focus = {} -- Questie-Fokus und Hilfen der Vorquest-Reiter; hier oben, weil prequestGuide sie braucht
+
 -- Je Dungeon die Quests mit Kette, fuer die Sitzung gemerkt (Polestar entschluesselt nur eine Seite auf einmal).
 -- { { id, title, faction, chain = { ids } } ... }; leer, solange Polestars Dungeon-Teil nicht geladen ist.
 local prequestCache = {}
@@ -867,7 +869,66 @@ local function prequestLine(e)
 	for _, t in ipairs(e.targets) do
 		parts[#parts + 1] = "\"" .. t.title .. "\" (" .. t.dungeonName .. ")"
 	end
+	if e.dungeonQuest then return "Dungeon-Quest annehmen: " .. table.concat(parts, ", ") .. "." end
 	return "Vorquest für " .. table.concat(parts, ", ") .. "."
+end
+
+-- Zustand je Dungeon fuer den Vorquest-Reiter: "open" (Vorquests offen), "take" (Kette fertig, Dungeon-Quest
+-- noch abzuholen), "later" (Dungeon-Quest erst ab hoeherer Stufe), "ready" (Dungeon-Quests im Log), sonst nil.
+-- Gibt zurueck: { [key] = { name, state, takes = { quest }, laters = { quest } } }. Meldet beim Wechsel einmal:
+-- open -> take "Vorquests erledigt", open/take -> ready "bereit". Der erste Blick auf einen Dungeon merkt sich
+-- nur (Einloggen, Neuladen, Reiter oeffnen); focus.preState = {} setzt das zurueck.
+focus.preState = {}
+function focus.preNotice(text)
+	if RaidNotice_AddMessage and RaidWarningFrame then
+		pcall(RaidNotice_AddMessage, RaidWarningFrame, text, { r = 0.25, g = 1.0, b = 0.35 })
+	end
+	if PlaySound and SOUNDKIT and SOUNDKIT.READY_CHECK then pcall(PlaySound, SOUNDKIT.READY_CHECK) end
+	say("important", text)
+end
+
+function focus.prequestStates(keys, p)
+	local ns = Polestar
+	local C, Lk, K, Dg = ns and ns.Codex, ns and ns.Lookup, ns and ns.Compat, ns and ns.Dungeons
+	local res = {}
+	if not (C and Lk and K and Dg and Lk.QuestBlock and K.IsQuestCompleted and K.IsOnQuest) then return res end
+	local _, counts = dungeonPrequests(keys, p)
+	local done = db().dungeonDone
+	for _, key in ipairs(keys) do
+		if not done[key] then
+			local d = Dg.Get and Dg.Get(key)
+			local r = { name = d and d.name or key, takes = {}, laters = {} }
+			local logs = 0
+			if (counts[key] or 0) > 0 then
+				r.state = "open"
+			else
+				for _, pq in ipairs(prequestData(key)) do
+					local target = C.Quest(pq.id)
+					if target and not NOT_YOURS[Lk.QuestBlock(target, p) or ""] and not hidden(pq.id)
+						and not K.IsQuestCompleted(pq.id) then
+						if K.IsOnQuest(pq.id) then
+							logs = logs + 1
+						elseif prereqsDone(target, K) then
+							local list = (target.minLevel or 1) <= p.level and r.takes or r.laters
+							list[#list + 1] = target
+						end
+					end
+				end
+				if #r.takes > 0 then r.state = "take"
+				elseif #r.laters > 0 then r.state = "later"
+				elseif logs > 0 then r.state = "ready" end
+			end
+			local prev = focus.preState[key]
+			focus.preState[key] = r.state or "none"
+			if prev == "open" and r.state == "take" then
+				focus.preNotice("Vorquests erledigt: " .. r.name .. " - Dungeon-Quest abholen")
+			elseif (prev == "open" or prev == "take") and r.state == "ready" then
+				focus.preNotice(r.name .. " bereit - du kannst loslegen")
+			end
+			res[key] = r
+		end
+	end
+	return res
 end
 
 -- Planer "sgprequest": ein Reiter mit den offenen Vorquests der Dungeons in `arg` (Schluessel, mit "," verbunden).
@@ -882,6 +943,23 @@ local function prequestGuide(arg)
 	if #keys == 0 then return nil, "unknown" end
 	local p = Lk.PlayerInfo()
 	local entries = dungeonPrequests(keys, p)
+	-- Ende der Kette: je Dungeon die Dungeon-Quest selbst (abholen, ab Stufe N) und, wenn alles im Log ist, "Bereit".
+	local states = focus.prequestStates(keys, p)
+	local readyKeys = {}
+	for _, key in ipairs(keys) do
+		local r = states[key]
+		if r then
+			for _, target in ipairs(r.takes) do
+				entries[#entries + 1] = { id = target.id, quest = target, state = "take", dungeonQuest = true,
+					targets = { { title = target.title or "?", dungeonKey = key, dungeonName = r.name } } }
+			end
+			for _, target in ipairs(r.laters) do
+				entries[#entries + 1] = { id = target.id, quest = target, state = "later", dungeonQuest = true,
+					targets = { { title = target.title or "?", dungeonKey = key, dungeonName = r.name } } }
+			end
+			if r.state == "ready" then readyKeys[#readyKeys + 1] = key end
+		end
+	end
 	local zone = K.GetUnitZone and K.GetUnitZone("player") or nil
 	local givers, list, logs, later = {}, {}, {}, {}
 	for _, e in ipairs(entries) do
@@ -955,6 +1033,18 @@ local function prequestGuide(arg)
 	for _, e in ipairs(logs) do
 		local step = questLogStep(e.quest, Lk, from, "Im Questlog - " .. prequestLine(e))
 		if step then steps[#steps + 1] = step end
+	end
+	for _, key in ipairs(readyKeys) do
+		local name = states[key].name
+		local note = "Alle Vorquests erledigt, die Dungeon-Quests sind im Log - du kannst loslegen."
+		local goal = { t = "note", text = note }
+		if Dg.Entrance then
+			local okE, em, ex, ey, ef = pcall(Dg.Entrance, key)
+			if okE and em and ex and ey then
+				goal = { t = "goto", text = name, map = em, x = ex, y = ey, f = ef == "e" and "e" or nil }
+			end
+		end
+		steps[#steps + 1] = { title = "Bereit: " .. name, note = note, goals = { goal } }
 	end
 	if #later > 0 then
 		local names = {}
@@ -1325,7 +1415,7 @@ local function tidyAtLogin()
 	if #closed > 0 then say("all", "doppelte Gebiet-Reiter geschlossen: " .. table.concat(closed, ", ") .. ".") end
 end
 
-local focus = {} -- Questie-Fokus (siehe unten), hier oben, weil openZone den Fokus-Reiter schont
+-- (focus: Questie-Fokus, deklariert vor prequestData, weil openZone den Fokus-Reiter schont und prequestGuide ihn nutzt)
 
 -- Vorquest-Modus: gilt, bis der Spieler ihn selbst beendet (Gebiet, Solo, Gruppe, Dungeon, Reiter zu).
 -- Hilfsfunktionen haengen an focus (die Hauptdatei hat fast 200 locals). prequestGid gibt die Reiter-Kennung.
@@ -1343,6 +1433,19 @@ function focus.prequestOn()
 		if t.guideId == gid then return true end
 	end
 	return false
+end
+
+-- Laufende Aufgabe: der aktive Reiter, wenn er kein Gebiet-Reiter des SoftGuiders ist (Quest abgeben,
+-- Dungeon-Vorquests, Knoepfe der Leiste, Polestar-Route). Gibt Reiter-Nummer und Reiter zurueck, sonst nil.
+function focus.activeTask()
+	local E = Polestar and Polestar.Engine
+	if not (E and E.GetTabs) then return nil end
+	local ok, tabs, active = pcall(E.GetTabs)
+	if not (ok and type(tabs) == "table" and type(active) == "number") then return nil end
+	local t = tabs[active]
+	local gid = type(t) == "table" and t.guideId
+	if type(gid) ~= "string" or gid:sub(1, 14) == "lookup/sgzone/" then return nil end
+	return active, t
 end
 
 -- Beim Gebietswechsel: alle Reiter ausser dem Gebiets-Reiter (und dem Questie-Fokus-Reiter) schliessen;
@@ -1461,20 +1564,62 @@ local function openZone(map)
 	return false
 end
 
+function focus.zoneAccept(_, data) if data then openZone(data.best) end end
+
+function focus.zoneCancel(_, data, reason)
+	if not (data and reason == "clicked") then return end
+	if data.hereN > 0 then
+		openZone(data.here)
+	else
+		say("important", noneMessage())
+	end
+end
+
 StaticPopupDialogs.SAREVOCSOFTGUIDER_ZONE = {
 	text = "%s",
 	button1 = "Dorthin",
 	button2 = "Hier bleiben",
-	OnAccept = function(_, data) if data then openZone(data.best) end end,
-	OnCancel = function(_, data, reason)
-		if not (data and reason == "clicked") then return end
-		if data.hereN > 0 then
-			openZone(data.here)
-		else
-			say("important", noneMessage())
-		end
-	end,
+	OnAccept = focus.zoneAccept,
+	OnCancel = focus.zoneCancel,
 	timeout = 0, whileDead = true, hideOnEscape = true, noCancelOnEscape = true, preferredIndex = 3,
+}
+
+-- Wie oben, aber mit laufender Aufgabe: der dritte Knopf laesst alles, wie es ist (kein Gebiet, kein Reiter zu).
+StaticPopupDialogs.SAREVOCSOFTGUIDER_ZONE_TASK = {
+	text = "%s",
+	button1 = "Dorthin",
+	button2 = "Hier bleiben",
+	button3 = "Aufgabe weitermachen",
+	OnAccept = focus.zoneAccept,
+	OnCancel = focus.zoneCancel,
+	OnAlt = function(_, data) focus.keepTask(data) end,
+	timeout = 0, whileDead = true, hideOnEscape = true, noCancelOnEscape = true, preferredIndex = 3,
+}
+
+-- Aufgabe weitermachen: nichts oeffnen, nichts schliessen, den Aufgaben-Reiter wieder nach vorn holen.
+function focus.keepTask(data)
+	local idx = data and data.task
+	local E = Polestar and Polestar.Engine
+	local name = ""
+	if idx and E and E.GetTabs then
+		local ok, tabs, active = pcall(E.GetTabs)
+		local t = ok and type(tabs) == "table" and tabs[idx]
+		if t then
+			if active ~= idx and E.SelectTab then E.SelectTab(idx) end
+			if type(t.title) == "string" and t.title ~= "" then name = ": " .. t.title end
+		end
+	end
+	say("important", "Aufgabe bleibt" .. name)
+end
+
+-- "Gebiet prüfen" bei passendem Gebiet, aber gewaehlter Aufgabe: erst fragen. Escape laesst die Aufgabe auch stehen.
+StaticPopupDialogs.SAREVOCSOFTGUIDER_ZONE_KEEP = {
+	text = "Du hast gerade eine Aufgabe gewählt.\n\nDie Route für %s öffnen? Dann geht die Aufgabe zu.",
+	button1 = "Gebiet öffnen",
+	button2 = "Aufgabe weitermachen",
+	OnAccept = function(_, data) if data then openZone(data.here) end end,
+	OnCancel = function(_, data, reason) if reason == "clicked" then focus.keepTask(data) end end,
+	timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
 
 StaticPopupDialogs.SAREVOCSOFTGUIDER_LEAD = {
@@ -1502,11 +1647,11 @@ handleAddon = function(prefix, text, _, sender)
 			if K.UnitFullName then full, first = K.UnitFullName(u) end
 			local who = first or UnitName(u) or "?"
 			local c = col()
-			if c.leadAuto and not focus.prequestOn() then
+			if c.leadAuto and not focus.prequestOn() and not focus.activeTask() then
 				if openZone(map) then
 					say("important", who .. " gibt das Gebiet vor: " .. zoneName(map) .. " - übernommen.")
 				end
-			elseif c.leadAsk or c.leadAuto then -- leadAuto landet hier nur im Vorquest-Modus: dann fragen
+			elseif c.leadAsk or c.leadAuto then -- leadAuto landet hier nur im Vorquest-Modus oder mit gewaehlter Aufgabe: dann fragen
 				StaticPopup_Show("SAREVOCSOFTGUIDER_LEAD", who, zoneName(map), { map = map })
 			end
 			return
@@ -1561,7 +1706,9 @@ local function checkZone()
 		local text = ("%s: %d passende Quests für " .. who .. ", %d %% der Quests dort hast du schon erledigt.\n\n" ..
 			"Besser passt %s: %d Quests, %d %% erledigt.\n\nDorthin führen?"):format(
 			name(map), here.n, math.floor(here.share * 100 + 0.5), name(best.map), best.n, math.floor(best.share * 100 + 0.5))
-		StaticPopup_Show("SAREVOCSOFTGUIDER_ZONE", text, nil, { best = best.map, here = map, hereN = here.n })
+		local taskIdx = focus.activeTask()
+		StaticPopup_Show(taskIdx and "SAREVOCSOFTGUIDER_ZONE_TASK" or "SAREVOCSOFTGUIDER_ZONE", text, nil,
+			{ best = best.map, here = map, hereN = here.n, task = taskIdx })
 		return
 	end
 	-- Jeder Klick meldet das Ergebnis, auch wenn das Gebiet schon gespielt wird (sonst sieht man nicht,
@@ -1570,6 +1717,12 @@ local function checkZone()
 		local who = grouped() and ("eure Gruppe" .. bandTxt) or "dich allein"
 		say("important", ("%s neu geprüft: %d passende Quests für %s, %d %% der Quests dort hast du schon erledigt."):format(
 			zoneName(map), here.n, who, math.floor(here.share * 100 + 0.5)))
+	end
+	-- Gewaehlte Aufgabe: nicht ungefragt durch die Gebiet-Route ersetzen.
+	local taskIdx = focus.activeTask()
+	if taskIdx then
+		StaticPopup_Show("SAREVOCSOFTGUIDER_ZONE_KEEP", zoneName(map), nil, { here = map, task = taskIdx })
+		return
 	end
 	openZone(map)
 end
@@ -1644,6 +1797,7 @@ end
 local lastAuto = {}
 autoCheckZone = function()
 	if not col().autoCheck then return end
+	if focus.activeTask() then return end -- gewaehlte Aufgabe: beim Reisen nicht stoeren
 	if IsInInstance and IsInInstance() then return end
 	local ns = Polestar
 	if not (ns and ns.Lookup and ns.Lookup.PlayerInfo and ns.Compat and ns.Codex) then return end
@@ -1821,7 +1975,7 @@ end
 
 -- Laeuft ein Gebiet, bleiben nur sein Reiter und der Questie-Fokus offen - auch nach Einloggen und Neuladen.
 local function closeForPlayed()
-	if focus.prequestOn() then return end -- Vorquest-Modus: nichts schliessen
+	if focus.prequestOn() or focus.activeTask() then return end -- Vorquest-Modus oder gewaehlte Aufgabe: nichts schliessen
 	local m = playedZone()
 	if not m then return end
 	local gid
@@ -2068,6 +2222,7 @@ local function openDungeons()
 		table.sort(keys)
 		local arg = table.concat(keys, ",")
 		setDungeonOn(false)
+		focus.preState = {} -- neuer Reiter: der erste Blick merkt sich die Zustaende nur, meldet nichts
 		local ok, err = ns.Lookup.Guide("sgprequest", arg)
 		if not ok and err == "tabs" and S().closeTabs then
 			local E = ns.Engine
@@ -2075,8 +2230,7 @@ local function openDungeons()
 			ok, err = ns.Lookup.Guide("sgprequest", arg)
 		end
 		if ok then
-			db().prequest = arg -- Vorquest-Modus an, bis der Spieler ihn beendet
-			if ns.Set then pcall(ns.Set, "ui.shown", true) end
+			db().prequest = arg -- Vorquest-Modus an, bis der Spieler ihn beendet			if ns.Set then pcall(ns.Set, "ui.shown", true) end
 			-- Wie ein Gebiet (openZone): Polestar-Routen bleiben offen, nur bei der Dungeon-Fuehrung gehen auch sie zu.
 			closeOtherTabs("lookup/sgprequest/" .. arg)
 			f:Hide()
