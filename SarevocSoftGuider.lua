@@ -4043,6 +4043,7 @@ function Hand.stop(closeTab)
 	Hand.job = nil
 	db().handin = nil
 	Hand.cache = nil
+	Hand.skip = nil
 	if not closeTab then return end
 	local E = Polestar and Polestar.Engine
 	if not (E and E.GetTabs and E.CloseTab) then return end
@@ -4069,18 +4070,73 @@ function Hand.afterButton()
 	end
 end
 
--- Nach Abgabe oder Abbruch einer Quest: ist keine Quest der Runde mehr im Log, ist die Runde fertig.
+-- Nach Abgabe oder Abbruch einer Quest: bleibt eine Quest der Runde im Log, wird still neu geplant (ab der Stelle,
+-- an der du jetzt stehst); ist keine mehr da und auch keine neue bereit, ist die Runde fertig.
 function Hand.after()
 	local h = Hand.state()
 	local K = Polestar and Polestar.Compat
 	if not (h and K and K.IsOnQuest) then return end
 	for _, ids in ipairs(h.stations) do
 		for _, id in ipairs(ids) do
-			if K.IsOnQuest(id) then return end
+			if K.IsOnQuest(id) then
+				Hand.plan(true)
+				return
+			end
 		end
+	end
+	if Hand.newReady() then
+		Hand.plan(true) -- eine Folgequest ist gleich bereit: die Runde geht mit ihr weiter
+		return
 	end
 	say("important", "Abgaberunde fertig.")
 	Hand.stop(true)
+end
+
+-- Ist eine abgabebereite Quest im Log, die nicht in der gespeicherten Runde steht (und einen bekannten Abgabeort
+-- ausser Dungeons hat)? Guenstig vorab: ohne neuen Kandidaten wird nichts gesammelt.
+function Hand.newReady()
+	local h = Hand.state()
+	local ns = Polestar
+	local K = ns and ns.Compat
+	if not (h and K and K.GetLogQuests and K.IsQuestReadyForTurnIn) then return false end
+	local known = {}
+	for _, ids in ipairs(h.stations) do
+		for _, id in ipairs(ids) do known[id] = true end
+	end
+	Hand.skip = Hand.skip or {}
+	local cand = false
+	for _, id in ipairs(K.GetLogQuests()) do
+		if K.IsQuestReadyForTurnIn(id) and not (K.IsQuestFailed and K.IsQuestFailed(id)) and not known[id] and not Hand.skip[id] then
+			cand = true
+			break
+		end
+	end
+	if not cand then return false end
+	local from = ns.PlayerPoint and ns.PlayerPoint()
+	local ok, stations, left = pcall(Hand.collect, from)
+	if not (ok and stations) then return false end
+	for _, e in ipairs(left) do
+		if e.id then Hand.skip[e.id] = true end -- ohne Abgabeort: nicht noch einmal sammeln
+	end
+	for _, st in ipairs(stations) do
+		for _, id in ipairs(st.quests) do
+			if not known[id] then return true end
+		end
+	end
+	return false
+end
+
+-- QUEST_LOG_UPDATE kommt oft: hoechstens einmal je Sekunde nachsehen, und nur, solange eine Runde gespeichert ist.
+function Hand.logUpdate()
+	if Hand.watching or not Hand.state() then return end
+	Hand.watching = true
+	C_Timer.After(1, function()
+		Hand.watching = false
+		if not Hand.state() or Hand.job then return end
+		if InCombatLockdown and InCombatLockdown() then return end
+		local ok, new = pcall(Hand.newReady)
+		if ok and new then Hand.plan(true) end
+	end)
 end
 
 -- Der Abgabe-Schritt einer Quest im Log: gibt das turnin-Ziel zurueck, sonst nil und den Grund ("dungeon", "ort").
@@ -4126,7 +4182,7 @@ function Hand.collect(from)
 				end
 				st.quests[#st.quests + 1] = id
 			else
-				left[#left + 1] = { title = title, why = why }
+				left[#left + 1] = { title = title, why = why, id = id }
 			end
 		end
 	end
@@ -4157,16 +4213,34 @@ function Hand.tipExtra()
 	return text, 0.6, 0.9, 0.6
 end
 
--- Die Reihenfolge steht fest: speichern, Reiter oeffnen.
-function Hand.finish(ns, stations, order)
+-- Die Reihenfolge steht fest: speichern, Reiter oeffnen. Still (neu geplant): der offene Runden-Reiter wird an seiner
+-- Stelle neu gebaut (Engine.ReloadTab, wie beim Gebiet-Reiter), bleibt also, wie er ist, und springt nicht.
+function Hand.finish(ns, stations, order, silent)
 	local saved = {}
 	for _, i in ipairs(order) do
 		local ids = {}
 		for _, id in ipairs(stations[i].quests) do ids[#ids + 1] = id end
 		saved[#saved + 1] = ids
 	end
+	local old = db().handin
 	db().prequest = nil -- die Runde beendet den Vorquest-Modus
 	db().handin = { stations = saved }
+	if silent then
+		local done = false
+		local E, Lk = ns.Engine, ns.Lookup
+		if E and E.GetTabs and E.ReloadTab and Lk and Lk.BuildGuide and ns.RegisterGuide then
+			pcall(function()
+				local okT, tabs = pcall(E.GetTabs)
+				if not (okT and Hand.index(tabs)) then return end
+				local def = Lk.BuildGuide("sghandin", Hand.ID)
+				if type(def) == "table" and def.id == Hand.GID and ns.RegisterGuide(def) then
+					done = E.ReloadTab(Hand.GID) ~= nil
+				end
+			end)
+		end
+		if not done then db().handin = old end -- Reiter nicht offen oder Bau gescheitert: alter Stand bleibt
+		return
+	end
 	local gid, err = Find.open(ns, "sghandin", Hand.ID)
 	if not gid then
 		db().handin = nil
@@ -4175,10 +4249,20 @@ function Hand.finish(ns, stations, order)
 end
 
 -- Knopf "Abgeben": sammeln, Kostentabelle in Haeppchen ueber mehrere Bilder fuellen (still), Tour loesen, Reiter oeffnen.
-function Hand.start()
-	local ns = Find.ready()
-	if not ns then return end
-	if Hand.job then return end -- es rechnet schon
+function Hand.start() Hand.plan(false) end
+
+-- Die Planung selbst, auch fuer das stille Neuplanen einer laufenden Runde (silent: keine Chatzeile, auch keine Fehler).
+-- Eine neue Planung ersetzt eine laufende Rechnung.
+function Hand.plan(silent)
+	local ns
+	if silent then
+		ns = Polestar
+		if not (ns and ns.Lookup and ns.Lookup.Guide and ns.Compat and ns.Codex) then return end
+	else
+		ns = Find.ready()
+		if not ns then return end
+	end
+	local say = silent and function() end or say
 	local from = ns.PlayerPoint and ns.PlayerPoint()
 	local ok, stations, left, ready = pcall(Hand.collect, from)
 	if not ok then
@@ -4204,7 +4288,7 @@ function Hand.start()
 	local n = #stations
 	if n == 0 then return end
 	if n == 1 then
-		Hand.finish(ns, stations, { 1 })
+		Hand.finish(ns, stations, { 1 }, silent)
 		return
 	end
 	local BIG = Hand.BIG
@@ -4259,7 +4343,7 @@ function Hand.start()
 			say("error", "Abgaberunde ging nicht (" .. tostring(order) .. ").")
 			return
 		end
-		Hand.finish(ns, stations, order)
+		Hand.finish(ns, stations, order, silent)
 	end
 	C_Timer.After(0, pump)
 end
@@ -6357,9 +6441,11 @@ setup:RegisterEvent("PLAYER_LOGIN")
 setup:RegisterEvent("QUEST_TURNED_IN")
 setup:RegisterEvent("QUEST_ACCEPTED")
 setup:RegisterEvent("QUEST_REMOVED")
+setup:RegisterEvent("QUEST_LOG_UPDATE")
 setup:SetScript("OnEvent", function(_, event, name)
 	if event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN" or event == "QUEST_REMOVED" then refreshZoneTab() end
 	if event == "QUEST_TURNED_IN" or event == "QUEST_REMOVED" then C_Timer.After(1.5, Hand.after) end
+	if event == "QUEST_LOG_UPDATE" then Hand.logUpdate() end
 	if event == "ADDON_LOADED" and name == "SarevocSoftGuider" then
 		if Polestar and Polestar.Lookup and Polestar.Lookup.RegisterPlanner then
 			Polestar.Lookup.RegisterPlanner("sgzone", zoneGuide)
