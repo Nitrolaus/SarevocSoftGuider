@@ -16,7 +16,9 @@
 --    Klassenquest, Leder, Kraeuter, Erz, Fischschwaerme, Stoff, Gold), je Charakter automatisch nach Klasse und Berufen
 --    oder von Hand gewaehlt (Einstellungsseite, SarevocSoftGuiderCharDB.iconBar). Das Suchfeld kennt dazu leveln, klasse, kraeuter,
 --    erz, fisch und stoff. Der Knopf Flugmeister oeffnet ein Menue: der naechste Flugmeister im Gebiet und alle
---    Flugpunkte, die dem Charakter fehlen (nach Reisezeit, je Kontinent), ein Klick fuehrt hin.
+--    Flugpunkte, die dem Charakter fehlen (nach Reisezeit, je Kontinent), ein Klick fuehrt hin. Der Knopf Stoff oeffnet ein Menue:
+--    oben die Stoff-Mobs im Gebiet, darunter je Beruf der naechste Lehrer und der naechste Verkaeufer fuer den Bedarf des Berufs
+--    (auf dem Kontinent nach Reisezeit, nur die eigene Seite; ohne Bedarfshaendler der naechste fuer Handwerkswaren).
 -- 10. Bestand und Gruppe: bei jedem Bankabruf wird gemerkt, was lagert (SarevocSoftGuiderDB.stock, gilt bis zum naechsten
 --    Abruf); Leder, Kraeuter, Erz, Stoff, Freitext und Ausruestung nennen den Bestand. Knopf "Gruppe": zu einem Gruppenmitglied reisen.
 -- 11. Jaeger: Knoepfe Munition (beste Munition zur Waffe und Stufe), Tierfutter (zu Diaet und Stufe des Tiers) und
@@ -4457,9 +4459,9 @@ Find.BTN = {
 	{ key = "fish", title = "Fischschwärme", tip = "Die dichtesten Fischschwärme, die du befischen kannst, in diesem Gebiet.",
 		icon = function() return Find.itemIcon(6256) end,
 		auto = function() return Find.rank(356) > 0 end, run = function() Find.gather("fish") end },
-	{ key = "cloth", title = "Stoff", tip = "Mobs deiner Stufe mit der besten Stoffchance, bevorzugt in diesem Gebiet.",
+	{ key = "cloth", title = "Stoff", tip = "Öffnet ein Menü: oben die Mobs deiner Stufe mit der besten Stoffchance in diesem Gebiet, darunter für jeden deiner Berufe der nächste Lehrer und der nächste Verkäufer für den Bedarf des Berufs (Gebiet und Reisezeit). Ein Klick auf eine Zeile führt dich hin.",
 		icon = function() return Find.itemIcon(2589) end,
-		auto = function() return Find.rank(197) > 0 or Find.rank(129) > 0 end, run = function() Find.cloth() end },
+		auto = function() return Find.rank(197) > 0 or Find.rank(129) > 0 end, run = function(owner) Find.craftMenu(owner) end },
 	{ key = "gold", title = "Gold", tip = "Mobs, bei denen sich das Töten am meisten lohnt (Schätzung aus Dropraten und Preisen).",
 		icon = function() return "Interface\\MoneyFrame\\UI-GoldIcon", true end, auto = Find.yes, run = function() Find.gold() end },
 	-- Ganz hinten (last = true: behaelt seinen Platz auch bei voller Reihe), immer da; ohne Gruppe meldet der Klick das im Chat.
@@ -5732,6 +5734,505 @@ function Find.flightMenu(owner)
 end
 
 ---------------------------------------------------------------------------
+-- Stoff-Menue (ab 1.9.0): oben "Stoff-Mobs hier im Gebiet" (wie bisher Find.cloth), darunter je Beruf des Charakters
+-- zwei Zeilen: der naechste Lehrer und der naechste Verkaeufer fuer den Bedarf des Berufs, auf dem Kontinent des
+-- Spielers nach Reisezeit, nur Leute, mit denen die eigene Seite handelt. Die reinen Helfer stehen zwischen den Marken
+-- (Test: tmp/ssg-berufe-test.py). Der Bedarfsverkaeufer wird ueber den englischen Untertitel (subName) des Codex
+-- gefunden; die Tabelle unten stammt aus einer Zaehlung ueber Polestar_Codex\Npcs1-3.lua (nur NPCs mit Rolle vendor).
+---------------------------------------------------------------------------
+
+-- BERUFE BEGIN
+-- Feste Reihenfolge der Berufe: Skill-Linie, deutscher Name, Schluessel des Bedarfs (nil: keiner), Text des Bedarfs.
+Find.CRAFT_LINES = {
+	{ line = 197, name = "Schneiderei", need = "tailoring", needText = "Schneiderbedarf" },
+	{ line = 165, name = "Lederverarbeitung", need = "leather", needText = "Lederbedarf" },
+	{ line = 171, name = "Alchemie", need = "alchemy", needText = "Alchemiebedarf" },
+	{ line = 164, name = "Schmiedekunst", need = "smith", needText = "Schmiedebedarf" },
+	{ line = 202, name = "Ingenieurskunst", need = "engineer", needText = "Ingenieursbedarf" },
+	{ line = 333, name = "Verzauberkunst", need = "enchant", needText = "Verzauberbedarf" },
+	{ line = 182, name = "Kräuterkunde", need = "herb", needText = "Kräuterbedarf" },
+	{ line = 186, name = "Bergbau", need = "mining", needText = "Bergbaubedarf" },
+	{ line = 393, name = "Kürschnerei" },
+	{ line = 185, name = "Kochen", need = "cooking", needText = "Kochbedarf" },
+	{ line = 129, name = "Erste Hilfe" },
+	{ line = 356, name = "Angeln", need = "fishing", needText = "Angelbedarf" },
+}
+
+-- Englische Untertitel (subName) der Verkaeufer je Bedarf. "trade" ist der Rueckfall fuer alle Berufe.
+Find.CRAFT_SUPPLY = {
+	tailoring = { "Tailoring Supplies", "Tailoring Supplies & Specialty Goods", "Specialist Tailoring Supplies",
+		"Leatherworking & Tailoring Supplies" },
+	leather = { "Leatherworking Supplies", "Specialist Leatherworking Supplies", "Leather Armor & Leatherworking Supplies",
+		"Leatherworking & Tailoring Supplies" },
+	alchemy = { "Alchemy Supplies", "Alchemy & Herbalism Supplies", "Herbalism & Alchemy Supplies" },
+	smith = { "Blacksmithing Supplies", "Blacksmithing Supplier", "Mining and Smithing Supplies" },
+	engineer = { "Engineering Supplies", "Engineering Supplier", "Engineering and Mining Supplies",
+		"Engineering & General Goods Supplier", "Engineering Goods" },
+	enchant = { "Enchanting Supplies" },
+	herb = { "Herbalism Supplier", "Alchemy & Herbalism Supplies", "Herbalism & Alchemy Supplies" },
+	mining = { "Mining Supplier", "Mining Supplies", "Mining and Smithing Supplies", "Engineering and Mining Supplies" },
+	cooking = { "Cooking Supplier", "Cooking Supplies" },
+	fishing = { "Fishing Supplies", "Fishing Supplier", "Bait and Tackle Supplier" },
+	trade = { "Trade Supplies", "Trade Supplier", "Trade Goods", "General Trade Supplier", "General Trade Goods Vendor",
+		"General Trade Goods Merchant", "Trade Goods Supplies", "General & Trade Supplies" },
+}
+
+-- Die Bedarfsschluessel, zu denen ein Untertitel gehoert (ohne Beachtung der Gross- und Kleinschreibung), sortiert.
+function Find.craftSubKeys(sub)
+	if type(sub) ~= "string" then return {} end
+	local map = Find.CRAFT_SUB
+	if not map then
+		map = {}
+		for key, names in pairs(Find.CRAFT_SUPPLY) do
+			for _, n in ipairs(names) do
+				local k = n:lower()
+				local t = map[k]
+				if not t then t = {}; map[k] = t end
+				t[#t + 1] = key
+			end
+		end
+		for _, t in pairs(map) do table.sort(t) end
+		Find.CRAFT_SUB = map
+	end
+	local t = map[sub:lower()]
+	local out = {}
+	if t then for i, k in ipairs(t) do out[i] = k end end
+	return out
+end
+
+-- Die Berufe des Charakters (rankFn(skillLine) > 0) in fester Reihenfolge.
+function Find.craftProfs(rankFn)
+	local out = {}
+	for _, p in ipairs(Find.CRAFT_LINES) do
+		local ok, r = pcall(rankFn, p.line)
+		r = ok and tonumber(r) or 0
+		if r > 0 then
+			out[#out + 1] = { line = p.line, name = p.name, rank = r, need = p.need, needText = p.needText }
+		end
+	end
+	return out
+end
+
+-- Kette der Verkaeufersuche: erst der Bedarf des Berufs (falls es einen gibt), dann Handwerkswaren.
+function Find.craftVendorChain(prof)
+	local chain = {}
+	if prof.need and Find.CRAFT_SUPPLY[prof.need] then chain[1] = { key = prof.need, text = prof.needText } end
+	chain[#chain + 1] = { key = "trade", text = "Handwerkswaren" }
+	return chain
+end
+
+-- Erste Zeile der Quellen eines NPCs, die Polestar fuehren kann, die offen ist und nicht der anderen Seite gehoert.
+function Find.craftPickRow(rows)
+	if type(rows) ~= "table" then return nil end
+	for i, r in ipairs(rows) do
+		if r.guideable and r.available and not r.hostile then return i, r end
+	end
+	return nil
+end
+
+-- Der Kandidat mit der kuerzesten Reisezeit (c.secs); ohne Zeit zuletzt; gleichauf entscheidet die kleinere Nummer.
+function Find.craftNearest(cands)
+	local best
+	for _, c in ipairs(cands or {}) do
+		if not best then
+			best = c
+		else
+			local a, b = c.secs, best.secs
+			if a ~= nil and (b == nil or a < b) then
+				best = c
+			elseif a == b and (tonumber(c.id) or 0) < (tonumber(best.id) or 0) then
+				best = c
+			end
+		end
+	end
+	return best
+end
+
+-- Die n Kandidaten mit der kleinsten Luftlinie d (ohne d zuletzt), gleichauf nach Nummer. Neue Tabelle.
+function Find.craftLimit(list, n)
+	local out = {}
+	for i, e in ipairs(list or {}) do out[i] = e end
+	table.sort(out, function(a, b)
+		local da, db = a.d or math.huge, b.d or math.huge
+		if da ~= db then return da < db end
+		return (tonumber(a.id) or 0) < (tonumber(b.id) or 0)
+	end)
+	for i = #out, n + 1, -1 do out[i] = nil end
+	return out
+end
+
+-- Fenster ueber total Zeilen: (Anfang der Sicht 0-basiert, begrenzt; Zahl der Zeilen, die nicht passen).
+function Find.craftWindow(total, offset, n)
+	local maxOff = math.max(0, total - n)
+	offset = math.max(0, math.min(offset or 0, maxOff))
+	return offset, maxOff
+end
+
+function Find.craftHead(prof) return prof.name .. " " .. prof.rank end
+
+function Find.craftLabel(kind, prof, text)
+	if kind == "trainer" then return "Lehrer für " .. prof.name end
+	return "Verkäufer für " .. tostring(text or prof.needText or "Handwerkswaren")
+end
+
+function Find.craftSay(kind, prof, text, npcName, zone)
+	local z = (zone and zone ~= "") and (" (" .. zone .. ")") or ""
+	return "Nächster " .. Find.craftLabel(kind, prof, text) .. ": " .. tostring(npcName) .. z .. "."
+end
+-- BERUFE END
+
+-- Zaehlt einmal alle Verkaeufer des Codex nach Untertitel (Find.craftIdx[Schluessel] = {NPC-Nummern}); in Haeppchen,
+-- je Aufruf 120 Eintraege. Gibt true zurueck, wenn fertig, false wenn noch Arbeit bleibt, nil ohne Verkaeuferliste.
+function Find.craftScan(ns)
+	if Find.craftIdxDone then return true end
+	local C = ns.Codex
+	local st = Find.craftScanState
+	if not st then
+		local ids = C.WithRole("vendor")
+		if type(ids) ~= "table" or #ids == 0 then return nil end
+		st = { ids = ids, pos = 0 }
+		Find.craftScanState = st
+		Find.craftIdx = {}
+	end
+	local last = math.min(#st.ids, st.pos + 120)
+	for i = st.pos + 1, last do
+		local id = st.ids[i]
+		local ok, npc = pcall(C.Npc, id)
+		if ok and type(npc) == "table" and npc.subName and not (npc.instance and npc.instance ~= "") then
+			for _, key in ipairs(Find.craftSubKeys(npc.subName)) do
+				local l = Find.craftIdx[key]
+				if not l then l = {}; Find.craftIdx[key] = l end
+				l[#l + 1] = id
+			end
+		end
+	end
+	st.pos = last
+	if last >= #st.ids then Find.craftIdxDone = true; return true end
+	return false
+end
+
+-- Kandidaten aus ids: Seite stimmt, kein Instanz-NPC, auf dem Kontinent des Spielers (pc) zu Hause; die acht naechsten
+-- nach Luftlinie. Ohne Spielerstelle nur nach Nummer.
+function Find.craftCands(ns, ids, player, pc, wx, wy)
+	local C, toWorld = ns.Codex, ns.Compat.MapToWorld
+	local list = {}
+	for _, id in ipairs(ids or {}) do
+		local okN, npc = pcall(C.Npc, id)
+		if okN and type(npc) == "table" and type(npc.spawns) == "table" and #npc.spawns > 0
+			and not (npc.instance and npc.instance ~= "") and ns.Lookup.SideOK(npc.faction, player) then
+			local d
+			if pc and wx and wy then
+				for _, s in ipairs(npc.spawns) do
+					if s.map and s.x and s.y then
+						local okW, c, x, y = pcall(toWorld, s.map, s.x, s.y, s.f)
+						if okW and c == pc then
+							local dd = (x - wx) ^ 2 + (y - wy) ^ 2
+							if not d or dd < d then d = dd end
+						end
+					end
+				end
+			else
+				d = 0
+			end
+			if d then list[#list + 1] = { id = id, name = npc.name, d = d } end
+		end
+	end
+	return Find.craftLimit(list, 8)
+end
+
+-- Zeichnet die sichtbaren Zeilen neu und passt die Hoehe an.
+function Find.craftRefresh(f)
+	local items, status = f.items or {}, f.status
+	local N = 12
+	local off, maxOff = Find.craftWindow(#items, f.offset, N)
+	f.offset = off
+	local n = 0
+	for i = 1, N do
+		local row = f.rows[i]
+		local it = (not status) and items[off + i] or nil
+		if it then
+			n = n + 1
+			row.item = it
+			local clickable = false
+			row.name:ClearAllPoints()
+			if it.kind == "section" or it.kind == "head" then
+				row.name:SetPoint("LEFT", 4, 0)
+				row.name:SetWidth(370)
+				row.name:SetText(it.text)
+				if it.kind == "section" then row.name:SetTextColor(1, 0.82, 0) else row.name:SetTextColor(0.5, 0.8, 1) end
+				row.zone:SetText("")
+				row.time:SetText("")
+			else
+				local res = it.res
+				row.name:SetPoint("LEFT", 16, 0)
+				row.name:SetWidth(176)
+				row.name:SetText(Find.craftLabel(it.kind, it.prof, (res and res.text) or (it.chain and it.chain[1].text)))
+				if res and res.none then
+					row.name:SetTextColor(0.5, 0.5, 0.5)
+					row.zone:SetText("keiner gefunden")
+					row.time:SetText("")
+				elseif res then
+					clickable = true
+					row.name:SetTextColor(1, 1, 1)
+					row.zone:SetText(tostring(res.zone or ""))
+					row.time:SetText(Find.flyTime(res.secs))
+				else
+					row.name:SetTextColor(1, 1, 1)
+					row.zone:SetText("")
+					row.time:SetText("...")
+				end
+			end
+			row.clickable = clickable
+			local hl = row:GetHighlightTexture()
+			if hl then hl:SetAlpha(clickable and 1 or 0) end
+			row:Show()
+		else
+			row.item = nil
+			row:Hide()
+		end
+	end
+	if status then f.status_fs:SetText(status); f.status_fs:Show() else f.status_fs:Hide() end
+	local more = (not status) and maxOff > 0
+	if more then f.more:SetText("Mausrad: " .. maxOff .. " weitere"); f.more:Show() else f.more:Hide() end
+	local body = status and 40 or (n * 20)
+	f:SetHeight(36 + body + (more and 16 or 0) + 8)
+end
+
+-- Baut die Zeilen neu und rechnet die fehlenden Treffer nacheinander im Hintergrund (ein Schritt je 0,05 s).
+function Find.craftBuild(f)
+	f.gen = (f.gen or 0) + 1
+	local gen = f.gen
+	f.items, f.status, f.offset = {}, nil, 0
+	local ns = Find.ready()
+	if not ns then
+		f.status = "Polestar ist noch nicht bereit."
+		Find.craftRefresh(f)
+		return
+	end
+	local profs = Find.craftProfs(Find.rank)
+	if #profs == 0 then
+		f.status = "Du hast keinen Beruf gelernt."
+		Find.craftRefresh(f)
+		return
+	end
+	local K = ns.Compat
+	local zone = K.GetUnitZone and K.GetUnitZone("player") or nil
+	local cache = Find.craftCache
+	if not cache or cache.zone ~= zone then
+		cache = { zone = zone, res = {} }
+		Find.craftCache = cache
+	end
+	local items = { { kind = "section", text = "Deine Berufe - der nächste von hier aus" } }
+	local tasks = {}
+	for _, p in ipairs(profs) do
+		items[#items + 1] = { kind = "head", text = Find.craftHead(p) }
+		local trainer = { kind = "trainer", prof = p, key = "t" .. p.line, chain = { { key = "trainer" } } }
+		local vendor = { kind = "vendor", prof = p, key = "v" .. p.line, chain = Find.craftVendorChain(p) }
+		for _, it in ipairs({ trainer, vendor }) do
+			items[#items + 1] = it
+			it.res = cache.res[it.key]
+			if not it.res then tasks[#tasks + 1] = { item = it, ci = 1 } end
+		end
+	end
+	f.items = items
+	Find.craftRefresh(f)
+	if #tasks == 0 then return end
+	pcall(function() if not ns.Codex.IsLoaded() then ns.Codex.Load() end end)
+	local player = ns.Lookup.PlayerInfo()
+	local pc, wx, wy
+	local okP, c1, x1, y1 = pcall(K.GetPlayerWorldPosition)
+	if okP then pc, wx, wy = c1, x1, y1 end
+	local ti, task = 0, nil
+	local function finish(res, keep)
+		task.item.res = res
+		if keep ~= false then cache.res[task.item.key] = res end
+		task = nil
+		Find.craftRefresh(f)
+	end
+	-- Ein Arbeitsschritt; false, wenn alles fertig ist.
+	local function work()
+		if not task then
+			ti = ti + 1
+			task = tasks[ti]
+			if not task then return false end
+		end
+		local it = task.item
+		local link = it.chain[task.ci]
+		if not link then finish({ none = true }); return true end
+		if not task.cands then
+			local ids
+			if it.kind == "trainer" then
+				ids = ns.Codex.WithRole("trainer:" .. it.prof.line)
+			else
+				local done = Find.craftScan(ns)
+				if done == nil then finish({ none = true }, false); return true end
+				if not done then return true end
+				ids = Find.craftIdx[link.key]
+			end
+			task.cands = Find.craftCands(ns, ids, player, pc, wx, wy)
+			task.cj, task.found = 0, {}
+			if #task.cands == 0 then task.cands = nil; task.ci = task.ci + 1 end
+			return true
+		end
+		task.cj = task.cj + 1
+		local cand = task.cands[task.cj]
+		if cand then
+			local okR, rows = pcall(ns.Lookup.Sources, "npc", cand.id)
+			local idx, row = Find.craftPickRow(okR and rows or nil)
+			if row then
+				task.found[#task.found + 1] = { id = cand.id, name = cand.name, secs = row.travel, map = row.map }
+			end
+			return true
+		end
+		local best = Find.craftNearest(task.found)
+		if best then
+			finish({ id = best.id, name = best.name or ("NPC " .. tostring(best.id)), map = best.map,
+				zone = best.map and zoneName(best.map) or "", secs = best.secs, text = link.text })
+		else
+			task.cands = nil
+			task.ci = task.ci + 1
+		end
+		return true
+	end
+	local function step()
+		if f.gen ~= gen or not f:IsShown() then return end
+		local ok, more = pcall(work)
+		if not ok then
+			say("error", "Berufe-Menü ging nicht: " .. tostring(more))
+			return
+		end
+		if more then C_Timer.After(0.05, step) end
+	end
+	C_Timer.After(0.05, step)
+end
+
+-- Klick auf eine Zeile: Gebietsquellen des NPCs holen, die erste fuehrbare Zeile waehlen und Polestar fuehren lassen.
+function Find.craftGo(item)
+	local ns = Find.ready()
+	if not ns then return end
+	local res = item.res
+	if not (res and res.id) then return end
+	local okR, rows = pcall(ns.Lookup.Sources, "npc", res.id)
+	local idx = okR and Find.craftPickRow(rows) or nil
+	if not idx then
+		say("important", "Zu " .. tostring(res.name) .. " gibt es keine Führung.")
+	else
+		local gid, err = Find.open(ns, "npc", res.id, idx)
+		if gid then
+			say("important", Find.craftSay(item.kind, item.prof, res.text, res.name, res.zone))
+		else
+			Find.fail(err, item.kind == "trainer" and "Lehrer-Suche" or "Händler-Suche")
+		end
+	end
+	pcall(Hand.afterButton)
+end
+
+-- Knopf Stoff: Menue unter dem Knopf. Zweiter Klick auf den Knopf, Esc oder eine Wahl schliesst es.
+function Find.craftMenu(owner)
+	local f = Find.craftMenuFrame
+	if f and f:IsShown() and f.owner == owner then f:Hide(); return end
+	local function guard(fn)
+		return function(...)
+			local ok, err = pcall(fn, ...)
+			if not ok then say("error", "Berufe-Menü ging nicht: " .. tostring(err)) end
+		end
+	end
+	if not f then
+		f = CreateFrame("Frame", "SarevocSoftGuiderCraftMenu", UIParent, "BackdropTemplate")
+		f:SetSize(400, 120)
+		f:SetFrameStrata("DIALOG")
+		f:SetClampedToScreen(true)
+		f:EnableMouse(true)
+		f:EnableMouseWheel(true)
+		if f.SetBackdrop then
+			f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+				edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+			f:SetBackdropColor(0, 0, 0, 0.9)
+		end
+		tinsert(UISpecialFrames, "SarevocSoftGuiderCraftMenu") -- Esc schliesst
+		f.near = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+		f.near:SetSize(384, 22)
+		f.near:SetPoint("TOP", 0, -8)
+		f.near:SetText("Stoff-Mobs hier im Gebiet")
+		f.near:SetScript("OnClick", guard(function()
+			f:Hide()
+			Find.cloth()
+			pcall(Hand.afterButton)
+		end))
+		f.rows = {}
+		for i = 1, 12 do
+			local row = CreateFrame("Button", nil, f)
+			row:SetHeight(20)
+			row:SetPoint("TOPLEFT", 8, -36 - (i - 1) * 20)
+			row:SetPoint("TOPRIGHT", -8, -36 - (i - 1) * 20)
+			row:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+			row.name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+			row.name:SetPoint("LEFT", 16, 0)
+			row.name:SetWidth(176)
+			row.name:SetJustifyH("LEFT")
+			if row.name.SetWordWrap then row.name:SetWordWrap(false) end
+			row.zone = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+			row.zone:SetPoint("LEFT", 196, 0)
+			row.zone:SetWidth(112)
+			row.zone:SetJustifyH("LEFT")
+			if row.zone.SetWordWrap then row.zone:SetWordWrap(false) end
+			row.time = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+			row.time:SetPoint("RIGHT", -4, 0)
+			row.time:SetWidth(66)
+			row.time:SetJustifyH("RIGHT")
+			row.time:SetTextColor(0.55, 1, 0.55)
+			row:SetScript("OnClick", guard(function(self)
+				local it = self.item
+				if not (it and self.clickable) then return end
+				f:Hide()
+				Find.craftGo(it)
+			end))
+			row:SetScript("OnEnter", function(self)
+				local res = self.item and self.item.res
+				if not (self.clickable and res and res.id) then return end
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip:SetText(tostring(res.name), 1, 1, 1)
+				local line = tostring(res.zone or "")
+				if res.secs then line = line .. " - " .. Find.flyTime(res.secs) end
+				if line ~= "" then GameTooltip:AddLine(line, 0.7, 0.7, 0.7) end
+				GameTooltip:Show()
+			end)
+			row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+			-- Mausrad auch ueber einer Zeile: an das Menue weitergeben.
+			row:EnableMouseWheel(true)
+			row:SetScript("OnMouseWheel", function(_, delta)
+				local fn = f:GetScript("OnMouseWheel")
+				if fn then fn(f, delta) end
+			end)
+			f.rows[i] = row
+		end
+		f.status_fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		f.status_fs:SetPoint("TOPLEFT", 10, -40)
+		f.status_fs:SetWidth(380)
+		f.status_fs:SetJustifyH("LEFT")
+		f.status_fs:SetJustifyV("TOP")
+		f.more = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+		f.more:SetPoint("BOTTOM", 0, 8)
+		f:SetScript("OnMouseWheel", function(self, delta)
+			if self.status then return end
+			self.offset = (self.offset or 0) - delta
+			Find.craftRefresh(self)
+		end)
+		f:SetScript("OnHide", function(self)
+			self.gen = (self.gen or 0) + 1
+			GameTooltip:Hide()
+		end)
+		Find.craftMenuFrame = f
+	end
+	f.owner = owner
+	f:ClearAllPoints()
+	if owner then f:SetPoint("TOP", owner, "BOTTOM", 0, -2) else f:SetPoint("CENTER") end
+	f:Show()
+	local ok, err = pcall(Find.craftBuild, f)
+	if not ok then say("error", "Berufe-Menü ging nicht: " .. tostring(err)) end
+end
+
+---------------------------------------------------------------------------
 -- Jaeger: Munition, Tierfutter und Zaehmen. Die Knoepfe belegen nur bei Jaegern einen Platz.
 ---------------------------------------------------------------------------
 
@@ -6598,7 +7099,7 @@ local function buildSettings()
 	label("Knopfzeile (dieser Charakter)", 8, y, 400, "GameFontNormal")
 	y = y - 24
 	local autoTip = { title = "Automatisch nach Klasse und Berufen",
-		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe: Meiste Erfahrung, Flugmeister (öffnet ein Menü mit dem nächsten Flugmeister und allen Flugpunkten, die dir noch fehlen), Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz, Fischschwärme und Stoff, wenn dieser Charakter den Beruf hat, und zuletzt Gold, solange Platz ist. Ganz hinten steht immer der Knopf zum angewählten Gruppenmitglied. Ausgeschaltet wählst du die Knöpfe selbst.",
+		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe: Meiste Erfahrung, Flugmeister (öffnet ein Menü mit dem nächsten Flugmeister und allen Flugpunkten, die dir noch fehlen), Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz, Fischschwärme und Stoff (öffnet ein Menü: Stoff-Mobs im Gebiet und je Beruf der nächste Lehrer und Verkäufer für den Bedarf), wenn dieser Charakter den Beruf hat, und zuletzt Gold, solange Platz ist. Ganz hinten steht immer der Knopf zum angewählten Gruppenmitglied. Ausgeschaltet wählst du die Knöpfe selbst.",
 		rec = "an" }
 	local autoHit = hitFrame(0, y, 690, autoTip)
 	label("Automatisch nach Klasse und Berufen", 36, y - 8, 400)
