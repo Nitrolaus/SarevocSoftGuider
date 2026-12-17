@@ -1514,20 +1514,132 @@ local function setDungeonOn(on)
 	if modeRefresh then modeRefresh() end
 end
 
+-- Eingaenge je Dungeon (seit 1.11.0). Ein Dungeon, der hier steht, hat im Dungeon-Fenster einen Knopf zur Wahl des
+-- Eingangs; alle anderen fuehren zu Polestars naechstem Eingang. Die Koordinaten sind Tatsachen aus
+-- Polestar_Codex\Dungeons1.lua (Uldaman, Schwarzfels-Spitze); Fluegel (wing) und auto fragt Polestar selbst.
+-- Alles haengt an Find (kein neues Top-Level-local). Gewaehlt wird je Charakter: SarevocSoftGuiderCharDB.entrance[key].
+function Find.entWings(info, list)
+	local out = {}
+	for _, w in ipairs(list) do out[#out + 1] = { name = w[1], info = info, wing = w[2] } end
+	return out
+end
+Find.ENT = {
+	uldaman = {
+		{ name = "Vordereingang", info = "Anfang des Dungeons.", pts = { { map = 1418, x = 44.5, y = 12.2 }, { map = 1418, x = 35.2, y = 11.0 } } },
+		{ name = "Hintereingang", info = "Hinterer Teil des Dungeons.", pts = { { map = 1418, x = 67.8, y = 44.4 } } },
+	},
+	stratholme = {
+		{ name = "Haupttor", info = "Lebende Seite.", wing = "live" },
+		{ name = "Dienstboteneingang", info = "Untote Seite, nur mit dem Schlüssel zur Stadt.", wing = "undead", key = 12382 },
+	},
+	["blackrock-spire"] = {
+		{ name = "Nächster", info = "Der Eingang, der beim Wählen näher liegt.", auto = true },
+		{ name = "Sengende Schlucht", pts = { { map = 1427, x = 34.8, y = 85.3 } } },
+		{ name = "Brennende Steppe", pts = { { map = 1428, x = 29.4, y = 38.3 } } },
+	},
+}
+Find.ENT["scarlet-monastery"] = Find.entWings("Jeder Flügel ist ein eigener Dungeon.",
+	{ { "Friedhof", "graveyard" }, { "Bibliothek", "library" }, { "Waffenkammer", "armory" }, { "Kathedrale", "cathedral" } })
+Find.ENT["dire-maul"] = Find.entWings("Jeder Flügel ist ein eigener Dungeon.",
+	{ { "Ost", "east" }, { "West", "west" }, { "Nord", "north" } })
+
+-- Gewaehlter Eingang (Nummer) des Dungeons; ohne Wahl oder ausserhalb der Liste der erste.
+function Find.entIndex(key)
+	local o = Find.ENT[key]
+	if not o then return 1 end
+	local t = db().entrance
+	local i = type(t) == "table" and tonumber(t[key]) or 1
+	if not i or i < 1 or i > #o or i ~= math.floor(i) then return 1 end
+	return i
+end
+
+-- Die Eingaenge des Dungeons (Liste) oder nil, wenn er keine Wahl hat.
+function Find.entOptions(key) return Find.ENT[key] end
+
+-- Name und Hinweis eines Eingangs (idx, sonst der gewaehlte); nil ohne Wahl.
+function Find.entName(key, idx)
+	local o = Find.ENT[key]
+	o = o and o[idx or Find.entIndex(key)]
+	if not o then return nil end
+	return o.name, o.info
+end
+
+-- Name des gewaehlten Eingangs fuer Titel und Chat. Beim Eingang "Naechster" (auto) das Gebiet des Punkts e,
+-- damit dort "Brennende Steppe" steht statt "Naechster". nil, wenn der Dungeon keine Wahl hat.
+function Find.entLabel(key, e)
+	local o = Find.ENT[key]
+	o = o and o[Find.entIndex(key)]
+	if not o then return nil end
+	if o.auto and e and e.map then
+		local ok, z = pcall(zoneName, e.map)
+		if ok and type(z) == "string" and z ~= "" then return z end
+	end
+	return o.name
+end
+
+-- Naechsten Eingang waehlen (nach dem letzten wieder der erste), je Charakter gemerkt. Gibt die neue Nummer zurueck.
+function Find.entCycle(key)
+	local o = Find.ENT[key]
+	if not o then return 1 end
+	local i = Find.entIndex(key) % #o + 1
+	local d = db()
+	d.entrance = type(d.entrance) == "table" and d.entrance or {}
+	d.entrance[key] = i
+	return i
+end
+
+-- Der Punkt des gewaehlten Eingangs { map, x, y, f ... }: Punkte nehmen den naechsten auf dem Kontinent des Spielers
+-- (sonst den ersten), Fluegel fragen Polestars EntranceFor, auto und Dungeons ohne Wahl nehmen Polestars Eingang.
+function Find.entPoint(key)
+	local ns = Polestar
+	local Dg = ns and ns.Dungeons
+	if not (Dg and Dg.Get) then return nil end
+	local opts = Find.ENT[key]
+	local o = opts and opts[Find.entIndex(key)]
+	local e
+	if o and o.pts then
+		e = o.pts[1]
+		local K = ns.Compat
+		if #o.pts > 1 and K and K.GetPlayerWorldPosition and K.MapToWorld then
+			local ok, c1, px, py = pcall(K.GetPlayerWorldPosition)
+			if ok and c1 and px and py then
+				local best
+				for _, pt in ipairs(o.pts) do
+					local ok2, c2, bx, by = pcall(K.MapToWorld, pt.map, pt.x, pt.y, pt.f)
+					if ok2 and c2 == c1 and bx and by then
+						local dist = (bx - px) * (bx - px) + (by - py) * (by - py)
+						if not best or dist < best then best, e = dist, pt end
+					end
+				end
+			end
+		end
+	elseif o and o.wing and Dg.EntranceFor then
+		local ok, w = pcall(Dg.EntranceFor, key, o.wing, false)
+		if ok and type(w) == "table" then e = w end
+	end
+	if not e then
+		local d = Dg.Get(key)
+		e = d and d.entrance
+	end
+	return e
+end
+
 -- Ein Dungeon ohne Quests zum Einsammeln: ein Reiter mit dem Weg zum Eingang (Planer, wie der des Gebiets).
+-- Seit 1.11.0 ist das der einzige Weg des Dungeon-Knopfs: nur zum (gewaehlten) Eingang, keine Quest-Runde.
 local function dungeonGuide(key)
 	local ns = Polestar
 	local Dg = ns and ns.Dungeons
 	if not (Dg and Dg.Load and Dg.Get and Dg.Load()) then return nil, "missing" end
 	local d = Dg.Get(key)
-	local e = d and d.entrance
+	local e = d and Find.entPoint(key)
 	if not (e and e.map and e.x and e.y) then return nil, "unknown" end
 	local enemy = Dg.EnemyEntrance and Dg.EnemyEntrance(key)
+	local en = Find.entLabel(key, e)
 	return {
-		title = "Dungeon: " .. d.name,
+		title = "Dungeon: " .. d.name .. (en and (" (" .. en .. ")") or ""),
 		steps = { {
 			title = d.name,
-			note = enemy or "Keine Quests zum Einsammeln. Polestar führt dich zum Eingang.",
+			note = enemy or ("Polestar führt dich zum Eingang" .. (en and (" (" .. en .. ")") or "") .. "."),
 			goals = { { t = "goto", text = d.name, map = e.map, x = e.x, y = e.y, f = e.f == "e" and "e" or nil, entrance = true, run = key } },
 		} },
 	}
@@ -2049,7 +2161,7 @@ local dungeonFrame
 local function makeDungeonFrame()
 	if dungeonFrame then return dungeonFrame end
 	local f = CreateFrame("Frame", "SarevocSoftGuiderDungeons", UIParent, "BasicFrameTemplateWithInset")
-	f:SetSize(520, 100 + DROWS * 28)
+	f:SetSize(600, 100 + DROWS * 28)
 	f:SetPoint("CENTER")
 	f:SetFrameStrata("DIALOG")
 	f:SetClampedToScreen(true)
@@ -2065,14 +2177,14 @@ local function makeDungeonFrame()
 	f.rows = {}
 	for i = 1, DROWS do
 		local r = CreateFrame("Frame", nil, f)
-		r:SetSize(490, 26)
+		r:SetSize(570, 26)
 		r:SetPoint("TOPLEFT", 14, -30 - (i - 1) * 28)
 		r.check = CreateFrame("CheckButton", nil, r, "UICheckButtonTemplate")
 		r.check:SetSize(26, 26)
 		r.check:SetPoint("LEFT")
 		r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		r.text:SetPoint("LEFT", r.check, "RIGHT", 4, 0)
-		r.text:SetWidth(430)
+		r.text:SetWidth(510)
 		r.text:SetJustifyH("LEFT")
 		r.done = CreateFrame("CheckButton", nil, r, "UICheckButtonTemplate")
 		r.done:SetSize(22, 22)
@@ -2083,6 +2195,14 @@ local function makeDungeonFrame()
 			GameTooltip:Show()
 		end)
 		r.done:SetScript("OnLeave", GameTooltip_Hide)
+		-- Eingang waehlen (nur bei Dungeons mit mehreren Eingaengen, siehe Find.ENT)
+		r.ent = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
+		r.ent:SetSize(104, 20)
+		r.ent:SetPoint("RIGHT", r.done, "LEFT", -6, 0)
+		pcall(r.ent.SetNormalFontObject, r.ent, "GameFontNormalSmall")
+		pcall(r.ent.SetHighlightFontObject, r.ent, "GameFontHighlightSmall")
+		r.ent:SetScript("OnLeave", GameTooltip_Hide)
+		r.ent:Hide()
 		f.rows[i] = r
 	end
 	f.empty = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -2118,14 +2238,14 @@ local function makeDungeonFrame()
 	return f
 end
 
--- Zum Dungeon: Polestars Führung zu den Questgebern und zum Eingang. Hat keiner der gewählten Dungeons eine Quest
--- zum Einsammeln, bekommt der erste einen eigenen Reiter mit dem Weg zum Eingang. Danach sind alle anderen Reiter
--- zu und der grüne Haken steht auf "Dungeon". Gibt den Reiter zurueck, sonst nil.
+-- Zum Dungeon: ein Reiter mit dem Weg zum Eingang des ersten gewaehlten Dungeons (seit 1.11.0 ohne Quest-Runde bei den
+-- Questgebern; die Vorquests haben ihren eigenen Knopf). Hat der Dungeon mehrere Eingaenge, gilt der gewaehlte
+-- (Find.entPoint). Danach sind alle anderen Reiter zu und der grüne Haken steht auf "Dungeon". Gibt den Reiter zurueck.
 local function goDungeon()
 	local ns = Polestar
 	local Dg = ns and ns.Dungeons
 	local DS = ns and ns.UI and ns.UI.DungeonsSection
-	if not (Dg and Dg.PickUpAll and DS and DS.Picked and ns.Lookup and ns.Lookup.Guide) then
+	if not (Dg and DS and DS.Picked and ns.Lookup and ns.Lookup.Guide) then
 		say("error", "Polestars Dungeon-Teil fehlt.")
 		return nil
 	end
@@ -2142,25 +2262,29 @@ local function goDungeon()
 		end
 		return gid, why
 	end
-	local gid, why = open(function() return Dg.PickUpAll(keys) end)
-	if not gid and why == "nothing" then
-		gid, why = open(function() return ns.Lookup.Guide(DUNGEON_PLANNER, keys[1]) end)
-		if gid == true then gid = "lookup/" .. DUNGEON_PLANNER .. "/" .. keys[1] end
-		if gid then
-			local d = Dg.Get and Dg.Get(keys[1])
-			say("important", (d and d.name or "Der Dungeon") .. ": keine Quests zum Einsammeln. Polestar führt dich zum Eingang.")
-		end
-	end
+	local gid, why = open(function() return ns.Lookup.Guide(DUNGEON_PLANNER, keys[1]) end)
+	if gid == true then gid = "lookup/" .. DUNGEON_PLANNER .. "/" .. keys[1] end
 	if not gid then
 		say("error", "Zum Dungeon ging nicht (" .. tostring(why) .. ").")
 		return nil
 	end
+	local d0 = Dg.Get and Dg.Get(keys[1])
+	local dname = tostring((d0 and d0.name) or keys[1])
+	local e0 = Find.entPoint(keys[1])
+	local en = Find.entLabel(keys[1], e0) -- nil, wenn der Dungeon nur einen Eingang hat
+	local line = dname .. ": Polestar führt dich zum Eingang" .. (en and (" (" .. en .. ")") or "") .. "."
+	local o = Find.ENT[keys[1]]
+	o = o and o[Find.entIndex(keys[1])]
+	local gic = (ns.Compat and ns.Compat.GetItemCount) or (C_Item and C_Item.GetItemCount) or GetItemCount
+	if o and o.key and gic then
+		local okC, cnt = pcall(gic, o.key, true)
+		if okC and tonumber(cnt) == 0 then line = line .. " Du brauchst dafür den Schlüssel zur Stadt." end
+	end
+	say("important", line)
 	if ns.Set then pcall(ns.Set, "ui.shown", true) end
 	closeOtherTabs(gid, true)
-	-- Fester Weg: der Eingang des ersten gewaehlten Dungeons (Zeit im Dungeon selbst zaehlt als angekommen).
-	local d0 = Dg.Get and Dg.Get(keys[1])
-	local e0 = d0 and d0.entrance
-	Find.lockSet(gid, "Dungeon: " .. tostring((d0 and d0.name) or keys[1]),
+	-- Fester Weg: der gewaehlte Eingang des ersten Dungeons (Zeit im Dungeon selbst zaehlt als angekommen).
+	Find.lockSet(gid, "Dungeon: " .. dname .. (en and (" (" .. en .. ")") or ""),
 		{ map = e0 and e0.map, x = e0 and e0.x, y = e0 and e0.y, f = e0 and e0.f, inst = true })
 	return gid
 end
@@ -2170,7 +2294,7 @@ local function openDungeons()
 	local ns = Polestar
 	local Dg = ns and ns.Dungeons
 	local DS = ns and ns.UI and ns.UI.DungeonsSection
-	if not (Dg and Dg.Load and Dg.List and DS and DS.Pick and DS.Picked and DS.Choice and DS.PickUpAll and DS.HandInAll) then
+	if not (Dg and Dg.Load and Dg.List and DS and DS.Pick and DS.Picked and DS.Choice and DS.HandInAll) then
 		say("error", "Polestars Dungeon-Teil fehlt.")
 		return
 	end
@@ -2264,7 +2388,8 @@ local function openDungeons()
 			ok, err = ns.Lookup.Guide("sgprequest", arg)
 		end
 		if ok then
-			db().prequest = arg -- Vorquest-Modus an, bis der Spieler ihn beendet			if ns.Set then pcall(ns.Set, "ui.shown", true) end
+			db().prequest = arg -- Vorquest-Modus an, bis der Spieler ihn beendet
+			if ns.Set then pcall(ns.Set, "ui.shown", true) end
 			-- Wie ein Gebiet (openZone): Polestar-Routen bleiben offen, nur bei der Dungeon-Fuehrung gehen auch sie zu.
 			closeOtherTabs("lookup/sgprequest/" .. arg)
 			Find.lockSet("lookup/sgprequest/" .. arg, "Vorquests", nil)
@@ -2283,21 +2408,51 @@ local function openDungeons()
 			r.text:SetText("|cffffd100" .. d.header .. "|r")
 			r.check:Hide()
 			r.done:Hide()
+			r.ent:Hide()
 			r:Show()
 		elseif d then
 			r.check:Show()
 			local q = d.quests or {}
 			local best = bestOf[d.key]
-			local ent = d.entrance
-			local text = d.name .. ((ent and ent.map) and (" (" .. zoneName(ent.map) .. ")") or "") .. " - Stufe " .. dungeonLow(d) .. "-" .. (d.maxLevel or d.minLevel) .. " - "
-				.. (q[side] or 0) .. " Quests"
-				.. ((best and best ~= dungeonLow(d)) and (" - am besten ab " .. best) or "")
-			if dungeonDone[d.key] then
-				text = "|cff808080" .. text .. " (erledigt)|r"
-			elseif (counts[d.key] or 0) > 0 then
-				text = text .. " - " .. counts[d.key] .. (counts[d.key] == 1 and " Vorquest offen" or " Vorquests offen")
+			-- Die Zeile nennt das Gebiet des gewaehlten Eingangs (wechselt mit dem Knopf, deshalb eine Funktion).
+			local function rowText()
+				local ent = Find.entPoint(d.key) or d.entrance
+				local text = d.name .. ((ent and ent.map) and (" (" .. zoneName(ent.map) .. ")") or "") .. " - Stufe " .. dungeonLow(d) .. "-" .. (d.maxLevel or d.minLevel) .. " - "
+					.. (q[side] or 0) .. " Quests"
+					.. ((best and best ~= dungeonLow(d)) and (" - am besten ab " .. best) or "")
+				if dungeonDone[d.key] then
+					text = "|cff808080" .. text .. " (erledigt)|r"
+				elseif (counts[d.key] or 0) > 0 then
+					text = text .. " - " .. counts[d.key] .. (counts[d.key] == 1 and " Vorquest offen" or " Vorquests offen")
+				end
+				return text
 			end
-			r.text:SetText(text)
+			r.text:SetText(rowText())
+			if Find.entOptions(d.key) then
+				r.ent:SetText(Find.entName(d.key))
+				local function tip(self)
+					local idx = Find.entIndex(d.key)
+					local nm, info = Find.entName(d.key, idx)
+					local nxt = Find.entName(d.key, idx % #Find.entOptions(d.key) + 1)
+					GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+					GameTooltip:AddLine("Eingang: " .. tostring(nm), 1, 0.82, 0)
+					if info then GameTooltip:AddLine(info, 1, 1, 1, true) end
+					GameTooltip:AddLine("Klick wechselt zu: " .. tostring(nxt) .. ".", 1, 1, 1, true)
+					GameTooltip:Show()
+				end
+				r.ent:SetScript("OnEnter", tip)
+				r.ent:SetScript("OnClick", function(self)
+					Find.entCycle(d.key)
+					self:SetText(Find.entName(d.key))
+					r.text:SetText(rowText())
+					if GameTooltip:GetOwner() == self then tip(self) end
+					-- Wird dieser Dungeon gerade angeführt, gilt der neue Eingang sofort.
+					if dungeonOn() and DS.Picked()[1] == d.key then goDungeon() end
+				end)
+				r.ent:Show()
+			else
+				r.ent:Hide()
+			end
 			r.done:Show()
 			r.done:SetChecked(dungeonDone[d.key] and true or false)
 			r.done:SetScript("OnClick", function(self)
@@ -2315,20 +2470,24 @@ local function openDungeons()
 			r:Hide()
 		end
 	end
-	-- Breite nach der laengsten Zeile, damit keine Zeile umbricht (Ju, 15.12.2026): mindestens wie bisher (430),
-	-- hoechstens 1000. Zeile = Text + 60 (Haken links, Erledigt rechts), Fenster = Text + 90.
-	local widest = 430
+	-- Breite nach der laengsten Zeile, damit keine Zeile umbricht (Ju, 15.12.2026): mindestens 510 (seit 1.11.0, vorher
+	-- 430), hoechstens 1000. Zeile = Text + 60 (Haken links, Erledigt rechts), Fenster = Text + 90. Eine Zeile mit
+	-- Eingangsknopf braucht 110 mehr (104 Knopf + 6 Abstand); ihr Text ist dann 110 schmaler (mindestens 400).
+	local widest = 504 -- plus 6 unten: 510 Text, Fenster 600
 	for _, r in ipairs(f.rows) do
 		if r:IsShown() then
 			local ok, w = pcall(r.text.GetUnboundedStringWidth, r.text)
-			if ok and type(w) == "number" and w > widest then widest = w end
+			if ok and type(w) == "number" then
+				w = w + (r.ent:IsShown() and 110 or 0)
+				if w > widest then widest = w end
+			end
 		end
 	end
 	widest = math.min(math.ceil(widest) + 6, 1000)
 	f:SetWidth(widest + 90)
 	for _, r in ipairs(f.rows) do
 		r:SetWidth(widest + 60)
-		r.text:SetWidth(widest)
+		r.text:SetWidth(r.ent:IsShown() and (widest - 110) or widest)
 	end
 	f.empty:SetShown(none)
 	updateButtons()
