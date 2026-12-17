@@ -16,13 +16,18 @@
 --    Klassenquest, Leder, Kraeuter, Erz, Fischschwaerme, Stoff, Gold), je Charakter automatisch nach Klasse und Berufen
 --    oder von Hand gewaehlt (Einstellungsseite, SarevocSoftGuiderCharDB.iconBar). Das Suchfeld kennt dazu leveln, klasse, kraeuter,
 --    erz, fisch und stoff. Der Knopf Flugmeister oeffnet ein Menue: der naechste Flugmeister im Gebiet und alle
---    Flugpunkte, die dem Charakter fehlen (nach Reisezeit, je Kontinent), ein Klick fuehrt hin. Der Knopf Stoff oeffnet ein Menue:
---    oben die Stoff-Mobs im Gebiet, darunter je Beruf der naechste Lehrer und der naechste Verkaeufer fuer den Bedarf des Berufs
---    (auf dem Kontinent nach Reisezeit, nur die eigene Seite; ohne Bedarfshaendler der naechste fuer Handwerkswaren).
+--    Flugpunkte, die dem Charakter fehlen (nach Reisezeit, je Kontinent), ein Klick fuehrt hin. Der Knopf Stoff oeffnet ein
+--    zweistufiges Menue: oben die Stoff-Mobs im Gebiet, darunter die Berufe des Charakters; ein Klick auf einen Beruf oeffnet
+--    rechts sein Untermenue: Lehrer fuer den naechsten Rang (nach Fertigkeit, auch im Dungeon, dann bis zum Eingang), Lehrer
+--    fuer Rezepte, Verkaeufer fuer den Bedarf, Handwerkswaren (nach Reisezeit, nur die eigene Seite) und darunter Leder,
+--    Kraeuter, Erz, Fischschwaerme oder Stoff im Gebiet und im besten Gebiet.
 -- 10. Bestand und Gruppe: bei jedem Bankabruf wird gemerkt, was lagert (SarevocSoftGuiderDB.stock, gilt bis zum naechsten
 --    Abruf); Leder, Kraeuter, Erz, Stoff, Freitext und Ausruestung nennen den Bestand. Knopf "Gruppe": zu einem Gruppenmitglied reisen.
 -- 11. Jaeger: Knoepfe Munition (beste Munition zur Waffe und Stufe), Tierfutter (zu Diaet und Stufe des Tiers) und
 --    Zaehmen (Ziel ansehen: Familie, Faehigkeiten, Einschaetzung); nur bei Jaegern, Suchwoerter munition, futter, zaehmen.
+-- 12. Fester Weg (1.10.0): Was ein Knopf als Ziel gewaehlt hat, bleibt, bis der Spieler dort ist oder einen anderen Knopf des
+--    SoftGuiders drueckt; weder der SoftGuider noch Polestar ersetzen oder verstecken den Reiter von selbst
+--    (SarevocSoftGuiderCharDB.lock, Find.lockSet/lockClear/locked, Haken auf Polestars Engine.SelectTab).
 -- /softguider zeigt die Lage, /softguider gebiet prueft das Gebiet, /softguider gebiete zeigt die Gebietswahl,
 -- /softguider leeren vergisst alle gemerkten Quests, /softguider minimap schaltet den Minimap-Knopf (SarevocSoftGuider_Minimap.lua).
 -- Lizenz: GPLv3, siehe LICENSE.
@@ -779,6 +784,9 @@ local function dungeonCandidates(p)
 	return list, higher, bestOf, lower
 end
 
+-- Find steht ab 1.10.0 hier oben (frueher vor der Suche), weil der feste Weg (Find.lock*) auch von den frueheren Teilen
+-- der Datei aus geloescht und abgefragt wird (openZone, setMode, checkZone, goDungeon ...).
+local Find = { mem = {}, prices = {}, version = "1.1.16", A = (select(2, ...) or {}).Ausruestung }
 local focus = {} -- Questie-Fokus und Hilfen der Vorquest-Reiter; hier oben, weil prequestGuide sie braucht
 local Hand = {} -- Abgaberunde (Planer sghandin); der Code steht vor Find.BTN, hier oben, weil openZone und activeTask sie brauchen
 
@@ -1533,6 +1541,7 @@ local function noneMessage()
 end
 
 local function openZone(map)
+	Find.lockClear("zone") -- nur gewollte Wege kommen hierher (die selbstaendigen sind vorher gesperrt): das beendet den festen Weg
 	-- Ein Gebiet zu spielen beendet den Vorquest-Modus und den Dungeon-Modus.
 	db().prequest = nil
 	Hand.stop(true) -- ein Gebiet zu spielen beendet auch die Abgaberunde
@@ -1655,11 +1664,11 @@ handleAddon = function(prefix, text, _, sender)
 			if K.UnitFullName then full, first = K.UnitFullName(u) end
 			local who = first or UnitName(u) or "?"
 			local c = col()
-			if c.leadAuto and not focus.prequestOn() and not focus.activeTask() then
+			if c.leadAuto and not focus.prequestOn() and not focus.activeTask() and not Find.locked() then
 				if openZone(map) then
 					say("important", who .. " gibt das Gebiet vor: " .. zoneName(map) .. " - übernommen.")
 				end
-			elseif c.leadAsk or c.leadAuto then -- leadAuto landet hier nur im Vorquest-Modus oder mit gewaehlter Aufgabe: dann fragen
+			elseif c.leadAsk or c.leadAuto then -- leadAuto landet hier nur im Vorquest-Modus, mit gewaehlter Aufgabe oder festem Weg: dann fragen
 				StaticPopup_Show("SAREVOCSOFTGUIDER_LEAD", who, zoneName(map), { map = map })
 			end
 			return
@@ -1690,6 +1699,7 @@ handleRoster = function()
 end
 
 local function checkZone()
+	Find.lockClear("check") -- Knopf "Gebiet pruefen" (auch Minimap, Befehl, Neu laden): ein Klick des Spielers
 	local ns = Polestar
 	if not (ns and ns.Lookup and ns.Lookup.Guide and ns.Compat and ns.Codex) then say("error", "Polestar ist noch nicht bereit."); return end
 	local map = ns.Compat.GetUnitZone and ns.Compat.GetUnitZone("player")
@@ -1752,7 +1762,9 @@ local function offerBook(b, q, yd, dir)
 			if t.guideId == gid then inTab = true end
 		end
 	end
-	if inTab then
+	if inTab and Find.locked() then
+		inTab = false -- Lookup.Guide waehlt den Reiter an: bei festem Weg nicht (der Hinweis kommt trotzdem)
+	elseif inTab then
 		local okCall, ok = pcall(ns.Lookup.Guide, "sgzone", b.map)
 		inTab = okCall and ok and true or false
 	end
@@ -1806,6 +1818,7 @@ local lastAuto = {}
 autoCheckZone = function()
 	if not col().autoCheck then return end
 	if focus.activeTask() then return end -- gewaehlte Aufgabe: beim Reisen nicht stoeren
+	if Find.locked() then return end -- fester Weg: nichts Selbstaendiges daneben
 	if IsInInstance and IsInInstance() then return end
 	local ns = Polestar
 	if not (ns and ns.Lookup and ns.Lookup.PlayerInfo and ns.Compat and ns.Codex) then return end
@@ -1950,6 +1963,7 @@ local function makePicker()
 end
 
 local function nextZone()
+	Find.lockClear("next")
 	local ns = Polestar
 	if not (ns and ns.Lookup and ns.Lookup.Guide and ns.Compat and ns.Codex) then say("error", "Polestar ist noch nicht bereit."); return end
 	if ns.Codex.Load then ns.Codex.Load() end
@@ -1983,7 +1997,7 @@ end
 
 -- Laeuft ein Gebiet, bleiben nur sein Reiter und der Questie-Fokus offen - auch nach Einloggen und Neuladen.
 local function closeForPlayed()
-	if focus.prequestOn() or focus.activeTask() then return end -- Vorquest-Modus oder gewaehlte Aufgabe: nichts schliessen
+	if focus.prequestOn() or focus.activeTask() or Find.locked() then return end -- Vorquest-Modus, gewaehlte Aufgabe oder fester Weg: nichts schliessen
 	local m = playedZone()
 	if not m then return end
 	local gid
@@ -2015,6 +2029,7 @@ end
 
 -- Fester Modus: nil = Automatik. apply() kuemmert sich selbst um die Kampfsperre.
 local function setMode(m)
+	Find.lockClear("mode") -- Solo, Gruppe, Automatik: ein Klick des Spielers
 	db().prequest = nil -- Solo/Gruppe beendet den Vorquest-Modus
 	Hand.stop(true) -- und die Abgaberunde
 	db().mode = m
@@ -2142,10 +2157,16 @@ local function goDungeon()
 	end
 	if ns.Set then pcall(ns.Set, "ui.shown", true) end
 	closeOtherTabs(gid, true)
+	-- Fester Weg: der Eingang des ersten gewaehlten Dungeons (Zeit im Dungeon selbst zaehlt als angekommen).
+	local d0 = Dg.Get and Dg.Get(keys[1])
+	local e0 = d0 and d0.entrance
+	Find.lockSet(gid, "Dungeon: " .. tostring((d0 and d0.name) or keys[1]),
+		{ map = e0 and e0.map, x = e0 and e0.x, y = e0 and e0.y, f = e0 and e0.f, inst = true })
 	return gid
 end
 
 local function openDungeons()
+	Find.lockClear("dungeon")
 	local ns = Polestar
 	local Dg = ns and ns.Dungeons
 	local DS = ns and ns.UI and ns.UI.DungeonsSection
@@ -2208,7 +2229,10 @@ local function openDungeons()
 	end)
 	f.hand:SetScript("OnClick", function()
 		local gid = DS.HandInAll()
-		if gid then setDungeonOn(true); closeOtherTabs(gid, true); f:Hide() end
+		if gid then
+			setDungeonOn(true); closeOtherTabs(gid, true); f:Hide()
+			if type(gid) == "string" then Find.lockSet(gid, "Dungeon: Abgeben", nil) end
+		end
 	end)
 	f.stop:SetScript("OnClick", function()
 		setDungeonOn(false)
@@ -2243,6 +2267,7 @@ local function openDungeons()
 			db().prequest = arg -- Vorquest-Modus an, bis der Spieler ihn beendet			if ns.Set then pcall(ns.Set, "ui.shown", true) end
 			-- Wie ein Gebiet (openZone): Polestar-Routen bleiben offen, nur bei der Dungeon-Fuehrung gehen auch sie zu.
 			closeOtherTabs("lookup/sgprequest/" .. arg)
+			Find.lockSet("lookup/sgprequest/" .. arg, "Vorquests", nil)
 			f:Hide()
 		elseif err == "noguide" then
 			say("important", "Keine offenen Vorquests für diese Dungeons.")
@@ -2327,7 +2352,6 @@ end
 -- Die Hilfsfunktionen haengen an der Tabelle Find, damit die Hauptfunktion nicht an die Grenze von 200 Locals stoesst.
 ---------------------------------------------------------------------------
 
-local Find = { mem = {}, prices = {}, version = "1.1.16", A = (select(2, ...) or {}).Ausruestung }
 local PENDING_HINT = " (Polestar rechnet noch, gleich noch einmal versuchen)"
 local SCAN_LIMIT = 2000 -- Quests, die die Gear-Rueckfallsuche hoechstens prueft
 
@@ -2377,9 +2401,214 @@ function Find.fail(err, what)
 	end
 end
 
+-- FESTER WEG BEGIN
+-- Fester Weg (ab 1.10.0): Ein Knopf waehlt ein Ziel, und dieser Reiter bleibt, bis der Spieler dort ist oder einen
+-- anderen Knopf des SoftGuiders drueckt. Zustand je Charakter in db().lock = { gid, title, map, x, y, f, inst, stay },
+-- ueberlebt /reload. Nichts Selbstaendiges (Ereignis, Zeitgeber, Meldungsfenster) darf den Reiter ersetzen oder
+-- verstecken: die Wege fragen Find.locked(), und Polestars eigenes Umschalten faengt der Haken auf Engine.SelectTab ab.
+Find.LOCK_YARDS = 25 -- so nah gilt ein Ziel mit Koordinaten als erreicht
+Find.LOCK_GRACE = 60 -- Sekunden nach dem Laden, in denen ein noch fehlender Reiter nicht als geschlossen gilt (Polestar holt sie erst spaeter zurueck)
+Find.LOCK_SAY = 30 -- hoechstens alle so viele Sekunden "bleibt aktiv"
+-- Dateien in Polestar, aus denen ein Klick des Spielers kommt (Pfade klein, mit /). Alles andere gilt als selbstaendig.
+Find.LOCK_PLAYER = { "polestar/ui/guideframetabs.lua", "polestar/ui/tabstyles/", "polestar/ui/othertab.lua",
+	"polestar/ui/guideframe.lua", "polestar/ui/picker.lua", "polestar/core/commands.lua", "polestar/ui/lookup.lua",
+	"polestar/ui/goto.lua" }
+Find.lockBorn = (GetTime and GetTime()) or 0
+
+-- Zielangabe aus einer Quellenzeile von Polestar (Lookup.Sources): Karte, Stelle, Rahmen, Instanz.
+function Find.rowLock(row, title)
+	if type(row) ~= "table" then return { title = title } end
+	return { title = title, map = row.map, x = row.x, y = row.y, f = row.f, inst = row.instance and true or nil }
+end
+
+-- Nummer des Reiters mit dieser Kennung, dazu die Nummer des aktiven Reiters und der Reiter selbst; nil ohne Polestar.
+function Find.lockTab(gid)
+	local E = Polestar and Polestar.Engine
+	if not (E and E.GetTabs) then return nil end
+	local ok, tabs, active = pcall(E.GetTabs)
+	if not (ok and type(tabs) == "table") then return nil end
+	for i, t in ipairs(tabs) do
+		if type(t) == "table" and t.guideId == gid then return i, active, t end
+	end
+	return false, active
+end
+
+-- Der feste Weg, wenn es einen gibt und sein Reiter noch offen ist; sonst nil (und er wird geloescht).
+function Find.locked()
+	local lk = db().lock
+	if type(lk) ~= "table" or type(lk.gid) ~= "string" then
+		if lk ~= nil then db().lock = nil end
+		return nil
+	end
+	local i = Find.lockTab(lk.gid)
+	if i == nil then return lk end -- Polestar nicht zu sehen: nichts behaupten
+	if i then return lk end
+	if not Find.lockSession and GetTime and GetTime() - Find.lockBorn < Find.LOCK_GRACE then return lk end
+	Find.lockClear("tab", true)
+	say("all", "Fester Weg aufgehoben: " .. tostring(lk.title) .. " ist zu.")
+	return nil
+end
+
+-- Feste Weg setzen. target (alles optional): title, map, x, y, f, inst. Ohne Ziel gilt er, bis der Reiter zu ist.
+function Find.lockSet(gid, title, target)
+	if type(gid) ~= "string" then return end
+	target = type(target) == "table" and target or {}
+	local t = title or target.title
+	if type(t) ~= "string" or t == "" then
+		local _, _, tab = Find.lockTab(gid)
+		t = (type(tab) == "table" and type(tab.title) == "string" and tab.title ~= "" and tab.title) or "Weg"
+	end
+	local lk = { gid = gid, title = t, map = tonumber(target.map), x = tonumber(target.x), y = tonumber(target.y),
+		f = target.f, inst = target.inst and true or nil }
+	if not (lk.x and lk.y) then lk.x, lk.y = nil, nil end
+	if lk.map and not lk.x and not lk.inst then
+		local K = Polestar and Polestar.Compat
+		local ok, here = false, nil
+		if K and K.GetUnitZone then ok, here = pcall(K.GetUnitZone, "player") end
+		if ok and here == lk.map then lk.stay = true end -- schon dort: kein Ankommen, nur Reiter zu oder anderer Knopf
+	end
+	db().lock = lk
+	Find.lockSession = true
+	Find.lockGen = (Find.lockGen or 0) + 1
+	Find.lockSaid = nil
+	Find.lockHook()
+	Find.lockStart()
+	if lk.map or lk.inst then
+		say("important", "Fester Weg: " .. t .. " - bleibt, bis du dort bist oder einen anderen Knopf drückst.")
+	else
+		say("important", "Fester Weg: " .. t .. " - bleibt, bis du den Reiter schließt oder einen anderen Knopf drückst.")
+	end
+end
+
+-- Aufheben. quiet: nichts sagen (derzeit sagt nur Find.locked und die Ankunft etwas, die rufen selbst).
+function Find.lockClear(reason, quiet)
+	local d = SarevocSoftGuiderCharDB
+	local had = type(d) == "table" and d.lock ~= nil
+	if had then d.lock = nil end
+	if reason ~= "arrived" and reason ~= "tab" then Find.lockGen = (Find.lockGen or 0) + 1 end -- Klick des Spielers: wartende Suchen verfallen
+	if Find.lockTicker then Find.lockTicker:Cancel(); Find.lockTicker = nil end
+	Find.lockSaid = nil
+	return had
+end
+
+-- Steht der Spieler am Ziel? Mit Koordinaten: innerhalb von LOCK_YARDS (Weltkoordinaten wie bei der Vorauswahl der
+-- Berufe); Instanz: auch, sobald er drin ist; nur Karte: wenn er in diesem Gebiet steht (nicht, wenn er schon dort war).
+function Find.lockArrived(lk)
+	if lk.inst and IsInInstance then
+		local okI, inI = pcall(IsInInstance)
+		if okI and inI then return true end
+	end
+	local K = Polestar and Polestar.Compat
+	if not K then return false end
+	if lk.map and lk.x and lk.y then
+		if not (K.MapToWorld and K.GetPlayerWorldPosition) then return false end
+		local ok1, c, x, y = pcall(K.MapToWorld, lk.map, lk.x, lk.y, lk.f)
+		local ok2, pc, wx, wy = pcall(K.GetPlayerWorldPosition)
+		if not (ok1 and ok2 and c and x and y and pc == c and wx and wy) then return false end
+		return (x - wx) ^ 2 + (y - wy) ^ 2 <= Find.LOCK_YARDS ^ 2
+	end
+	if lk.map and not lk.inst and not lk.stay and K.GetUnitZone then
+		local ok, here = pcall(K.GetUnitZone, "player")
+		return ok and here == lk.map
+	end
+	return false
+end
+
+-- Ein Schlag des Zeitgebers (jede Sekunde, nur solange es einen festen Weg gibt).
+function Find.lockTick()
+	local lk = Find.locked()
+	if not lk then
+		if Find.lockTicker then Find.lockTicker:Cancel(); Find.lockTicker = nil end
+		return
+	end
+	if Find.lockArrived(lk) then
+		Find.lockClear("arrived", true)
+		say("important", "Am Ziel: " .. tostring(lk.title) .. ". Der feste Weg ist aufgehoben.")
+	end
+end
+
+function Find.lockStart()
+	if Find.lockTicker or not (C_Timer and C_Timer.NewTicker) then return end
+	Find.lockTicker = C_Timer.NewTicker(1, function()
+		local ok, err = pcall(Find.lockTick)
+		if not ok then say("error", "Fester Weg: " .. tostring(err)) end
+	end)
+end
+
+-- Kam der Aufruf von Engine.SelectTab von einem Klick des Spielers oder vom SoftGuider selbst? stack ist
+-- debugstack() aus dem Haken; die Zeilen bis einschliesslich unserer eigenen (erste mit dem Dateinamen des
+-- SoftGuiders) gehoeren zum Haken. Danach: eine Datei aus LOCK_PLAYER oder wieder der SoftGuider = Absicht.
+function Find.lockFromPlayer(stack)
+	if type(stack) ~= "string" then return false end
+	local lines = {}
+	for line in (stack:gsub("\\", "/"):lower() .. "\n"):gmatch("([^\n]*)\n") do lines[#lines + 1] = line end
+	local from = 1
+	for i, line in ipairs(lines) do
+		if line:find("sarevocsoftguider.lua", 1, true) then from = i + 1; break end
+	end
+	for i = from, #lines do
+		local line = lines[i]
+		if line:find("sarevocsoftguider", 1, true) then return true, "softguider" end
+		for _, name in ipairs(Find.LOCK_PLAYER) do
+			if line:find(name, 1, true) then return true, name end
+		end
+	end
+	return false
+end
+
+-- Der Reiter des festen Wegs soll wieder vorn sein (naechster Schritt nach einem selbstaendigen Umschalten).
+function Find.lockRestore()
+	local lk = Find.locked()
+	if not lk then return end
+	local E = Polestar and Polestar.Engine
+	local i, active = Find.lockTab(lk.gid)
+	if not (i and E and E.SelectTab) or active == i then return end
+	Find.lockReselecting = true
+	local ok = pcall(E.SelectTab, i)
+	Find.lockReselecting = false
+	local now = (GetTime and GetTime()) or 0
+	if ok and (not Find.lockSaid or now - Find.lockSaid >= Find.LOCK_SAY) then
+		Find.lockSaid = now
+		say("important", "Fester Weg: " .. tostring(lk.title) .. " bleibt aktiv.")
+	end
+end
+
+-- Haken auf Polestars Engine.SelectTab und Engine.OpenTab: ein anderer Reiter vorn. Klick des Spielers (Polestars Fenster oder
+-- SoftGuider): angenommen, der feste Weg ist aufgehoben. Alles andere: Reiter am naechsten Bild wieder nach vorn.
+function Find.lockOnSelect()
+	if Find.lockReselecting then return end
+	local lk = Find.locked()
+	if not lk then return end
+	local i, active = Find.lockTab(lk.gid)
+	if not i or active == i then return end
+	local stack = debugstack and debugstack() or ""
+	if Find.lockFromPlayer(stack) then
+		Find.lockClear("player", true)
+		say("all", "Fester Weg aufgehoben: du hast einen anderen Reiter gewählt.")
+		return
+	end
+	C_Timer.After(0, function()
+		local ok, err = pcall(Find.lockRestore)
+		if not ok then say("error", "Fester Weg: " .. tostring(err)) end
+	end)
+end
+
+function Find.lockHook()
+	if Find.lockHooked then return end
+	local E = Polestar and Polestar.Engine
+	if not (E and E.SelectTab and hooksecurefunc) then return end
+	Find.lockHooked = true
+	hooksecurefunc(E, "SelectTab", Find.lockOnSelect)
+	-- Ein neuer Reiter (Engine.OpenTab) wird ohne SelectTab aktiv: dieselbe Pruefung.
+	if E.OpenTab then hooksecurefunc(E, "OpenTab", Find.lockOnSelect) end
+end
+-- FESTER WEG END
+
 -- Oeffnet einen Lookup-Reiter (wie goDungeon: bei "tabs" geht der letzte Reiter zu), waehlt ihn und schliesst die
--- anderen wie openZone. Gibt die Reiter-ID zurueck, sonst nil und den Grund.
-function Find.open(ns, kind, id, index, keep)
+-- anderen wie openZone. Gibt die Reiter-ID zurueck, sonst nil und den Grund. lock (ab 1.10.0): Ziel des festen Wegs
+-- { title, map, x, y, f, inst }; ohne Angabe gilt der Reiter allein als fester Weg (Titel des Reiters), false: kein
+-- fester Weg (die Abgaberunde).
+function Find.open(ns, kind, id, index, keep, lock)
 	local function try()
 		local ok, gid, err = pcall(ns.Lookup.Guide, kind, id, index)
 		if not ok then return nil, gid end
@@ -2404,6 +2633,7 @@ function Find.open(ns, kind, id, index, keep)
 	if dungeonOn() then setDungeonOn(false) end
 	if ns.Set then pcall(ns.Set, "ui.shown", true) end
 	if not keep then closeOtherTabs(gid) end
+	if lock ~= false then Find.lockSet(gid, type(lock) == "table" and lock.title or nil, lock) end
 	return gid
 end
 
@@ -2455,7 +2685,7 @@ function Find.service(kind)
 		end
 	end
 	if idx then
-		local gid, err = Find.open(ns, "zone", zone, idx)
+		local gid, err = Find.open(ns, "zone", zone, idx, nil, Find.rowLock(row, row.label))
 		if gid then
 			say("important", "Nächster " .. what .. ": " .. tostring(row.label or what) .. ".")
 		else
@@ -3008,7 +3238,7 @@ function Find.skin()
 	say("important", "Leder: bestes Gebiet " .. p.zone .. " (" .. p.count .. " häutbare Mobs Stufe "
 		.. Find.levels(p.lo, p.hi) .. ").")
 	Find.stockSay(p.leatherIds)
-	local gid, err = Find.open(ns, "sgfind", "skin")
+	local gid, err = Find.open(ns, "sgfind", "skin", nil, nil, { map = p.map })
 	if not gid then Find.fail(err, "Leder-Suche") end
 end
 
@@ -3035,7 +3265,7 @@ function Find.gold()
 		Find.said = true
 		say("important", "Gold ist eine Schätzung aus Dropraten und deinen Auktionsscans.")
 	end
-	local gid, err = Find.open(ns, "sgfind", "gold")
+	local gid, err = Find.open(ns, "sgfind", "gold", nil, nil, { map = picks[1].map })
 	if not gid then Find.fail(err, "Gold-Suche") end
 end
 
@@ -3742,7 +3972,7 @@ function Find.leatherHere()
 	local p = picks[1]
 	say("important", "Leder in " .. p.zone .. ": " .. p.names .. " (Stufe " .. Find.levels(p.lo, p.hi) .. ").")
 	Find.stockSay(p.leather)
-	local gid, err = Find.open(ns, "sgfind", "skin" .. zone)
+	local gid, err = Find.open(ns, "sgfind", "skin" .. zone, nil, nil, { map = zone })
 	if not gid then Find.fail(err, "Leder-Suche") end
 end
 
@@ -3755,6 +3985,7 @@ end
 -- Die gewaehlte Suche ("here" oder "best") ausfuehren; im Flug erst nach der Landung (Pruefung je Sekunde, nach
 -- 10 Minuten still aufgegeben, eine neue Wahl ersetzt die wartende).
 function Find.leatherRun(which)
+	Find.lockClear("menu") -- Zeile eines Menues: ein Klick des Spielers; die Suche setzt ggf. einen neuen festen Weg
 	local function go()
 		if which == "best" then Find.skin() else Find.leatherHere() end
 	end
@@ -3762,8 +3993,14 @@ function Find.leatherRun(which)
 	if not Find.flying() then go(); return end
 	say("important", "Du fliegst gerade - ich suche, sobald du gelandet bist.")
 	local waited = 0
+	local gen = Find.lockGen -- ein Klick auf einen anderen Knopf in der Zwischenzeit (Find.lockClear) verwirft die wartende Suche
 	Find.leatherTicker = C_Timer.NewTicker(1, function(t)
 		waited = waited + 1
+		if Find.lockGen ~= gen then
+			t:Cancel()
+			if Find.leatherTicker == t then Find.leatherTicker = nil end
+			return
+		end
 		if Find.flying() then
 			if waited >= 600 then t:Cancel(); if Find.leatherTicker == t then Find.leatherTicker = nil end end
 			return
@@ -3852,7 +4089,7 @@ function Find.gather(word)
 	end
 	say("important", Find.pickNote(word, picks[1]))
 	Find.stockSay(picks[1].items)
-	local gid, err = Find.open(ns, "sgfind", arg)
+	local gid, err = Find.open(ns, "sgfind", arg, nil, nil, { map = plan.map })
 	if not gid then Find.fail(err, info.name .. "-Suche") end
 end
 
@@ -3886,7 +4123,104 @@ function Find.cloth()
 	local ids = {}
 	for _, c in ipairs(picks[1].cloth or {}) do ids[#ids + 1] = c.item end
 	Find.stockSay(ids)
-	local gid, err = Find.open(ns, "sgfind", arg)
+	local gid, err = Find.open(ns, "sgfind", arg, nil, nil, { map = picks[1].map })
+	if not gid then Find.fail(err, "Stoff-Suche") end
+end
+
+-- Berufe-Menue (ab 1.10.0): das Gebiet mit den meisten Fundpunkten der Arten, die der Spieler sammeln kann, egal wo er
+-- steht. Bewusst auf allen Kontinenten gesucht (wie Find.skin fuer Leder); Find.gatherPlan sucht im Rueckfall nur auf
+-- dem Kontinent des Spielers und bleibt, wie es ist. nil, Grund: "missing", "skill", "none".
+function Find.gatherBest(ns, word)
+	local D = ns.NodeData
+	if not (D and D.kinds and D.maps) then return nil, "missing" end
+	local kinds = Find.nodeKinds(ns, word)
+	if #kinds == 0 then return nil, "skill" end
+	local best, bestN
+	for m in pairs(D.maps) do
+		local c = Find.nodeCount(D, kinds, m)
+		if c > 0 and (not bestN or c > bestN or (c == bestN and m < best)) then best, bestN = m, c end
+	end
+	if not best then return nil, "none" end
+	return { map = best, n = bestN }
+end
+
+-- Kraeuter, Erz oder Fischschwaerme aus dem Berufe-Menue. which = "here": nur das Gebiet, in dem der Spieler steht,
+-- ohne Rueckfall (kein Treffer: Meldung); "best": Find.gatherBest.
+function Find.gatherRun(word, which)
+	local ns = Find.ready()
+	if not ns then return end
+	local info = Find.KIND[word]
+	if not info then return end
+	local plan, why
+	if which == "best" then
+		plan, why = Find.gatherBest(ns, word)
+	else
+		local D = ns.NodeData
+		if not (D and D.kinds and D.maps) then
+			why = "missing"
+		elseif #Find.nodeKinds(ns, word) == 0 then
+			why = "skill"
+		else
+			local ok, zone = pcall(ns.Compat.GetUnitZone, "player")
+			if not (ok and zone) then say("important", "Gebiet nicht erkannt."); return end
+			local n = Find.nodeCount(D, Find.nodeKinds(ns, word), zone)
+			if n == 0 then
+				say("important", "In " .. zoneName(zone) .. " gibt es keine Fundpunkte für " .. info.name .. ".")
+				return
+			end
+			plan = { map = zone, n = n }
+		end
+	end
+	if not plan then
+		if why == "skill" then
+			say("important", "Dafür hast du noch keinen passenden Skill (" .. info.name .. ").")
+		elseif why == "missing" then
+			say("important", "Polestars Fundpunkte fehlen - ohne sie geht die Suche nicht.")
+		else
+			say("important", "Keine Fundpunkte für " .. info.name .. " gefunden.")
+		end
+		return
+	end
+	local arg = word .. plan.map
+	local picks = Find.get(ns, arg)
+	if not picks then
+		say("important", "Keine Fundpunkte für " .. info.name .. " gefunden.")
+		return
+	end
+	say("important", Find.pickNote(word, picks[1]))
+	Find.stockSay(picks[1].items)
+	local gid, err = Find.open(ns, "sgfind", arg, nil, nil, { map = plan.map })
+	if not gid then Find.fail(err, info.name .. "-Suche") end
+end
+
+-- Stoff aus dem Berufe-Menue. which = "here": nur das Gebiet, in dem der Spieler steht, ohne Rueckfall; "best": das beste
+-- Gebiet fuer die Stufe ueberall (Find.get(ns, "cloth")). Find.cloth (Knopf oben im Menue, Suchwort) bleibt, wie es ist.
+function Find.clothRun(which)
+	local ns = Find.ready()
+	if not ns then return end
+	if not (TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc) then
+		say("important", "Für die Stoff-Suche braucht es das Addon Tnny's Mob Loot.")
+		return
+	end
+	local arg, picks = "cloth", nil
+	if which == "best" then
+		picks = Find.get(ns, arg)
+		if not picks then say("important", "Keine Stoff-Mobs für deine Stufe gefunden."); return end
+	else
+		local ok, zone = pcall(ns.Compat.GetUnitZone, "player")
+		if not (ok and zone) then say("important", "Gebiet nicht erkannt."); return end
+		arg = "cloth" .. zone
+		picks = Find.get(ns, arg)
+		if not picks then
+			say("important", "In " .. zoneName(zone) .. " gibt es keinen Mob mit mindestens 5 % Stoffchance für deine Stufe.")
+			return
+		end
+	end
+	say("important", Find.pickNote("cloth", picks[1]))
+	local ids = {}
+	for _, c in ipairs(picks[1].cloth or {}) do ids[#ids + 1] = c.item end
+	Find.stockSay(ids)
+	local gid, err = Find.open(ns, "sgfind", arg, nil, nil, { map = picks[1].map })
 	if not gid then Find.fail(err, "Stoff-Suche") end
 end
 
@@ -4076,6 +4410,7 @@ end
 -- Nach Abgabe oder Abbruch einer Quest: bleibt eine Quest der Runde im Log, wird still neu geplant (ab der Stelle,
 -- an der du jetzt stehst); ist keine mehr da und auch keine neue bereit, ist die Runde fertig.
 function Hand.after()
+	if Find.locked() then return end -- fester Weg: die Runde plant nicht von selbst neu (sie endet mit dem naechsten Knopf)
 	local h = Hand.state()
 	local K = Polestar and Polestar.Compat
 	if not (h and K and K.IsOnQuest) then return end
@@ -4244,7 +4579,7 @@ function Hand.finish(ns, stations, order, silent)
 		if not done then db().handin = old end -- Reiter nicht offen oder Bau gescheitert: alter Stand bleibt
 		return
 	end
-	local gid, err = Find.open(ns, "sghandin", Hand.ID)
+	local gid, err = Find.open(ns, "sghandin", Hand.ID, nil, nil, false) -- die Runde ist kein fester Weg
 	if not gid then
 		db().handin = nil
 		Find.fail(err, "Abgaberunde")
@@ -4252,11 +4587,12 @@ function Hand.finish(ns, stations, order, silent)
 end
 
 -- Knopf "Abgeben": sammeln, Kostentabelle in Haeppchen ueber mehrere Bilder fuellen (still), Tour loesen, Reiter oeffnen.
-function Hand.start() Hand.plan(false) end
+function Hand.start() Find.lockClear("handin"); Hand.plan(false) end
 
 -- Die Planung selbst, auch fuer das stille Neuplanen einer laufenden Runde (silent: keine Chatzeile, auch keine Fehler).
 -- Eine neue Planung ersetzt eine laufende Rechnung.
 function Hand.plan(silent)
+	if silent and Find.locked() then return end -- stilles Neuplanen kommt von Ereignissen: nicht bei festem Weg
 	local ns
 	if silent then
 		ns = Polestar
@@ -4459,7 +4795,7 @@ Find.BTN = {
 	{ key = "fish", title = "Fischschwärme", tip = "Die dichtesten Fischschwärme, die du befischen kannst, in diesem Gebiet.",
 		icon = function() return Find.itemIcon(6256) end,
 		auto = function() return Find.rank(356) > 0 end, run = function() Find.gather("fish") end },
-	{ key = "cloth", title = "Stoff", tip = "Öffnet ein Menü: oben die Mobs deiner Stufe mit der besten Stoffchance in diesem Gebiet, darunter für jeden deiner Berufe der nächste Lehrer und der nächste Verkäufer für den Bedarf des Berufs (Gebiet und Reisezeit). Ein Klick auf eine Zeile führt dich hin.",
+	{ key = "cloth", title = "Stoff", tip = "Öffnet ein Menü: oben die Mobs deiner Stufe mit der besten Stoffchance in diesem Gebiet, darunter deine Berufe. Ein Klick auf einen Beruf öffnet rechts sein Untermenü: der Lehrer für den nächsten Rang (auch in einem Dungeon, dann bis zum Eingang), der Lehrer für Rezepte, der Verkäufer für den Bedarf, Handwerkswaren (je mit Gebiet und Reisezeit) und darunter Leder, Kräuter, Erz, Fischschwärme oder Stoff im Gebiet und im besten Gebiet für dich. Ein Klick auf eine Zeile führt dich hin, und der Weg bleibt fest, bis du dort bist oder einen anderen Knopf drückst.",
 		icon = function() return Find.itemIcon(2589) end,
 		auto = function() return Find.rank(197) > 0 or Find.rank(129) > 0 end, run = function(owner) Find.craftMenu(owner) end },
 	{ key = "gold", title = "Gold", tip = "Mobs, bei denen sich das Töten am meisten lohnt (Schätzung aus Dropraten und Preisen).",
@@ -4544,6 +4880,7 @@ function Find.countOn()
 end
 
 function Find.runBtn(b, owner)
+	Find.lockClear("button") -- ein Klick des Spielers auf einen Knopf beendet den festen Weg; der Knopf setzt ggf. einen neuen
 	local ok, err = pcall(b.run, owner)
 	if not ok then say("error", Find.btnTitle(b) .. " ging nicht: " .. tostring(err)) end
 	if b.key ~= "handin" then Hand.afterButton() end
@@ -5600,7 +5937,7 @@ function Find.flightGo(entry)
 	if not idx then
 		say("important", "Zu " .. tostring(entry.name) .. " gibt es keine Führung.")
 	else
-		local gid, err = Find.open(ns, "zone", entry.map, idx)
+		local gid, err = Find.open(ns, "zone", entry.map, idx, nil, Find.rowLock(rows[idx], entry.name))
 		if gid then
 			say("important", "Neuer Flugpunkt " .. tostring(entry.name) .. " (" .. tostring(entry.zone) .. "): Polestar führt dich hin.")
 		else
@@ -5612,6 +5949,7 @@ end
 
 -- Knopf Flugmeister: Menue unter dem Knopf. Zweiter Klick auf den Knopf, Esc oder eine Wahl schliesst es.
 function Find.flightMenu(owner)
+	Find.lockClear("menu")
 	local f = Find.flightMenuFrame
 	if f and f:IsShown() and f.owner == owner then f:Hide(); return end
 	local function guard(fn)
@@ -5734,11 +6072,13 @@ function Find.flightMenu(owner)
 end
 
 ---------------------------------------------------------------------------
--- Stoff-Menue (ab 1.9.0): oben "Stoff-Mobs hier im Gebiet" (wie bisher Find.cloth), darunter je Beruf des Charakters
--- zwei Zeilen: der naechste Lehrer und der naechste Verkaeufer fuer den Bedarf des Berufs, auf dem Kontinent des
--- Spielers nach Reisezeit, nur Leute, mit denen die eigene Seite handelt. Die reinen Helfer stehen zwischen den Marken
--- (Test: tmp/ssg-berufe-test.py). Der Bedarfsverkaeufer wird ueber den englischen Untertitel (subName) des Codex
--- gefunden; die Tabelle unten stammt aus einer Zaehlung ueber Polestar_Codex\Npcs1-3.lua (nur NPCs mit Rolle vendor).
+-- Stoff-Menue (ab 1.9.0, zweistufig ab 1.10.0): Stufe 1 oben "Stoff-Mobs hier im Gebiet" (wie bisher Find.cloth), darunter
+-- "Deine Berufe" mit einer Zeile je gelerntem Beruf. Ein Klick auf einen Beruf oeffnet rechts Stufe 2: "Naechsten Rang
+-- lernen" (der Lehrer, der den naechsten Rang nach Fertigkeit lehrt, auch in einem Dungeon - dann bis zum Eingang),
+-- "Lehrer fuer Rezepte", der Verkaeufer fuer den Bedarf, Handwerkswaren und darunter die Materialsuchen (Leder, Kraeuter,
+-- Erz, Fischschwaerme, Stoff). Ziele nach Reisezeit, nur Leute, mit denen die eigene Seite handelt. Die reinen Helfer stehen
+-- zwischen den Marken (Test: tmp/ssg-berufe-test.py). Der Bedarfsverkaeufer wird ueber den englischen Untertitel (subName)
+-- des Codex gefunden; die Tabelle unten stammt aus einer Zaehlung ueber Polestar_Codex\Npcs1-3.lua (Rolle vendor).
 ---------------------------------------------------------------------------
 
 -- BERUFE BEGIN
@@ -5813,14 +6153,6 @@ function Find.craftProfs(rankFn)
 	return out
 end
 
--- Kette der Verkaeufersuche: erst der Bedarf des Berufs (falls es einen gibt), dann Handwerkswaren.
-function Find.craftVendorChain(prof)
-	local chain = {}
-	if prof.need and Find.CRAFT_SUPPLY[prof.need] then chain[1] = { key = prof.need, text = prof.needText } end
-	chain[#chain + 1] = { key = "trade", text = "Handwerkswaren" }
-	return chain
-end
-
 -- Erste Zeile der Quellen eines NPCs, die Polestar fuehren kann, die offen ist und nicht der anderen Seite gehoert.
 function Find.craftPickRow(rows)
 	if type(rows) ~= "table" then return nil end
@@ -5861,23 +6193,188 @@ function Find.craftLimit(list, n)
 	return out
 end
 
--- Fenster ueber total Zeilen: (Anfang der Sicht 0-basiert, begrenzt; Zahl der Zeilen, die nicht passen).
-function Find.craftWindow(total, offset, n)
-	local maxOff = math.max(0, total - n)
-	offset = math.max(0, math.min(offset or 0, maxOff))
-	return offset, maxOff
-end
-
 function Find.craftHead(prof) return prof.name .. " " .. prof.rank end
 
-function Find.craftLabel(kind, prof, text)
-	if kind == "trainer" then return "Lehrer für " .. prof.name end
-	return "Verkäufer für " .. tostring(text or prof.needText or "Handwerkswaren")
+-- Raenge der Berufe nach Nummer (Polestar: 1 Lehrling bis 5 Meister).
+Find.CRAFT_RANKNAME = { "Lehrling", "Geselle", "Experte", "Fachmann", "Meister" }
+
+function Find.craftRankName(i)
+	return Find.CRAFT_RANKNAME[i] or ("Rang " .. tostring(i))
 end
 
-function Find.craftSay(kind, prof, text, npcName, zone)
-	local z = (zone and zone ~= "") and (" (" .. zone .. ")") or ""
-	return "Nächster " .. Find.craftLabel(kind, prof, text) .. ": " .. tostring(npcName) .. z .. "."
+-- Material-Zeilen unter dem Trenner (Stufe 2 des Menues), je Skill-Linie. fn: Leder (Find.leatherRun), Sammeln
+-- (Find.gatherRun mit word), Stoff (Find.clothRun). Kochen (185) und Verzauberkunst (333) haben keine.
+Find.CRAFT_MAT = {
+	[165] = { fn = "leather", here = "Leder hier im Gebiet", best = "Leder: bestes Gebiet für deine Stufe" },
+	[393] = { fn = "leather", here = "Leder hier im Gebiet", best = "Leder: bestes Gebiet für deine Stufe" },
+	[182] = { fn = "gather", word = "herb", here = "Kräuter hier im Gebiet", best = "Kräuter: bestes Gebiet für deine Fertigkeit" },
+	[171] = { fn = "gather", word = "herb", here = "Kräuter hier im Gebiet", best = "Kräuter: bestes Gebiet für deine Fertigkeit" },
+	[186] = { fn = "gather", word = "ore", here = "Erz hier im Gebiet", best = "Erz: bestes Gebiet für deine Fertigkeit" },
+	[164] = { fn = "gather", word = "ore", here = "Erz hier im Gebiet", best = "Erz: bestes Gebiet für deine Fertigkeit" },
+	[202] = { fn = "gather", word = "ore", here = "Erz hier im Gebiet", best = "Erz: bestes Gebiet für deine Fertigkeit" },
+	[356] = { fn = "gather", word = "fish", here = "Fischschwärme hier im Gebiet", best = "Fischschwärme: bestes Gebiet für deine Fertigkeit" },
+	[197] = { fn = "cloth", here = "Stoff-Mobs hier im Gebiet", best = "Stoff: bestes Gebiet für deine Stufe" },
+	[129] = { fn = "cloth", here = "Stoff-Mobs hier im Gebiet", best = "Stoff: bestes Gebiet für deine Stufe" },
+}
+
+-- Die Materialzeilen eines Berufs: Liste { text, fn, word, which }, "here" zuerst. Leer ohne Eintrag.
+function Find.craftMaterials(line)
+	local m = Find.CRAFT_MAT[line]
+	if not m then return {} end
+	return {
+		{ text = m.here, fn = m.fn, word = m.word, which = "here" },
+		{ text = m.best, fn = m.fn, word = m.word, which = "best" },
+	}
+end
+
+-- Rangzustand eines Berufs nach Polestars Daten (ns.Codex.Profession, ns.ProfessionTrainers). state: "none" (kein
+-- Eintrag, Nebenberuf: jeder Lehrer der Linie gilt), "ok" (rank = Nummer des naechsten Rangs, lernbar), "low" (rank, min:
+-- Fertigkeit reicht noch nicht), "top" (hoechster Rang erreicht). max = die Obergrenze, mit der gerechnet wurde.
+function Find.craftRankInfo(ns, line, skill, maxRank)
+	local PT = ns and ns.ProfessionTrainers
+	local okR, rec = pcall(function() return ns.Codex.Profession(line) end)
+	if not (PT and okR and type(rec) == "table" and type(rec.ranks) == "table" and rec.ranks[1]) then
+		return { state = "none" }
+	end
+	if not maxRank and PT.RankFor then
+		local okF, _, cap = pcall(PT.RankFor, line, skill)
+		if okF then maxRank = cap end
+	end
+	local nextRank = PT.NextRank(line, skill or 0, maxRank)
+	if nextRank then return { state = "ok", rank = nextRank, rec = rec, max = maxRank } end
+	for i, r in ipairs(rec.ranks) do
+		if r.max > (maxRank or 0) then return { state = "low", rank = i, min = r.minSkill, rec = rec, max = maxRank } end
+	end
+	return { state = "top", rec = rec, max = maxRank }
+end
+
+-- Der Rang, den der Spieler hat: der, dessen Obergrenze seine Obergrenze ist; sonst der hoechste darunter; mindestens 1.
+function Find.craftHeld(rec, maxRank)
+	local held = 1
+	for i, r in ipairs(rec.ranks) do
+		if r.max == maxRank then return i end
+		if r.max <= (maxRank or 0) then held = i end
+	end
+	return held
+end
+
+-- Wer darf "Nächsten Rang lernen" sein: nil, wenn der Rang nicht lernbar ist (Zustand low oder top); ohne Eintrag jeder
+-- Lehrer; sonst ProfessionTrainers.Accepts fuer den naechsten Rang (Seite code "A", "H" oder nil).
+function Find.craftNextFilter(ns, line, code, skill, info)
+	if info.state == "none" then return function() return true end end
+	if info.state ~= "ok" then return nil end
+	return ns.ProfessionTrainers.Accepts(line, code, skill, info.rank)
+end
+
+-- Wer darf "Lehrer für Rezepte" sein: der hoechste Rang, den der Lehrer in den Listen fuehrt, ist mindestens der Rang des
+-- Spielers, und sein Tor (trainerSkill) laesst die Fertigkeit durch. Ohne Eintrag jeder Lehrer der Linie.
+function Find.craftRecipeFilter(info, code, skill)
+	if info.state == "none" then return function() return true end end
+	local rec = info.rec
+	local held = Find.craftHeld(rec, info.max)
+	local top = {}
+	for i, r in ipairs(rec.ranks) do
+		for _, side in ipairs(code and { code } or { "A", "H" }) do
+			for _, id in ipairs(r[side] or {}) do
+				if not top[id] or i > top[id] then top[id] = i end
+			end
+		end
+	end
+	local gates = rec.trainerSkill or {}
+	return function(id) return (top[id] or 0) >= held and (gates[id] or 0) <= (skill or 0) end
+end
+
+-- Kopfzeile der Stufe 2: "<Name> <Fertigkeit>/<Obergrenze> - nächster Rang: <Rang>"; ohne Eintrag ohne den Rangteil.
+function Find.craftHead2(prof, skill, info, maxRank)
+	local max = info.max or maxRank
+	local t = prof.name .. " " .. tostring(skill) .. (max and ("/" .. max) or "")
+	if info.state == "ok" or info.state == "low" then
+		t = t .. " - nächster Rang: " .. Find.craftRankName(info.rank)
+	elseif info.state == "top" then
+		t = t .. " - höchster Rang"
+	end
+	return t
+end
+
+-- Die Zeilen der Stufe 2 fuer einen Beruf: Ziele (kind next, recipe, vendor, trade) mit key (Zwischenspeicher), src
+-- ("trainer" oder "vendor"), chain, accept; off = Text, wenn der Rang nicht lernbar ist; dann ein Trenner und die
+-- Materialzeilen (kind mat, ohne Reisezeit).
+function Find.craftItems(ns, prof, skill, maxRank, code)
+	local info = Find.craftRankInfo(ns, prof.line, skill, maxRank)
+	local sk = tostring(skill) .. ":" .. tostring(info.max or maxRank)
+	local items = {}
+	local nxt = { kind = "next", prof = prof, key = "n" .. prof.line .. ":" .. sk, src = "trainer",
+		chain = { { key = "trainer" } }, rankName = (info.rank and Find.craftRankName(info.rank)) or nil }
+	nxt.accept = Find.craftNextFilter(ns, prof.line, code, skill, info)
+	if not nxt.accept then
+		nxt.off = (info.state == "low") and ("ab Fertigkeit " .. tostring(info.min)) or "höchster Rang erreicht"
+	end
+	items[#items + 1] = nxt
+	items[#items + 1] = { kind = "recipe", prof = prof, key = "r" .. prof.line .. ":" .. sk, src = "trainer",
+		chain = { { key = "trainer" } }, accept = Find.craftRecipeFilter(info, code, skill) }
+	if prof.need and Find.CRAFT_SUPPLY[prof.need] then
+		items[#items + 1] = { kind = "vendor", prof = prof, key = "v" .. prof.need, src = "vendor",
+			chain = { { key = prof.need, text = prof.needText } } }
+	end
+	items[#items + 1] = { kind = "trade", prof = prof, key = "trade", src = "vendor",
+		chain = { { key = "trade", text = "Handwerkswaren" } } }
+	local mats = Find.craftMaterials(prof.line)
+	if #mats > 0 then
+		items[#items + 1] = { kind = "sep" }
+		for _, m in ipairs(mats) do
+			items[#items + 1] = { kind = "mat", prof = prof, text = m.text, fn = m.fn, word = m.word, which = m.which }
+		end
+	end
+	return items, info
+end
+
+-- Beschriftung (erste Zeile) einer Zielzeile.
+function Find.craftRowLabel(it)
+	if it.kind == "next" then return "Nächsten Rang lernen" end
+	if it.kind == "recipe" then return "Lehrer für Rezepte" end
+	if it.kind == "vendor" then return "Verkäufer für " .. tostring(it.prof.needText) end
+	return "Handwerkswaren"
+end
+
+-- Koordinaten als "68,44" (Prozent der Karte, gerundet).
+function Find.craftCoord(x, y)
+	if type(x) ~= "number" or type(y) ~= "number" then return nil end
+	return math.floor(x + 0.5) .. "," .. math.floor(y + 0.5)
+end
+
+-- Zeilen der Stufe 2 als Anzeige: label, text, sub (graue Zeile oder nil), off (nicht klickbar, grau).
+function Find.craftRowShow(it)
+	local res = it.res
+	local label = Find.craftRowLabel(it)
+	if it.off then return label, it.off, nil, true end
+	if not res then return label, "...", nil, true end
+	if res.none then return label, "keiner gefunden", nil, true end
+	if res.inst then
+		local c = Find.craftCoord(res.x, res.y)
+		return label, tostring(res.name) .. ", in " .. tostring(res.instName) .. " (Dungeon)",
+			"Weg bis zum Eingang, " .. tostring(res.zone or "") .. (c and (" " .. c) or ""), false
+	end
+	return label, tostring(res.zone or ""), nil, false
+end
+
+-- Chatzeile zu einem Klick auf eine Zielzeile.
+function Find.craftSay2(it)
+	local res, prof = it.res, it.prof
+	local pre
+	if it.kind == "next" then
+		pre = "Nächster Rang" .. (it.rankName and (" (" .. it.rankName .. ")") or "") .. " für " .. prof.name .. ": "
+	elseif it.kind == "recipe" then
+		pre = "Lehrer für Rezepte (" .. prof.name .. "): "
+	else
+		pre = "Nächster Verkäufer für " .. ((res and res.text) or prof.needText or "Handwerkswaren") .. ": "
+	end
+	if res.inst then
+		local c = Find.craftCoord(res.x, res.y)
+		return pre .. tostring(res.name) .. " steht im Dungeon " .. tostring(res.instName)
+			.. " - Polestar führt dich bis zum Eingang (" .. tostring(res.zone or "") .. (c and (" " .. c) or "") .. ")."
+	end
+	local z = (res.zone and res.zone ~= "") and (" (" .. res.zone .. ")") or ""
+	return pre .. tostring(res.name) .. z .. "."
 end
 -- BERUFE END
 
@@ -5911,108 +6408,137 @@ function Find.craftScan(ns)
 	return false
 end
 
--- Kandidaten aus ids: Seite stimmt, kein Instanz-NPC, auf dem Kontinent des Spielers (pc) zu Hause; die acht naechsten
--- nach Luftlinie. Ohne Spielerstelle nur nach Nummer.
-function Find.craftCands(ns, ids, player, pc, wx, wy)
-	local C, toWorld = ns.Codex, ns.Compat.MapToWorld
-	local list = {}
-	for _, id in ipairs(ids or {}) do
-		local okN, npc = pcall(C.Npc, id)
-		if okN and type(npc) == "table" and type(npc.spawns) == "table" and #npc.spawns > 0
-			and not (npc.instance and npc.instance ~= "") and ns.Lookup.SideOK(npc.faction, player) then
-			local d
-			if pc and wx and wy then
-				for _, s in ipairs(npc.spawns) do
-					if s.map and s.x and s.y then
-						local okW, c, x, y = pcall(toWorld, s.map, s.x, s.y, s.f)
-						if okW and c == pc then
-							local dd = (x - wx) ^ 2 + (y - wy) ^ 2
-							if not d or dd < d then d = dd end
-						end
-					end
-				end
-			else
-				d = 0
-			end
-			if d then list[#list + 1] = { id = id, name = npc.name, d = d } end
-		end
+-- Eingang einer Instanz, in der ein NPC steht (Codex.Instance, bei Fluegeln Dungeons.EntranceFor); nil ohne Angabe.
+function Find.craftEntrance(ns, npc)
+	local okI, inst = pcall(ns.Codex.Instance, npc.instance)
+	if not (okI and type(inst) == "table") then return nil end
+	local e = inst.entrance
+	local D = ns.Dungeons
+	if npc.wing and D and D.EntranceFor then
+		local okE, we = pcall(D.EntranceFor, inst.key or npc.instance, npc.wing)
+		if okE and type(we) == "table" then e = we end
 	end
-	return Find.craftLimit(list, 8)
+	if type(e) == "table" and e.map and e.x and e.y then return e end
+	return nil
 end
 
--- Zeichnet die sichtbaren Zeilen neu und passt die Hoehe an.
-function Find.craftRefresh(f)
-	local items, status = f.items or {}, f.status
-	local N = 12
-	local off, maxOff = Find.craftWindow(#items, f.offset, N)
-	f.offset = off
-	local n = 0
-	for i = 1, N do
-		local row = f.rows[i]
-		local it = (not status) and items[off + i] or nil
-		if it then
-			n = n + 1
-			row.item = it
-			local clickable = false
-			row.name:ClearAllPoints()
-			if it.kind == "section" or it.kind == "head" then
-				row.name:SetPoint("LEFT", 4, 0)
-				row.name:SetWidth(370)
-				row.name:SetText(it.text)
-				if it.kind == "section" then row.name:SetTextColor(1, 0.82, 0) else row.name:SetTextColor(0.5, 0.8, 1) end
-				row.zone:SetText("")
-				row.time:SetText("")
-			else
-				local res = it.res
-				row.name:SetPoint("LEFT", 16, 0)
-				row.name:SetWidth(176)
-				row.name:SetText(Find.craftLabel(it.kind, it.prof, (res and res.text) or (it.chain and it.chain[1].text)))
-				if res and res.none then
-					row.name:SetTextColor(0.5, 0.5, 0.5)
-					row.zone:SetText("keiner gefunden")
-					row.time:SetText("")
-				elseif res then
-					clickable = true
-					row.name:SetTextColor(1, 1, 1)
-					row.zone:SetText(tostring(res.zone or ""))
-					row.time:SetText(Find.flyTime(res.secs))
-				else
-					row.name:SetTextColor(1, 1, 1)
-					row.zone:SetText("")
-					row.time:SetText("...")
+-- Kandidaten aus ids: die Seite stimmt, accept(id) laesst ihn durch (Rang und Tor des Lehrers), er hat Spawns oder
+-- steht in einer Instanz mit bekanntem Eingang (der Eingang zaehlt fuer die Luftlinie). Vorauswahl nach Luftlinie auf dem
+-- Kontinent des Spielers (pc, wx, wy): sind es hoechstens 8, kommen alle (auch von anderen Kontinenten); sonst die acht
+-- naechsten auf dem Kontinent; liegt keiner auf dem Kontinent, bis zu 40 von den anderen. Ohne Spielerstelle: nach Nummer.
+function Find.craftCands(ns, ids, player, pc, wx, wy, accept)
+	local C, toWorld = ns.Codex, ns.Compat.MapToWorld
+	local qual, near = {}, {}
+	for _, id in ipairs(ids or {}) do
+		if not accept or accept(id) then
+			local okN, npc = pcall(C.Npc, id)
+			if okN and type(npc) == "table" and ns.Lookup.SideOK(npc.faction, player) then
+				local points = {}
+				if type(npc.spawns) == "table" and #npc.spawns > 0 then
+					points = npc.spawns
+				elseif npc.instance and npc.instance ~= "" then
+					local e = Find.craftEntrance(ns, npc)
+					if e then points = { e } end
+				end
+				if #points > 0 then
+					local d
+					if pc and wx and wy then
+						for _, s in ipairs(points) do
+							if s.map and s.x and s.y then
+								local okW, c, x, y = pcall(toWorld, s.map, s.x, s.y, s.f)
+								if okW and c == pc then
+									local dd = (x - wx) ^ 2 + (y - wy) ^ 2
+									if not d or dd < d then d = dd end
+								end
+							end
+						end
+					else
+						d = 0
+					end
+					local e = { id = id, name = npc.name, d = d }
+					qual[#qual + 1] = e
+					if d then near[#near + 1] = e end
 				end
 			end
-			row.clickable = clickable
+		end
+	end
+	if #qual <= 8 then return Find.craftLimit(qual, 8) end
+	if #near > 0 then return Find.craftLimit(near, 8) end
+	return Find.craftLimit(qual, 40)
+end
+
+-- Zeichnet die Stufe 2 neu: Kopf, Zeilen, Trenner, Hoehe.
+function Find.craftRefresh2(f)
+	local items, status = f.items or {}, f.status
+	f.head:SetText(f.headText or "")
+	local y, n = -28, 0
+	f.sep:Hide()
+	for i = 1, #f.rows do
+		local row = f.rows[i]
+		local it = (not status) and items[i] or nil
+		if it and it.kind == "sep" then
+			f.sep:ClearAllPoints()
+			f.sep:SetPoint("TOPLEFT", 8, y - 4)
+			f.sep:SetPoint("TOPRIGHT", -8, y - 4)
+			f.sep:Show()
+			y = y - 9
+			row.item = it
+			row:Hide()
+		elseif it then
+			n = n + 1
+			row.item = it
+			row:ClearAllPoints()
+			row:SetPoint("TOPLEFT", 6, y)
+			row:SetPoint("TOPRIGHT", -6, y)
+			local h
+			if it.kind == "mat" then
+				h = 22
+				row.label:SetText(it.text)
+				row.label:SetTextColor(1, 1, 1)
+				row.label:ClearAllPoints()
+				row.label:SetPoint("LEFT", 6, 0)
+				row.text:SetText("")
+				row.sub:SetText("")
+				row.time:SetText("")
+				row.clickable = true
+			else
+				local label, text, sub, off = Find.craftRowShow(it)
+				h = sub and 48 or 36
+				row.label:ClearAllPoints()
+				row.label:SetPoint("TOPLEFT", 6, -3)
+				row.label:SetText(label)
+				if off then row.label:SetTextColor(0.5, 0.5, 0.5) else row.label:SetTextColor(0.5, 0.8, 1) end
+				row.text:SetText(text)
+				if off then row.text:SetTextColor(0.5, 0.5, 0.5) else row.text:SetTextColor(1, 1, 1) end
+				row.sub:SetText(sub or "")
+				local res = it.res
+				row.time:SetText((res and res.id and not off) and Find.flyTime(res.secs) or "")
+				row.clickable = (res and res.id and not off) and true or false
+			end
+			row:SetHeight(h)
 			local hl = row:GetHighlightTexture()
-			if hl then hl:SetAlpha(clickable and 1 or 0) end
+			if hl then hl:SetAlpha(row.clickable and 1 or 0) end
 			row:Show()
+			y = y - h
 		else
 			row.item = nil
 			row:Hide()
 		end
 	end
 	if status then f.status_fs:SetText(status); f.status_fs:Show() else f.status_fs:Hide() end
-	local more = (not status) and maxOff > 0
-	if more then f.more:SetText("Mausrad: " .. maxOff .. " weitere"); f.more:Show() else f.more:Hide() end
-	local body = status and 40 or (n * 20)
-	f:SetHeight(36 + body + (more and 16 or 0) + 8)
+	f:SetHeight(status and 70 or (-y + 10))
 end
 
--- Baut die Zeilen neu und rechnet die fehlenden Treffer nacheinander im Hintergrund (ein Schritt je 0,05 s).
-function Find.craftBuild(f)
+-- Baut die Stufe 2 fuer einen Beruf und rechnet die fehlenden Treffer nacheinander im Hintergrund (ein Schritt je
+-- 0,05 s, Zaehler f.gen gegen veraltete Laeufe, Zwischenspeicher je Gebiet wie in 1.9.0).
+function Find.craftBuild2(f, prof)
 	f.gen = (f.gen or 0) + 1
 	local gen = f.gen
-	f.items, f.status, f.offset = {}, nil, 0
+	f.items, f.status, f.prof, f.headText = {}, nil, prof, prof.name .. " " .. tostring(prof.rank)
 	local ns = Find.ready()
 	if not ns then
 		f.status = "Polestar ist noch nicht bereit."
-		Find.craftRefresh(f)
-		return
-	end
-	local profs = Find.craftProfs(Find.rank)
-	if #profs == 0 then
-		f.status = "Du hast keinen Beruf gelernt."
-		Find.craftRefresh(f)
+		Find.craftRefresh2(f)
 		return
 	end
 	local K = ns.Compat
@@ -6022,23 +6548,21 @@ function Find.craftBuild(f)
 		cache = { zone = zone, res = {} }
 		Find.craftCache = cache
 	end
-	local items = { { kind = "section", text = "Deine Berufe - der nächste von hier aus" } }
+	pcall(function() if not ns.Codex.IsLoaded() then ns.Codex.Load() end end)
+	local player = ns.Lookup.PlayerInfo()
+	local skill, maxRank = Find.craftSkill(ns, prof.line)
+	local items, info = Find.craftItems(ns, prof, skill, maxRank, player and player.code)
+	f.headText = Find.craftHead2(prof, skill, info, maxRank)
 	local tasks = {}
-	for _, p in ipairs(profs) do
-		items[#items + 1] = { kind = "head", text = Find.craftHead(p) }
-		local trainer = { kind = "trainer", prof = p, key = "t" .. p.line, chain = { { key = "trainer" } } }
-		local vendor = { kind = "vendor", prof = p, key = "v" .. p.line, chain = Find.craftVendorChain(p) }
-		for _, it in ipairs({ trainer, vendor }) do
-			items[#items + 1] = it
+	for _, it in ipairs(items) do
+		if it.chain and not it.off then
 			it.res = cache.res[it.key]
 			if not it.res then tasks[#tasks + 1] = { item = it, ci = 1 } end
 		end
 	end
 	f.items = items
-	Find.craftRefresh(f)
+	Find.craftRefresh2(f)
 	if #tasks == 0 then return end
-	pcall(function() if not ns.Codex.IsLoaded() then ns.Codex.Load() end end)
-	local player = ns.Lookup.PlayerInfo()
 	local pc, wx, wy
 	local okP, c1, x1, y1 = pcall(K.GetPlayerWorldPosition)
 	if okP then pc, wx, wy = c1, x1, y1 end
@@ -6047,7 +6571,7 @@ function Find.craftBuild(f)
 		task.item.res = res
 		if keep ~= false then cache.res[task.item.key] = res end
 		task = nil
-		Find.craftRefresh(f)
+		Find.craftRefresh2(f)
 	end
 	-- Ein Arbeitsschritt; false, wenn alles fertig ist.
 	local function work()
@@ -6061,7 +6585,7 @@ function Find.craftBuild(f)
 		if not link then finish({ none = true }); return true end
 		if not task.cands then
 			local ids
-			if it.kind == "trainer" then
+			if it.src == "trainer" then
 				ids = ns.Codex.WithRole("trainer:" .. it.prof.line)
 			else
 				local done = Find.craftScan(ns)
@@ -6069,7 +6593,7 @@ function Find.craftBuild(f)
 				if not done then return true end
 				ids = Find.craftIdx[link.key]
 			end
-			task.cands = Find.craftCands(ns, ids, player, pc, wx, wy)
+			task.cands = Find.craftCands(ns, ids, player, pc, wx, wy, it.accept)
 			task.cj, task.found = 0, {}
 			if #task.cands == 0 then task.cands = nil; task.ci = task.ci + 1 end
 			return true
@@ -6080,14 +6604,21 @@ function Find.craftBuild(f)
 			local okR, rows = pcall(ns.Lookup.Sources, "npc", cand.id)
 			local idx, row = Find.craftPickRow(okR and rows or nil)
 			if row then
-				task.found[#task.found + 1] = { id = cand.id, name = cand.name, secs = row.travel, map = row.map }
+				task.found[#task.found + 1] = { id = cand.id, name = cand.name, secs = row.travel, map = row.map,
+					x = row.x, y = row.y, f = row.f, inst = row.instance }
 			end
 			return true
 		end
 		local best = Find.craftNearest(task.found)
 		if best then
+			local instName
+			if best.inst then
+				local okI, inst = pcall(ns.Codex.Instance, best.inst)
+				instName = (okI and type(inst) == "table" and inst.name) or tostring(best.inst)
+			end
 			finish({ id = best.id, name = best.name or ("NPC " .. tostring(best.id)), map = best.map,
-				zone = best.map and zoneName(best.map) or "", secs = best.secs, text = link.text })
+				zone = best.map and zoneName(best.map) or "", secs = best.secs, text = link.text,
+				x = best.x, y = best.y, f = best.f, inst = best.inst, instName = instName })
 		else
 			task.cands = nil
 			task.ci = task.ci + 1
@@ -6106,28 +6637,192 @@ function Find.craftBuild(f)
 	C_Timer.After(0.05, step)
 end
 
--- Klick auf eine Zeile: Gebietsquellen des NPCs holen, die erste fuehrbare Zeile waehlen und Polestar fuehren lassen.
+-- Fertigkeit und Obergrenze des Berufs (Polestars Compat.GetSkillRank gibt beide); ohne Obergrenze nil.
+function Find.craftSkill(ns, line)
+	local K = ns and ns.Compat
+	if K and K.GetSkillRank then
+		local ok, s, m = pcall(K.GetSkillRank, line)
+		if ok and tonumber(s) then return tonumber(s), tonumber(m) end
+	end
+	return Find.rank(line), nil
+end
+
+-- Klick auf eine Zielzeile: Gebietsquellen des NPCs holen, die erste fuehrbare Zeile waehlen und Polestar fuehren lassen;
+-- der Weg wird zum festen Weg (Find.open setzt ihn mit dem Ziel der Zeile).
 function Find.craftGo(item)
 	local ns = Find.ready()
 	if not ns then return end
 	local res = item.res
 	if not (res and res.id) then return end
+	Find.lockClear("menu") -- ein Klick des Spielers: ein neuer fester Weg ersetzt den alten
 	local okR, rows = pcall(ns.Lookup.Sources, "npc", res.id)
-	local idx = okR and Find.craftPickRow(rows) or nil
+	local idx, row = Find.craftPickRow(okR and rows or nil)
 	if not idx then
 		say("important", "Zu " .. tostring(res.name) .. " gibt es keine Führung.")
 	else
-		local gid, err = Find.open(ns, "npc", res.id, idx)
+		local title = tostring(res.name)
+		if row.instance then title = title .. ", in " .. tostring(res.instName) .. " (Dungeon)" end
+		local gid, err = Find.open(ns, "npc", res.id, idx, nil, Find.rowLock(row, title))
 		if gid then
-			say("important", Find.craftSay(item.kind, item.prof, res.text, res.name, res.zone))
+			say("important", Find.craftSay2(item))
 		else
-			Find.fail(err, item.kind == "trainer" and "Lehrer-Suche" or "Händler-Suche")
+			Find.fail(err, (item.kind == "next" or item.kind == "recipe") and "Lehrer-Suche" or "Händler-Suche")
 		end
 	end
 	pcall(Hand.afterButton)
 end
 
--- Knopf Stoff: Menue unter dem Knopf. Zweiter Klick auf den Knopf, Esc oder eine Wahl schliesst es.
+-- Klick auf eine Materialzeile: die vorhandene Suche starten.
+function Find.craftMat(it)
+	Find.lockClear("menu")
+	if it.fn == "leather" then Find.leatherRun(it.which)
+	elseif it.fn == "gather" then Find.gatherRun(it.word, it.which)
+	elseif it.fn == "cloth" then Find.clothRun(it.which) end
+	pcall(Hand.afterButton)
+end
+
+Find.CRAFT_BACKDROP = { bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+	edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } }
+
+-- Die Stufe 2 (Rahmen SarevocSoftGuiderCraftMenu2), einmal gebaut: Kopf, sechs Zeilen (vier Ziele, zwei Material), Trenner.
+function Find.craftFrame2()
+	local f = Find.craftMenuFrame2
+	if f then return f end
+	f = CreateFrame("Frame", "SarevocSoftGuiderCraftMenu2", UIParent, "BackdropTemplate")
+	f:SetSize(430, 200)
+	f:SetFrameStrata("DIALOG")
+	f:SetClampedToScreen(true)
+	f:EnableMouse(true)
+	if f.SetBackdrop then
+		f:SetBackdrop(Find.CRAFT_BACKDROP)
+		f:SetBackdropColor(0, 0, 0, 0.9)
+	end
+	tinsert(UISpecialFrames, "SarevocSoftGuiderCraftMenu2") -- Esc schliesst beide Stufen
+	f.head = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	f.head:SetPoint("TOPLEFT", 12, -10)
+	f.head:SetWidth(406)
+	f.head:SetJustifyH("LEFT")
+	if f.head.SetWordWrap then f.head:SetWordWrap(false) end
+	f.sep = f:CreateTexture(nil, "ARTWORK")
+	f.sep:SetColorTexture(0.5, 0.5, 0.5, 0.5)
+	f.sep:SetHeight(1)
+	f.status_fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	f.status_fs:SetPoint("TOPLEFT", 12, -32)
+	f.status_fs:SetWidth(400)
+	f.status_fs:SetJustifyH("LEFT")
+	f.rows = {}
+	for i = 1, 8 do
+		local row = CreateFrame("Button", nil, f)
+		row:SetHeight(36)
+		row:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+		row.label = row:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+		row.label:SetPoint("TOPLEFT", 6, -3)
+		row.label:SetWidth(300)
+		row.label:SetJustifyH("LEFT")
+		if row.label.SetWordWrap then row.label:SetWordWrap(false) end
+		row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		row.text:SetPoint("TOPLEFT", 6, -17)
+		row.text:SetWidth(320)
+		row.text:SetJustifyH("LEFT")
+		if row.text.SetWordWrap then row.text:SetWordWrap(false) end
+		row.sub = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+		row.sub:SetPoint("TOPLEFT", 6, -31)
+		row.sub:SetWidth(380)
+		row.sub:SetJustifyH("LEFT")
+		if row.sub.SetWordWrap then row.sub:SetWordWrap(false) end
+		row.time = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		row.time:SetPoint("TOPRIGHT", -6, -10)
+		row.time:SetWidth(86)
+		row.time:SetJustifyH("RIGHT")
+		row.time:SetTextColor(0.55, 1, 0.55)
+		row:SetScript("OnClick", function(self)
+			local it = self.item
+			if not (it and self.clickable) then return end
+			local ok, err = pcall(function()
+				local top = Find.craftMenuFrame
+				if top then top:Hide() end -- verbirgt auch die Stufe 2
+				f:Hide()
+				if it.kind == "mat" then Find.craftMat(it) else Find.craftGo(it) end
+			end)
+			if not ok then say("error", "Berufe-Menü ging nicht: " .. tostring(err)) end
+		end)
+		row:SetScript("OnEnter", function(self)
+			local it = self.item
+			local res = it and it.res
+			if not (self.clickable and res and res.id) then return end
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetText(tostring(res.name), 1, 1, 1)
+			local line = tostring(res.zone or "")
+			if res.inst then line = tostring(res.instName) .. " (Dungeon) - Eingang: " .. line end
+			if res.secs then line = line .. " - " .. Find.flyTime(res.secs) end
+			if line ~= "" then GameTooltip:AddLine(line, 0.7, 0.7, 0.7) end
+			GameTooltip:Show()
+		end)
+		row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		f.rows[i] = row
+	end
+	f:SetScript("OnHide", function(self)
+		self.gen = (self.gen or 0) + 1
+		GameTooltip:Hide()
+		local top = Find.craftMenuFrame
+		if top and top.sel then top.sel = nil; Find.craftMarkRows(top) end
+	end)
+	Find.craftMenuFrame2 = f
+	return f
+end
+
+-- Markiert in Stufe 1 den gewaehlten Beruf (gold), die anderen weiss.
+function Find.craftMarkRows(f)
+	for _, row in ipairs(f.rows or {}) do
+		if row.prof and row:IsShown() then
+			if f.sel == row.prof.line then row.name:SetTextColor(1, 0.82, 0) else row.name:SetTextColor(1, 1, 1) end
+		end
+	end
+end
+
+-- Klick auf einen Beruf der Stufe 1: Stufe 2 rechts daneben, oben auf gleicher Hoehe; zweiter Klick schliesst sie.
+function Find.craftPick(f, row)
+	local f2 = Find.craftFrame2()
+	local prof = row.prof
+	if f2:IsShown() and f.sel == prof.line then
+		f2:Hide()
+		return
+	end
+	f.sel = prof.line
+	Find.craftMarkRows(f)
+	f2:ClearAllPoints()
+	f2:SetPoint("TOPLEFT", row, "TOPRIGHT", 6, 4)
+	f2:Show()
+	local ok, err = pcall(Find.craftBuild2, f2, prof)
+	if not ok then say("error", "Berufe-Menü ging nicht: " .. tostring(err)) end
+end
+
+-- Fuellt die Stufe 1: Kopf "Deine Berufe" und eine Zeile je gelerntem Beruf; passt die Hoehe an.
+function Find.craftFill(f)
+	local profs = Find.craftProfs(Find.rank)
+	f.sel = nil
+	for i, row in ipairs(f.rows) do
+		local p = profs[i]
+		if p then
+			row.prof = p
+			row.name:SetText(Find.craftHead(p))
+			row.name:SetTextColor(1, 1, 1)
+			row:Show()
+		else
+			row.prof = nil
+			row:Hide()
+		end
+	end
+	if #profs == 0 then
+		f.header:SetText("Du hast keinen Beruf gelernt.")
+	else
+		f.header:SetText("Deine Berufe")
+	end
+	f:SetHeight(54 + #profs * 22 + 6)
+end
+
+-- Knopf Stoff: Menue unter dem Knopf, zweistufig. Stufe 1: oben "Stoff-Mobs hier im Gebiet", darunter die Berufe;
+-- ein Klick auf einen Beruf oeffnet rechts Stufe 2. Zweiter Klick auf den Knopf, Esc oder eine Wahl schliesst beide.
 function Find.craftMenu(owner)
 	local f = Find.craftMenuFrame
 	if f and f:IsShown() and f.owner == owner then f:Hide(); return end
@@ -6139,87 +6834,52 @@ function Find.craftMenu(owner)
 	end
 	if not f then
 		f = CreateFrame("Frame", "SarevocSoftGuiderCraftMenu", UIParent, "BackdropTemplate")
-		f:SetSize(400, 120)
+		f:SetSize(264, 120)
 		f:SetFrameStrata("DIALOG")
 		f:SetClampedToScreen(true)
 		f:EnableMouse(true)
-		f:EnableMouseWheel(true)
 		if f.SetBackdrop then
-			f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-				edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+			f:SetBackdrop(Find.CRAFT_BACKDROP)
 			f:SetBackdropColor(0, 0, 0, 0.9)
 		end
 		tinsert(UISpecialFrames, "SarevocSoftGuiderCraftMenu") -- Esc schliesst
 		f.near = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-		f.near:SetSize(384, 22)
+		f.near:SetSize(248, 22)
 		f.near:SetPoint("TOP", 0, -8)
 		f.near:SetText("Stoff-Mobs hier im Gebiet")
 		f.near:SetScript("OnClick", guard(function()
 			f:Hide()
+			Find.lockClear("menu")
 			Find.cloth()
 			pcall(Hand.afterButton)
 		end))
+		f.header = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		f.header:SetPoint("TOPLEFT", 12, -38)
+		f.header:SetWidth(240)
+		f.header:SetJustifyH("LEFT")
 		f.rows = {}
 		for i = 1, 12 do
 			local row = CreateFrame("Button", nil, f)
-			row:SetHeight(20)
-			row:SetPoint("TOPLEFT", 8, -36 - (i - 1) * 20)
-			row:SetPoint("TOPRIGHT", -8, -36 - (i - 1) * 20)
+			row:SetHeight(22)
+			row:SetPoint("TOPLEFT", 6, -54 - (i - 1) * 22)
+			row:SetPoint("TOPRIGHT", -6, -54 - (i - 1) * 22)
 			row:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 			row.name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-			row.name:SetPoint("LEFT", 16, 0)
-			row.name:SetWidth(176)
+			row.name:SetPoint("LEFT", 10, 0)
+			row.name:SetWidth(200)
 			row.name:SetJustifyH("LEFT")
 			if row.name.SetWordWrap then row.name:SetWordWrap(false) end
-			row.zone = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-			row.zone:SetPoint("LEFT", 196, 0)
-			row.zone:SetWidth(112)
-			row.zone:SetJustifyH("LEFT")
-			if row.zone.SetWordWrap then row.zone:SetWordWrap(false) end
-			row.time = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-			row.time:SetPoint("RIGHT", -4, 0)
-			row.time:SetWidth(66)
-			row.time:SetJustifyH("RIGHT")
-			row.time:SetTextColor(0.55, 1, 0.55)
+			row.arrow = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+			row.arrow:SetPoint("RIGHT", -8, 0)
+			row.arrow:SetText(">")
 			row:SetScript("OnClick", guard(function(self)
-				local it = self.item
-				if not (it and self.clickable) then return end
-				f:Hide()
-				Find.craftGo(it)
+				if self.prof then Find.craftPick(f, self) end
 			end))
-			row:SetScript("OnEnter", function(self)
-				local res = self.item and self.item.res
-				if not (self.clickable and res and res.id) then return end
-				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				GameTooltip:SetText(tostring(res.name), 1, 1, 1)
-				local line = tostring(res.zone or "")
-				if res.secs then line = line .. " - " .. Find.flyTime(res.secs) end
-				if line ~= "" then GameTooltip:AddLine(line, 0.7, 0.7, 0.7) end
-				GameTooltip:Show()
-			end)
-			row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-			-- Mausrad auch ueber einer Zeile: an das Menue weitergeben.
-			row:EnableMouseWheel(true)
-			row:SetScript("OnMouseWheel", function(_, delta)
-				local fn = f:GetScript("OnMouseWheel")
-				if fn then fn(f, delta) end
-			end)
 			f.rows[i] = row
 		end
-		f.status_fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		f.status_fs:SetPoint("TOPLEFT", 10, -40)
-		f.status_fs:SetWidth(380)
-		f.status_fs:SetJustifyH("LEFT")
-		f.status_fs:SetJustifyV("TOP")
-		f.more = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-		f.more:SetPoint("BOTTOM", 0, 8)
-		f:SetScript("OnMouseWheel", function(self, delta)
-			if self.status then return end
-			self.offset = (self.offset or 0) - delta
-			Find.craftRefresh(self)
-		end)
-		f:SetScript("OnHide", function(self)
-			self.gen = (self.gen or 0) + 1
+		f:SetScript("OnHide", function()
+			local f2 = Find.craftMenuFrame2
+			if f2 then f2:Hide() end
 			GameTooltip:Hide()
 		end)
 		Find.craftMenuFrame = f
@@ -6227,8 +6887,10 @@ function Find.craftMenu(owner)
 	f.owner = owner
 	f:ClearAllPoints()
 	if owner then f:SetPoint("TOP", owner, "BOTTOM", 0, -2) else f:SetPoint("CENTER") end
+	local f2 = Find.craftMenuFrame2
+	if f2 then f2:Hide() end
 	f:Show()
-	local ok, err = pcall(Find.craftBuild, f)
+	local ok, err = pcall(Find.craftFill, f)
 	if not ok then say("error", "Berufe-Menü ging nicht: " .. tostring(err)) end
 end
 
@@ -6422,6 +7084,7 @@ local function runSearch(text)
 	local orig = tostring(text or ""):match("^%s*(.-)%s*$")
 	local word = orig:lower()
 	if word == "" then return end
+	Find.lockClear("search")
 	local kind = Find.WORDS[word]
 	local ok, err = pcall(function()
 		if kind == "flight" or kind == "inn" then Find.service(kind)
@@ -6503,6 +7166,7 @@ local function makeBar()
 	rl:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 	-- Merkt sich den Wunsch; nach dem Neuladen prueft waitForWindow das Gebiet neu.
 	rl:SetScript("OnClick", function()
+		Find.lockClear("reload")
 		db().recheck = true
 		ReloadUI()
 	end)
@@ -6667,6 +7331,7 @@ local function makeBar()
 		GameTooltip:AddLine("gruppe - zu einem Gruppenmitglied", 1, 1, 1)
 		GameTooltip:AddLine("munition, futter, zähmen - für Jäger", 1, 1, 1)
 		GameTooltip:AddLine("alles andere - Polestar-Suche", 1, 1, 1)
+		GameTooltip:AddLine("Ein gewählter Weg bleibt fest, bis du dort bist oder einen anderen Knopf drückst.", 0.7, 0.7, 0.7, true)
 		GameTooltip:Show()
 	end)
 	help:SetScript("OnLeave", GameTooltip_Hide)
@@ -6727,7 +7392,7 @@ local function endFocus()
 	local i = focus.own and tabIndexOf(focus.gid)
 	if i then E.CloseTab(i, true) end
 	local b = focus.back and tabIndexOf(focus.back)
-	if b then E.SelectTab(b) end
+	if b and not Find.locked() then E.SelectTab(b) end -- fester Weg: nicht zurueckspringen
 	focus.gid, focus.quest, focus.back = nil, nil, nil
 end
 
@@ -6736,6 +7401,7 @@ local function focusQuest(questId)
 	local ns = Polestar
 	if type(questId) ~= "number" or not (ns and ns.Lookup and ns.Lookup.Guide and ns.Engine and ns.Engine.GetTabs) then return end
 	if questId == focus.quest then return end
+	if Find.locked() then return end -- fester Weg: der Questie-Fokus oeffnet keinen Reiter daneben
 	local tabs, active = ns.Engine.GetTabs()
 	local cur = tabs[active] and tabs[active].guideId
 	if cur and cur ~= focus.gid then focus.back = cur end
@@ -7294,6 +7960,14 @@ setup:SetScript("OnEvent", function(_, event, name)
 			return
 		end
 		C_Timer.After(2, waitForWindow)
+		-- Fester Weg: Haken auf Polestars Umschalten, und nach /reload den Zeitgeber fuer die Ankunft wieder starten.
+		C_Timer.After(3, function()
+			local ok, err = pcall(function()
+				Find.lockHook()
+				if db().lock then Find.lockStart() end
+			end)
+			if not ok then say("error", "Fester Weg: " .. tostring(err)) end
+		end)
 		hookQuestie()
 		registerSettings()
 		Find.stockInit()
