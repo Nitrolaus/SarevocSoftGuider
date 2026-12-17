@@ -44,6 +44,11 @@ danach umgeschaltet.
 - **Knopf "Zum Gruppenmitglied im Ziel":** Steht immer ganz hinten in der Reihe und führt zu dem Mitglied, das du als Ziel angewählt hast, sonst wie der Knopf Gruppe. Ohne Gruppe meldet der Klick das im Chat.
 - **Jäger:** Nur bei Jägern drei weitere Knöpfe: **Munition** (die beste zu Waffe und Stufe), **Tierfutter** (zu Diät und Stufe des Tiers) und **Zähmen** (Ziel ansehen: Familie, Fähigkeiten, Einschätzung).
 
+### Minimap-Knopf und Menü
+
+- **Knopf:** Am Rand der Minimap sitzt ein Knopf mit dem Symbol einer Landkarte. Mit der linken Maustaste ziehst du ihn am Rand entlang an eine andere Stelle; sie gilt für das ganze Konto. `/softguider minimap` blendet ihn aus und wieder ein.
+- **Menü:** Ein Klick öffnet es, ein zweiter Klick oder Esc schließt es. Es hat die Aktionen der Knopfleiste: Gebiet prüfen, Nächstes Gebiet, Abgeben, Flugmeister, Neu laden und Gebiet prüfen, die Spielweise (Automatik, Solo spielen, Gruppe, Dungeon), die Schnellsuche (Leveln, Ausrüstungs-Upgrade, Klassenquests, Gasthaus, Gruppenmitglied), den Haken "Knopfleiste anzeigen" und die Einstellungen. Ist JuPolestar aktiv, steht dort nur ein Hinweis.
+
 ### Spezialisierung automatisch
 
 Der SoftGuider schaut, welchen Talentbaum ein Charakter spielt (den mit den meisten Punkten), und lässt Polestar danach arbeiten: Ausrüstung wird für diese Spezialisierung bewertet, die Talentwahl folgt ihr. Einmal je Charakter und Polestar-Profil stellt er dazu in Polestar die Ausrüstungs-Spezialisierung und die Talentwahl auf "automatisch"; danach folgt Polestar selbst jeder Änderung. Wählst du später in Polestar etwas anderes, bleibt das stehen. Beim Einloggen und wenn sich die Talentpunkte ändern, meldet der SoftGuider einmal im Chat: "Erkannt: <Klasse>, <Spezialisierung>". Abschalten lässt es sich auf der Einstellungsseite unter "Spezialisierung automatisch erkennen" (ab Werk an); ausgeschaltet ändert der SoftGuider nichts und nimmt nichts zurück.
@@ -203,6 +208,7 @@ du kannst alles in Polestars Einstellungen wieder ändern.
 | `/softguider gebiet` | Wie der Knopf "Gebiet prüfen" |
 | `/softguider gebiete` | Wie der Knopf "Nächstes Gebiet" |
 | `/softguider leeren` | Vergisst alle gemerkten abgebrochenen und wiederholbaren Quests |
+| `/softguider minimap` | Blendet den Knopf an der Minimap aus oder ein |
 
 ## Gut zu wissen
 

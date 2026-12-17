@@ -22,7 +22,7 @@
 -- 11. Jaeger: Knoepfe Munition (beste Munition zur Waffe und Stufe), Tierfutter (zu Diaet und Stufe des Tiers) und
 --    Zaehmen (Ziel ansehen: Familie, Faehigkeiten, Einschaetzung); nur bei Jaegern, Suchwoerter munition, futter, zaehmen.
 -- /softguider zeigt die Lage, /softguider gebiet prueft das Gebiet, /softguider gebiete zeigt die Gebietswahl,
--- /softguider leeren vergisst alle gemerkten Quests.
+-- /softguider leeren vergisst alle gemerkten Quests, /softguider minimap schaltet den Minimap-Knopf (SarevocSoftGuider_Minimap.lua).
 -- Lizenz: GPLv3, siehe LICENSE.
 
 local function originalActive()
@@ -6808,6 +6808,34 @@ setup:SetScript("OnEvent", function(_, event, name)
 	end
 end)
 
+-- Ausfuhr fuer SarevocSoftGuider_Minimap.lua (Knopf am Minimap-Rand mit Menue): eine Tabelle im Addon-Namespace, kein
+-- neues Top-Level-local (die Hauptfunktion ist nahe an der 200-local-Grenze). Die Funktionen tun, was die Knoepfe der
+-- Knopfleiste tun; die Minimap-Datei haengt toggleButton an.
+Find.Menu = {
+	originalActive = originalActive,
+	checkZone = checkZone,
+	nextZone = nextZone,
+	reload = function() db().recheck = true; ReloadUI() end,
+	mode = function() return db().mode, dungeonOn() end,
+	auto = function() if dungeonOn() then setDungeonOn(false) end; setMode(nil) end,
+	solo = function()
+		if dungeonOn() then setDungeonOn(false); setMode("solo")
+		elseif db().mode == "solo" then setMode(nil) else setMode("solo") end
+	end,
+	group = function()
+		if dungeonOn() then setDungeonOn(false); setMode("group")
+		elseif db().mode == "group" then setMode(nil) else setMode("group") end
+	end,
+	openDungeons = openDungeons,
+	handIn = function() Hand.start() end,
+	flight = function(owner) Find.flightMenu(owner) end,
+	runSearch = runSearch,
+	openSettings = openSettings,
+	showBar = function() return S().showBar and true or false end,
+	toggleBar = function() S().showBar = not S().showBar; settingsChanged() end,
+}
+if select(2, ...) then select(2, ...).Menu = Find.Menu end
+
 SLASH_SOFTGUIDER1 = "/softguider"
 SlashCmdList.SOFTGUIDER = function(msg)
 	if originalActive() then
@@ -6817,6 +6845,12 @@ SlashCmdList.SOFTGUIDER = function(msg)
 	msg = (msg or ""):lower():match("^%s*(.-)%s*$")
 	if msg == "gebiet" then checkZone(); return end
 	if msg == "gebiete" then nextZone(); return end
+	if msg == "minimap" then
+		local M = Find.Menu
+		if not (M and M.toggleButton) then print(TAG .. "Der Minimap-Knopf ist nicht geladen."); return end
+		print(TAG .. (M.toggleButton() and "Minimap-Knopf aus - zurück mit /softguider minimap." or "Minimap-Knopf an."))
+		return
+	end
 	if msg == "leeren" then
 		local d = db()
 		d.dropped, d.repeatDone = {}, {}

@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.8.0 - 2026-12-17
+- Neu: Knopf am Rand der Minimap (Symbol Weltkarte, Name SarevocSoftGuiderMinimapButton). Mit der linken Maustaste lässt er sich am Rand entlang verschieben, die Stelle merkt sich der SoftGuider für das ganze Konto (rund und eckig); direkt nach dem Ziehen löst der Loslass-Klick nichts aus. Der Tooltip nennt "Klick: Menü" und "Ziehen: am Rand verschieben".
+- Neu: Ein Klick auf den Knopf öffnet ein Menü (zweiter Klick oder Esc schließt es) mit den Aktionen der Knopfleiste: Gebiet prüfen, Nächstes Gebiet, Abgeben (Abgaberunde), Flugmeister (öffnet dessen Menü), Neu laden und Gebiet prüfen; Spielweise als Haken (Automatik, Solo spielen, Gruppe - wie die Modusknöpfe, ein Dungeon-Modus endet dabei) und Dungeon; Schnellsuche (Bestes Gebiet zum Leveln, Ausrüstungs-Upgrade, Klassenquests, Nächstes Gasthaus, Zu einem Gruppenmitglied); Haken "Knopfleiste anzeigen" und Einstellungen. Die Haken lesen nach jeder Aktion neu.
+- Ist die private Fassung JuPolestar aktiv, zeigt das Menü nur den Hinweis "JuPolestar ist aktiv, der SoftGuider bleibt aus." und Schließen.
+- Neu: `/softguider minimap` schaltet den Knopf aus und wieder ein; die Wahl bleibt nach dem Neuladen.
+- Technik: neue Datei `SarevocSoftGuider_Minimap.lua` (in der TOC zuletzt); die Hauptdatei stellt am Ende die Tabelle `ns.Menu` bereit (ohne neues Top-Level-local).
+
 ## 1.7.0 - 2026-12-16
 - Der Knopf Flugmeister öffnet jetzt ein Menü (zweiter Klick oder Esc schließt es). Oben steht "Nächster Flugmeister hier" - das tut, was der Knopf bisher sofort tat. Darunter stehen die Flugpunkte, die dir noch fehlen, auf deinem Kontinent, nächste zuerst, mit Gebiet und Reisezeit. Ein Klick auf eine Zeile führt dich dorthin, damit du den Flugpunkt entdeckst (etwa im Brachland).
 - Flugmeister-Menü: Die Reisezeiten rechnet der SoftGuider still nacheinander im Hintergrund (bis dahin steht "..."), danach ordnet sich die Liste neu. Mehr als 10 Einträge scrollen mit dem Mausrad. Die unterste Zeile "Anderer Kontinent" wechselt der Reihe nach durch die Kontinente, die Polestar kennt.
