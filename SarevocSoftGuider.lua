@@ -987,16 +987,20 @@ local Hand = {} -- Abgaberunde (Planer sghandin); der Code steht vor Find.BTN, h
 
 -- Je Dungeon die Quests mit Kette, fuer die Sitzung gemerkt (Polestar entschluesselt nur eine Seite auf einmal).
 -- { { id, title, faction, chain = { ids } } ... }; leer, solange Polestars Dungeon-Teil nicht geladen ist.
+-- Feld .innen der Liste: { [id] = true } fuer Seitenquests, die IM Dungeon beginnen (start.inside; ein Gegenstand, der
+-- im Dungeon faellt, fuehrt inside=false, ist aber draussen nie zu bekommen: start.kind "item" zaehlt auch).
 local prequestCache = {}
 local function prequestData(key)
 	local cached = prequestCache[key]
 	if cached then return cached end
 	local Dg = Polestar and Polestar.Dungeons
 	if not (Dg and Dg.Load and Dg.Quests and Dg.Load()) then return {} end
-	local out = {}
+	local out = { innen = {} }
 	local ok, quests = pcall(Dg.Quests, key)
 	if not ok then return {} end
 	for _, pq in ipairs(type(quests) == "table" and quests or {}) do
+		local st = pq.start
+		if type(st) == "table" and (st.inside == true or st.kind == "item") then out.innen[pq.id] = true end
 		if type(pq.chain) == "table" and #pq.chain > 0 then
 			local chain = {}
 			for i, id in ipairs(pq.chain) do chain[i] = id end
@@ -1022,7 +1026,9 @@ local function dungeonPrequests(keys, p)
 		if not done[key] then
 			local d = Dg.Get and Dg.Get(key)
 			local dname = d and d.name or key
-			for _, pq in ipairs(prequestData(key)) do
+			local pdata = prequestData(key)
+			local innen = pdata.innen or {}
+			for _, pq in ipairs(pdata) do
 				local target = C.Quest(pq.id)
 				-- Wie Polestars Abholplan (Pickup.lua NOT_YOURS): nur Fraktion, Volk, Klasse und Beruf sperren. Eine
 				-- Dungeon-Quest ueber der eigenen Stufe zaehlt, sonst fehlen genau ihre Vorquests (Versunkener Tempel).
@@ -1035,6 +1041,9 @@ local function dungeonPrequests(keys, p)
 						local state
 						if not crec or (why and why ~= "level") or K.IsQuestCompleted(cid) then
 							state = nil
+						elseif innen[cid] then
+							-- Das naechste offene Glied beginnt im Dungeon: vor dem Dungeon ist hier nichts zu tun.
+							break
 						elseif K.IsOnQuest(cid) then
 							state = "log"
 						elseif hidden(cid) then

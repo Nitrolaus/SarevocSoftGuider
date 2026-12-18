@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.14.1 - 2026-12-18
+- Die Vorquests eines Dungeons schlagen keine Kettenglieder mehr vor, die erst im Dungeon beginnen. Beispiel Uldaman: "Die zerbrochene Halskette" (das Teil fällt im Dungeon) und "Die Platinscheiben" (liegen am Ende des Dungeons) tauchen nicht mehr als Vorquest auf, die Quests dahinter auch nicht. Ketten, die draußen beginnen, bleiben wie sie waren.
+- Technik: prequestData merkt je Dungeon in der Liste das Feld innen { [id] = true } (start.inside, oder start.kind "item", weil Polestar Gegenstände aus dem Dungeon mit inside=false führt). dungeonPrequests bricht eine Kette ab, sobald ihr nächstes offenes Glied in innen steht; focus.prequestStates nutzt die Zahlen daraus und folgt damit derselben Regel. Kein neues Top-Level-local.
+
 ## 1.14.0 - 2026-12-18
 - Polestars Leiste mit Fortschritt, Schrittanzeige und Reitern steht wieder oben am Fenster und blendet sich außerhalb von Dungeons nicht mehr aus. Bisher saß sie unten direkt über unseren Knöpfen und war im durchsichtigen Fenster nur zu sehen, solange die Maus darüber war. In Dungeons und Schlachtzügen zeigt Polestar sie wie bisher nur unter der Maus; beim Verlassen ist sie von selbst wieder da. Das Fenster wächst weiter nach oben, unsere Knöpfe bleiben stehen.
 - Technik: Stand 7 der Ansicht (LOOK_VERSION 7) setzt ui.barsBottom einmal je Profil aus. Bloecke.leiste setzt ui.barShown bei PLAYER_ENTERING_WORLD, ZONE_CHANGED_NEW_AREA und nach jedem Profilwechsel: an außerhalb von Instanzen, aus in Dungeon (party) und Schlachtzug (raid); mit JuPolestar nicht. Kein neues Top-Level-local.
