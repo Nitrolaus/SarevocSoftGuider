@@ -136,7 +136,7 @@ end
 
 -- Polestar-Ansicht wie beim Autor (transparent, Nacht, Sterne, aufgeraeumt), einmal je Profil gesetzt,
 -- danach in Polestars Einstellungen frei umstellbar. Neue Fassung: LOOK_VERSION erhoehen.
-local LOOK_VERSION = 5
+local LOOK_VERSION = 6
 local LOOK = {
 	["ui.outlevelNotice"] = false,      -- Banner "fuer diesen Guide ueberlevelt"
 	["guideWindow.foldDone"] = true,    -- erledigte Ziele zu einer Zeile buendeln
@@ -158,7 +158,8 @@ local LOOK_3 = { ["behavior.autoSelectGuide"] = false }
 -- Stand 4 (13.12.2026): Polestars Entfernungen in m und km (Pfeil, Fenster, Spur).
 local LOOK_4 = { ["nav.distanceUnit"] = "metres" }
 -- Stand 5 (18.12.2026): Fenster waechst nach oben, Knopfzeile unten ueber unserer Leiste; Knoepfe bleiben stehen.
--- (LOOK_5 steht als Tabelle in applyLook: die Datei ist an der Grenze von 200 lokalen Namen.)
+-- Stand 6 (18.12.2026): mehr Luft ueber dem Schritttitel (16 statt 10), Platz fuer die Ueberschrift AUFGABE.
+-- (LOOK_5 und LOOK_6 stehen als Tabellen in applyLook: die Datei ist an der Grenze von 200 lokalen Namen.)
 
 local function applyLook()
 	local ns, P = Polestar, Polestar and Polestar.Profiles
@@ -171,6 +172,7 @@ local function applyLook()
 		-- Stand 5 setzt das Fenster einmal um: war growUp aus, hielt ui.pos links/oben; danach haelt es links/unten.
 		-- Die neue Unterkante liegt um die hoechste Fensterhoehe unter der alten Oberkante, damit der Bereich bleibt.
 		local LOOK_5 = { ["ui.growUp"] = true, ["ui.barsBottom"] = true }
+		local LOOK_6 = { ["guideWindow.stepSpace"] = 16 }
 		local function stand5()
 			local old = ns.Get("ui.growUp")
 			local pos = ns.Get("ui.pos")
@@ -191,7 +193,7 @@ local function applyLook()
 			end
 			ns.Set("ui.pos", { pos[1], math.max(130, pos[2] - cap) })
 		end
-		for _, stand in ipairs({ { 1, LOOK }, { 2, LOOK_2 }, { 3, LOOK_3 }, { 4, LOOK_4 }, { 5, stand5 } }) do
+		for _, stand in ipairs({ { 1, LOOK }, { 2, LOOK_2 }, { 3, LOOK_3 }, { 4, LOOK_4 }, { 5, stand5 }, { 6, LOOK_6 } }) do
 			if have < stand[1] then
 				if type(stand[2]) == "function" then
 					pcall(stand[2])
@@ -204,6 +206,149 @@ local function applyLook()
 		end
 		acc.look[name] = LOOK_VERSION
 	end
+end
+
+-- Zwei Rahmen im Polestar-Fenster (1.13.0): AUFGABE um die Schrittkarte, WEG um die folgenden Teile.
+-- Polestar bleibt unveraendert; wir haengen uns hinter sein GF.Layout und zeichnen die Rahmen an seine Teile.
+-- Alles an einer Tabelle (Datei an der Grenze von 200 lokalen Namen). K = Mase und Farben.
+local Bloecke = {
+	K = {
+		fill = { 0.31, 0.38, 0.47, 0.13 },   -- Flaeche hinter den Teilen
+		line = { 0.29, 0.33, 0.41, 0.9 },    -- Linien
+		plate = { 0.12, 0.13, 0.16, 0.85 },  -- Plaettchen hinter der Ueberschrift
+		title = { 1, 0.82, 0 },              -- Schriftfarbe der Ueberschrift
+		titleSize = 9,
+		lineWidth = 1,                       -- Pixel
+		levelAbove = 20,                     -- Linien liegen ueber den Teilen
+		titleX = 10,                         -- Abstand der Ueberschrift vom linken Rand
+		plateSide = 3,                       -- Plaettchen je Seite breiter als der Text
+		plateRise = 1,                       -- Plaettchen oben und unten hoeher
+		air = 4,                             -- Luft zwischen Linie und Plaettchen
+		taskTL = { 2, -5 }, taskBR = { -2, 1 },
+		wayTL = { 2, -2 }, wayBR = { -2, 1 },
+	},
+	PARTS = { "journey", "here", "after", "along", "upnext" },
+	boxes = {},
+}
+
+function Bloecke.px(t, w, h)
+	if PixelUtil then
+		-- mindestens ein Bildpunkt, sonst verschwindet die Linie bei kleiner Skalierung
+		if w and PixelUtil.SetWidth then PixelUtil.SetWidth(t, w, 1) end
+		if h and PixelUtil.SetHeight then PixelUtil.SetHeight(t, h, 1) end
+	else
+		if w then t:SetWidth(w) end
+		if h then t:SetHeight(h) end
+	end
+end
+
+-- Baut einen Rahmen (Flaeche + Linien + Ueberschrift) als Kinder von body.
+function Bloecke.make(body, text)
+	local K = Bloecke.K
+	local box = { body = body }
+	box.fill = CreateFrame("Frame", nil, body)
+	box.fill:SetFrameLevel(body:GetFrameLevel())
+	local bg = box.fill:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints(box.fill)
+	bg:SetColorTexture(K.fill[1], K.fill[2], K.fill[3], K.fill[4])
+	local L = CreateFrame("Frame", nil, body)
+	box.lines = L
+	L:SetFrameLevel(body:GetFrameLevel() + K.levelAbove)
+	L:SetAllPoints(box.fill)
+	local function line()
+		local t = L:CreateTexture(nil, "ARTWORK")
+		t:SetColorTexture(K.line[1], K.line[2], K.line[3], K.line[4])
+		return t
+	end
+	local lw = K.lineWidth
+	local left, right, bottom, topL, topR = line(), line(), line(), line(), line()
+	left:SetPoint("TOPLEFT", L, "TOPLEFT", 0, 0); left:SetPoint("BOTTOMLEFT", L, "BOTTOMLEFT", 0, 0); Bloecke.px(left, lw)
+	right:SetPoint("TOPRIGHT", L, "TOPRIGHT", 0, 0); right:SetPoint("BOTTOMRIGHT", L, "BOTTOMRIGHT", 0, 0); Bloecke.px(right, lw)
+	bottom:SetPoint("BOTTOMLEFT", L, "BOTTOMLEFT", 0, 0); bottom:SetPoint("BOTTOMRIGHT", L, "BOTTOMRIGHT", 0, 0); Bloecke.px(bottom, nil, lw)
+	local fs = L:CreateFontString(nil, "OVERLAY")
+	fs:SetFont(STANDARD_TEXT_FONT, K.titleSize, "") -- Flags immer mitgeben, wie Polestar (UI\GameMenu.lua:263); neuere Clients verlangen sie
+	fs:SetTextColor(K.title[1], K.title[2], K.title[3])
+	fs:SetText(text)
+	fs:SetPoint("LEFT", L, "TOPLEFT", K.titleX, 0)
+	local w = fs:GetStringWidth() or 0
+	local h = (fs.GetStringHeight and fs:GetStringHeight()) or K.titleSize
+	if not h or h <= 0 then h = K.titleSize end
+	local plate = L:CreateTexture(nil, "ARTWORK", nil, 1)
+	plate:SetColorTexture(K.plate[1], K.plate[2], K.plate[3], K.plate[4])
+	plate:SetPoint("CENTER", fs, "CENTER", 0, 0)
+	plate:SetSize(w + 2 * K.plateSide, h + 2 * K.plateRise)
+	-- Oben in zwei Stuecken, Luecke fuer das Plaettchen samt Luft
+	local gapL = K.titleX - K.plateSide - K.air
+	local gapR = K.titleX + w + K.plateSide + K.air
+	topL:SetPoint("TOPLEFT", L, "TOPLEFT", 0, 0); topL:SetPoint("TOPRIGHT", L, "TOPLEFT", math.max(0, gapL), 0); Bloecke.px(topL, nil, lw)
+	topR:SetPoint("TOPLEFT", L, "TOPLEFT", gapR, 0); topR:SetPoint("TOPRIGHT", L, "TOPRIGHT", 0, 0); Bloecke.px(topR, nil, lw)
+	return box
+end
+
+function Bloecke.hide(box)
+	if box then box.fill:Hide(); box.lines:Hide() end
+end
+
+function Bloecke.hideAll()
+	for _, b in pairs(Bloecke.boxes) do Bloecke.hide(b) end
+end
+
+-- Haengt den Rahmen von first/TOPLEFT bis last/BOTTOMRIGHT auf.
+function Bloecke.place(box, first, tl, last, br)
+	box.fill:ClearAllPoints()
+	box.fill:SetPoint("TOPLEFT", first, "TOPLEFT", tl[1], tl[2])
+	box.fill:SetPoint("BOTTOMRIGHT", last, "BOTTOMRIGHT", br[1], br[2])
+	box.fill:Show(); box.lines:Show()
+end
+
+function Bloecke.onBody(f, body)
+	if not (f and f.IsShown and f:IsShown() and f.GetPoint) then return false end
+	local _, rel = f:GetPoint(1)
+	return rel == body
+end
+
+function Bloecke.run()
+	local K, ns = Bloecke.K, Polestar
+	local GF = ns and ns.UI and ns.UI.GuideFrame
+	local parts = GF and GF.parts
+	local body = parts and parts.body
+	if not body then return end
+	for key, text in pairs({ task = "AUFGABE", way = "WEG" }) do
+		local b = Bloecke.boxes[key]
+		if not b or b.body ~= body then
+			Bloecke.hide(b)
+			Bloecke.boxes[key] = Bloecke.make(body, text)
+		end
+	end
+	local task, way = Bloecke.boxes.task, Bloecke.boxes.way
+	if (ns.Get and (ns.Get("ui.compact") or ns.Get("ui.minimal"))) or not Bloecke.onBody(parts.card, body) then
+		Bloecke.hideAll()
+		return
+	end
+	Bloecke.place(task, parts.card, K.taskTL, parts.card, K.taskBR)
+	local first, last
+	for _, name in ipairs(Bloecke.PARTS) do
+		local f = parts[name]
+		if Bloecke.onBody(f, body) then first = first or f; last = f end
+	end
+	if first then Bloecke.place(way, first, K.wayTL, last, K.wayBR) else Bloecke.hide(way) end
+end
+
+function Bloecke.refresh()
+	pcall(Bloecke.run)
+end
+
+-- Haken auf Polestars GF.Layout; wird die Funktion ersetzt, neu haken.
+function Bloecke.install()
+	pcall(function()
+		local GF = Polestar and Polestar.UI and Polestar.UI.GuideFrame
+		if not (GF and hooksecurefunc and type(GF.Layout) == "function") then return end
+		if Bloecke.hooked ~= GF.Layout then
+			hooksecurefunc(GF, "Layout", Bloecke.refresh)
+			Bloecke.hooked = GF.Layout
+		end
+	end)
+	Bloecke.refresh()
 end
 
 -- Polestars eigene Einstellungen je Spalte (psGroup, psLost, psWait): einmal je Profil gesetzt, solange es aktiv ist;
@@ -2164,6 +2309,7 @@ modeRefresh = refreshModeButtons
 
 -- Knopfleiste nach S().showBar zeigen oder verbergen (ganz, samt Neu-laden-Knopf); Modusknoepfe auffrischen.
 local function refreshBar()
+	Bloecke.install()
 	if bar then bar:SetShown(S().showBar and true or false) end
 	refreshModeButtons()
 end
@@ -8156,6 +8302,7 @@ setup:SetScript("OnEvent", function(_, event, name)
 			end)
 			if not ok then say("error", "Fester Weg: " .. tostring(err)) end
 		end)
+		Bloecke.install()
 		hookQuestie()
 		registerSettings()
 		Find.stockInit()

@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.13.0 - 2026-12-18
+- Polestars Fenster zeigt Aufgabe und Weg getrennt: oben ein Rahmen AUFGABE um Schrittkopf, Ziele und Tipp, darunter ein Rahmen WEG um Reise, "Wenn du schon hier bist", "Danach" und "Unterwegs". Polestar bleibt unverändert, SoftGuider zeichnet die Rahmen dazu. Über dem Schritttitel ist dafür etwas mehr Luft (Polestars Abstand über dem Titel 16 statt 10, einmal je Profil gesetzt, in Polestars Einstellungen änderbar). Im Kompaktmodus bleibt alles wie bisher.
+- Technik: Stand 6 der Ansicht (LOOK_VERSION 6) setzt guideWindow.stepSpace 16. Die Tabelle Bloecke (kein weiteres Top-Level-local als diese eine) hakt hinter Polestars GF.Layout (hooksecurefunc, bei ersetzter Funktion neu) und hängt zwei Rahmen per SetPoint an GF.parts.card bzw. an das erste und letzte sichtbare Teil von journey, here, after, along, upnext; Teile mit fremdem Anker, Kompakt- und Minimalmodus und eine unsichtbare Karte blenden die Rahmen aus. Alles in pcall.
+
 ## 1.12.0 - 2026-12-18
 - Polestars Fenster wächst nach oben, seine Knopfzeile sitzt unten direkt über unserer Leiste: die Knöpfe bleiben stehen, egal wie lang ein Schritt ist. Einmal je Polestar-Profil gesetzt, das Fenster rückt dabei einmal so, dass es nach oben so viel Platz hat wie bisher nach unten. Zurück in Polestars Einstellungen: nach oben wachsen, Leisten unten.
 - Technik: Stand 5 der Ansicht (LOOK_VERSION 5) setzt ui.growUp und ui.barsBottom; die Lage ui.pos wird einmal von der Oberkante auf die Unterkante umgerechnet (Höhe nach CapHeight, sonst Bildhöhe mal ui.maxHeight, untere Grenze 130). Kein neues Top-Level-local.
