@@ -5220,7 +5220,8 @@ Find.BTN = {
 		auto = function() return Find.rank(356) > 0 end, run = function() Find.gather("fish") end },
 	{ key = "cloth", title = "Stoff", tip = "Öffnet ein Menü: oben die Mobs deiner Stufe mit der besten Stoffchance in diesem Gebiet, darunter deine Berufe. Ein Klick auf einen Beruf öffnet rechts sein Untermenü: der Lehrer für den nächsten Rang (auch in einem Dungeon, dann bis zum Eingang), der Lehrer für Rezepte, der Verkäufer für den Bedarf, Handwerkswaren (je mit Gebiet und Reisezeit) und darunter Leder, Kräuter, Erz, Fischschwärme oder Stoff im Gebiet und im besten Gebiet für dich. Ein Klick auf eine Zeile führt dich hin, und der Weg bleibt fest, bis du dort bist oder einen anderen Knopf drückst.",
 		icon = function() return Find.itemIcon(2589) end,
-		auto = function() return Find.rank(197) > 0 or Find.rank(129) > 0 end, run = function(owner) Find.craftMenu(owner) end },
+		-- Bei jedem Beruf (1.17.1), wie die Liste "Deine Berufe" im Menue; bis 1.17.0 nur Schneiderei oder Erste Hilfe.
+		auto = function() return #Find.craftProfs(Find.rank) > 0 end, run = function(owner) Find.craftMenu(owner) end },
 	{ key = "gold", title = "Gold", tip = "Mobs, bei denen sich das Töten am meisten lohnt (Schätzung aus Dropraten und Preisen).",
 		icon = function() return "Interface\\MoneyFrame\\UI-GoldIcon", true end, auto = Find.yes, run = function() Find.gold() end },
 	-- Ganz hinten (last = true: behaelt seinen Platz auch bei voller Reihe), immer da; ohne Gruppe meldet der Klick das im Chat.
@@ -8235,7 +8236,7 @@ local function buildSettings()
 	label("Knopfzeile (dieser Charakter)", 8, y, 400, "GameFontNormal")
 	y = y - 24
 	local autoTip = { title = "Automatisch nach Klasse und Berufen",
-		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe je Reihe; was nicht in die erste Reihe passt, steht in einer zweiten Reihe darunter. Die Knöpfe: Meiste Erfahrung, Flugmeister (öffnet ein Menü mit dem nächsten Flugmeister und allen Flugpunkten, die dir noch fehlen), Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz, Fischschwärme und Stoff (öffnet ein Menü: Stoff-Mobs im Gebiet und je Beruf der nächste Lehrer und Verkäufer für den Bedarf), wenn dieser Charakter den Beruf hat, und zuletzt Gold, solange Platz ist. Ganz hinten steht immer der Knopf zum angewählten Gruppenmitglied. Ausgeschaltet wählst du die Knöpfe selbst.",
+		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe je Reihe; was nicht in die erste Reihe passt, steht in einer zweiten Reihe darunter. Die Knöpfe: Meiste Erfahrung, Flugmeister (öffnet ein Menü mit dem nächsten Flugmeister und allen Flugpunkten, die dir noch fehlen), Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz und Fischschwärme, wenn dieser Charakter den Beruf hat, Stoff (öffnet ein Menü: Stoff-Mobs im Gebiet und je Beruf der nächste Lehrer und Verkäufer für den Bedarf) bei jedem Beruf, und zuletzt Gold, solange Platz ist. Ganz hinten steht immer der Knopf zum angewählten Gruppenmitglied. Ausgeschaltet wählst du die Knöpfe selbst.",
 		rec = "an" }
 	local autoHit = hitFrame(0, y, 690, autoTip)
 	label("Automatisch nach Klasse und Berufen", 36, y - 8, 400)

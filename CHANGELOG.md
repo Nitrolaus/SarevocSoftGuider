@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.17.1 - 2026-12-18
+- Der Knopf Stoff mit dem Berufsmenü erscheint jetzt bei jedem Beruf, nicht mehr nur bei Schneiderei oder Erster Hilfe. Auch ein Schmied, Lederer oder Alchemist kommt so an den Lehrer für den nächsten Rang, den Bedarfsverkäufer und die Materialsuche seines Berufs.
+- Technik: Die Automatik des Knopfs cloth fragt Find.craftProfs(Find.rank), also dieselbe Liste wie "Deine Berufe" im Menü. Kein neues Top-Level-local.
+
 ## 1.17.0 - 2026-12-18
 - Knöpfe, die in der Knopfzeile nicht mehr Platz haben, erscheinen jetzt in einer zweiten Reihe darunter (höchstens 10 mehr). Die erste Reihe bleibt wie bisher; Suchfeld und Fragezeichen rutschen nur dann nach unten, wenn die zweite Reihe Knöpfe hat.
 - Technik: Find.pick teilt auf zwei Reihen auf, Find.autoList und Find.selected liefern weiter Reihe 1 (zweiter Rückgabewert Reihe 2), Find.rows beide. Find.makeRow baut 20 Plätze, Find.iconsRefresh setzt Leistenhöhe (106/136), Suchfeld und Fragezeichen neu. Handwahl bis 20. Kein neues Top-Level-local.
