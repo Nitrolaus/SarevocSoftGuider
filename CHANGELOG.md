@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.12.0 - 2026-12-18
+- Polestars Fenster wächst nach oben, seine Knopfzeile sitzt unten direkt über unserer Leiste: die Knöpfe bleiben stehen, egal wie lang ein Schritt ist. Einmal je Polestar-Profil gesetzt, das Fenster rückt dabei einmal so, dass es nach oben so viel Platz hat wie bisher nach unten. Zurück in Polestars Einstellungen: nach oben wachsen, Leisten unten.
+- Technik: Stand 5 der Ansicht (LOOK_VERSION 5) setzt ui.growUp und ui.barsBottom; die Lage ui.pos wird einmal von der Oberkante auf die Unterkante umgerechnet (Höhe nach CapHeight, sonst Bildhöhe mal ui.maxHeight, untere Grenze 130). Kein neues Top-Level-local.
+
 ## 1.11.0 - 2026-12-17
 - Der Dungeon-Knopf (und ein Haken im Dungeon-Fenster) führt jetzt nur noch zum Eingang des Dungeons. Die Runde über die Questgeber ist weg; wer die Vorquests will, nimmt den Knopf Vorquests. Der Chat sagt "<Dungeon>: Polestar führt dich zum Eingang." und der Reiter heißt "Dungeon: <Name>"; bei mehreren Eingängen steht der gewählte dahinter in Klammern, etwa "Uldaman: Polestar führt dich zum Eingang (Vordereingang)." und "Dungeon: Uldaman (Vordereingang)". Beim Eingang "Nächster" steht dort das Gebiet des Eingangs, den Polestar gerade nimmt (etwa "Brennende Steppe").
 - Neu: Dungeons mit mehreren Eingängen haben in ihrer Zeile einen Knopf links vom Haken "erledigt" mit dem gewählten Eingang. Ein Klick wechselt zum nächsten (nach dem letzten wieder zum ersten); der Tooltip nennt Eingang, Hinweis und den nächsten. Wird dieser Dungeon gerade angeführt, gilt der neue Eingang sofort. Die Wahl merkt sich der SoftGuider je Charakter, das Gebiet in der Zeile folgt dem Eingang.

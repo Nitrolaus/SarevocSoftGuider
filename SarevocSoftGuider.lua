@@ -136,7 +136,7 @@ end
 
 -- Polestar-Ansicht wie beim Autor (transparent, Nacht, Sterne, aufgeraeumt), einmal je Profil gesetzt,
 -- danach in Polestars Einstellungen frei umstellbar. Neue Fassung: LOOK_VERSION erhoehen.
-local LOOK_VERSION = 4
+local LOOK_VERSION = 5
 local LOOK = {
 	["ui.outlevelNotice"] = false,      -- Banner "fuer diesen Guide ueberlevelt"
 	["guideWindow.foldDone"] = true,    -- erledigte Ziele zu einer Zeile buendeln
@@ -157,6 +157,8 @@ local LOOK_2 = { ["trackers.dungeon.style"] = "transparent" }
 local LOOK_3 = { ["behavior.autoSelectGuide"] = false }
 -- Stand 4 (13.12.2026): Polestars Entfernungen in m und km (Pfeil, Fenster, Spur).
 local LOOK_4 = { ["nav.distanceUnit"] = "metres" }
+-- Stand 5 (18.12.2026): Fenster waechst nach oben, Knopfzeile unten ueber unserer Leiste; Knoepfe bleiben stehen.
+-- (LOOK_5 steht als Tabelle in applyLook: die Datei ist an der Grenze von 200 lokalen Namen.)
 
 local function applyLook()
 	local ns, P = Polestar, Polestar and Polestar.Profiles
@@ -166,10 +168,37 @@ local function applyLook()
 	acc.look = type(acc.look) == "table" and acc.look or {}
 	local have = acc.look[name] or 0
 	if have < LOOK_VERSION then
-		for _, stand in ipairs({ { 1, LOOK }, { 2, LOOK_2 }, { 3, LOOK_3 }, { 4, LOOK_4 } }) do
+		-- Stand 5 setzt das Fenster einmal um: war growUp aus, hielt ui.pos links/oben; danach haelt es links/unten.
+		-- Die neue Unterkante liegt um die hoechste Fensterhoehe unter der alten Oberkante, damit der Bereich bleibt.
+		local LOOK_5 = { ["ui.growUp"] = true, ["ui.barsBottom"] = true }
+		local function stand5()
+			local old = ns.Get("ui.growUp")
+			local pos = ns.Get("ui.pos")
+			for k, v in pairs(LOOK_5) do
+				if ns.Get(k) ~= v then ns.Set(k, v) end
+			end
+			if old or type(pos) ~= "table" or type(pos[1]) ~= "number" or type(pos[2]) ~= "number" then return end
+			local cap
+			local GFr = ns.UI and ns.UI.GuideFrame
+			if GFr and type(GFr.CapHeight) == "function" then
+				local ok, c = pcall(GFr.CapHeight)
+				if ok and type(c) == "number" then cap = c end
+			end
+			if not cap then
+				local sc = tonumber(ns.Get("ui.scale")) or 1
+				if sc <= 0 then sc = 1 end
+				cap = UIParent:GetHeight() * (tonumber(ns.Get("ui.maxHeight")) or 0.5) / sc
+			end
+			ns.Set("ui.pos", { pos[1], math.max(130, pos[2] - cap) })
+		end
+		for _, stand in ipairs({ { 1, LOOK }, { 2, LOOK_2 }, { 3, LOOK_3 }, { 4, LOOK_4 }, { 5, stand5 } }) do
 			if have < stand[1] then
-				for k, v in pairs(stand[2]) do
-					if ns.Get(k) ~= v then ns.Set(k, v) end
+				if type(stand[2]) == "function" then
+					pcall(stand[2])
+				else
+					for k, v in pairs(stand[2]) do
+						if ns.Get(k) ~= v then pcall(ns.Set, k, v) end
+					end
 				end
 			end
 		end

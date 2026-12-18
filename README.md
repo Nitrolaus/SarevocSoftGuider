@@ -15,6 +15,7 @@ steht unten unter [Installation](#installation).
 ## Was es kann
 
 Unter dem Polestar-Fenster erscheinen drei Reihen: die Modusknöpfe, die Knopfzeile mit Symbolen und das Suchfeld.
+Polestars Fenster wächst seit 1.12.0 nach oben und hat seine Knopfzeile unten, direkt über unserer Leiste; so bleiben die Knöpfe stehen, egal wie lang ein Schritt ist. Das wird einmal je Polestar-Profil gesetzt; zurück geht es in Polestars Einstellungen (nach oben wachsen, Leisten unten).
 
 | Knopf | Was passiert |
 | --- | --- |
