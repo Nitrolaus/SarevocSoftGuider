@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.17.0 - 2026-12-18
+- Knöpfe, die in der Knopfzeile nicht mehr Platz haben, erscheinen jetzt in einer zweiten Reihe darunter (höchstens 10 mehr). Die erste Reihe bleibt wie bisher; Suchfeld und Fragezeichen rutschen nur dann nach unten, wenn die zweite Reihe Knöpfe hat.
+- Technik: Find.pick teilt auf zwei Reihen auf, Find.autoList und Find.selected liefern weiter Reihe 1 (zweiter Rückgabewert Reihe 2), Find.rows beide. Find.makeRow baut 20 Plätze, Find.iconsRefresh setzt Leistenhöhe (106/136), Suchfeld und Fragezeichen neu. Handwahl bis 20. Kein neues Top-Level-local.
+
 ## 1.16.0 - 2026-12-18
 - Die Einstellungsseite zeigt unter ihrem Titel grau die installierte Fassung, zum Beispiel "Version 1.16.0". So siehst du im Spiel, ob die neueste Fassung läuft.
 - Technik: Bloecke.versionText liest die Version aus dem TOC (C_AddOns.GetAddOnMetadata, sonst GetAddOnMetadata) unter pcall; ohne Angabe bleibt die Zeile weg. buildSettings setzt sie 22 Pixel unter den Titel. Kein neues Top-Level-local.

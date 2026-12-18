@@ -12,7 +12,7 @@
 --    je Dungeon als erledigt markierbar (SarevocSoftGuiderCharDB.dungeonDone).
 -- 8. Suchfeld: vierte Reihe der Knopfleiste (vorher die dritte). Ein Wort und Enter: flug, gasthaus, gear, leder, gold; alles andere geht
 --    an Polestars Suche (Lookup). Leder und Gold brauchen Tnny's Mob Loot (Gold nimmt Auctionator-Preise, wenn da).
--- 9. Knopfzeile: bis zu 10 Symbolknoepfe unter den Modusknoepfen (Leveln, Flugmeister, Gasthaus, Ausruestung,
+-- 9. Knopfzeile: bis zu 10 Symbolknoepfe je Reihe (was nicht passt, steht in einer zweiten Reihe darunter) unter den Modusknoepfen (Leveln, Flugmeister, Gasthaus, Ausruestung,
 --    Klassenquest, Leder, Kraeuter, Erz, Fischschwaerme, Stoff, Gold), je Charakter automatisch nach Klasse und Berufen
 --    oder von Hand gewaehlt (Einstellungsseite, SarevocSoftGuiderCharDB.iconBar). Das Suchfeld kennt dazu leveln, klasse, kraeuter,
 --    erz, fisch und stoff. Der Knopf Flugmeister oeffnet ein Menue: der naechste Flugmeister im Gebiet und alle
@@ -3693,7 +3693,7 @@ function Find.gold()
 end
 
 ---------------------------------------------------------------------------
--- Knopfzeile: bis zu 10 Symbolknoepfe in der Leiste, je Charakter automatisch nach Klasse und Berufen oder
+-- Knopfzeile: bis zu 10 Symbolknoepfe je Reihe in der Leiste (Rest in einer zweiten Reihe darunter), je Charakter automatisch nach Klasse und Berufen oder
 -- von Hand gewaehlt (SarevocSoftGuiderCharDB.iconBar). Die Knoepfe rufen dieselben Funktionen wie das Suchfeld. Alles haengt
 -- an der Tabelle Find (Grenze von 200 Locals). Planer "sgfind" kennt jetzt auch "class", "skin<map>", "herb<map>",
 -- "ore<map>", "fish<map>", "cloth<map>" und "cloth"; die Treffer der Rechnungen stehen in SarevocSoftGuiderCharDB.find.
@@ -5249,46 +5249,62 @@ function Find.cfg()
 	return c
 end
 
--- Die Auswahl nach Klasse und Berufen: Reihenfolge der Liste, hoechstens 10.
-function Find.autoList()
-	local out, tail = {}, {}
+-- Verteilt die Knoepfe, die `test` annimmt, auf zwei Reihen: Reihe 1 wie immer (Reihenfolge der Liste, hoechstens 10,
+-- Knoepfe mit last = true ganz hinten mit festem Platz), Reihe 2 die Knoepfe, die dort nicht mehr passten (Reihenfolge
+-- der Liste, hoechstens 10).
+function Find.pick(test)
+	local out, tail, over, cut = {}, {}, {}, {}
 	for _, b in ipairs(Find.BTN) do
-		local ok, yes = pcall(b.auto)
-		if ok and yes then
+		if test(b) then
 			if b.last then tail[#tail + 1] = b
-			elseif #out < 10 then out[#out + 1] = b end
+			elseif #out < 10 then out[#out + 1] = b
+			else over[#over + 1] = b end
 		end
 	end
 	-- Knoepfe mit last = true stehen ganz hinten und behalten ihren Platz; vorn wird dafuer gekuerzt.
-	while #out + #tail > 10 and #out > 0 do out[#out] = nil end
+	while #out + #tail > 10 and #out > 0 do
+		table.insert(cut, 1, out[#out])
+		out[#out] = nil
+	end
 	for _, b in ipairs(tail) do out[#out + 1] = b end
-	return out
+	local row2 = {}
+	for _, b in ipairs(cut) do if #row2 < 10 then row2[#row2 + 1] = b end end
+	for _, b in ipairs(over) do if #row2 < 10 then row2[#row2 + 1] = b end end
+	return out, row2
 end
 
--- Die gezeigten Knoepfe: automatisch oder die angehakten, in Reihenfolge der Liste, hoechstens 10.
+-- Die Auswahl nach Klasse und Berufen: Reihe 1 (Reihenfolge der Liste, hoechstens 10); zweiter Wert Reihe 2.
+function Find.autoList()
+	return Find.pick(function(b)
+		local ok, yes = pcall(b.auto)
+		return ok and yes
+	end)
+end
+
+-- Die gezeigten Knoepfe: automatisch oder die angehakten, Reihe 1 und als zweiter Wert Reihe 2.
 function Find.selected()
 	local c = Find.cfg()
 	if c.auto then return Find.autoList() end
-	local out, tail = {}, {}
-	for _, b in ipairs(Find.BTN) do
-		if c.on[b.key] and (not b.need or b.need()) then
-			if b.last then tail[#tail + 1] = b
-			elseif #out < 10 then out[#out + 1] = b end
-		end
-	end
-	while #out + #tail > 10 and #out > 0 do out[#out] = nil end
-	for _, b in ipairs(tail) do out[#out + 1] = b end
-	return out
+	return Find.pick(function(b)
+		return c.on[b.key] and (not b.need or b.need())
+	end)
 end
 
--- Automatik ein- oder ausschalten; beim Ausschalten wird die jetzige Auswahl in `on` uebernommen.
+-- Beide Reihen der gezeigten Knoepfe: row1, row2.
+function Find.rows()
+	return Find.selected()
+end
+
+-- Automatik ein- oder ausschalten; beim Ausschalten wird die jetzige Auswahl (beide Reihen) in `on` uebernommen.
 function Find.setAuto(v)
 	local c = Find.cfg()
 	v = v and true or false
 	if v == c.auto then return end
 	if not v then
 		c.on = {}
-		for _, b in ipairs(Find.autoList()) do c.on[b.key] = true end
+		local r1, r2 = Find.autoList()
+		for _, b in ipairs(r1) do c.on[b.key] = true end
+		for _, b in ipairs(r2 or {}) do c.on[b.key] = true end
 	end
 	c.auto = v
 end
@@ -5313,9 +5329,11 @@ end
 function Find.iconsRefresh()
 	local slots = Find.slots
 	if not slots then return end
-	local list = Find.selected()
+	local r1, r2 = Find.rows()
+	r2 = r2 or {}
 	for i, s in ipairs(slots) do
-		local b = list[i]
+		local b
+		if i <= 10 then b = r1[i] else b = r2[i - 10] end
 		if b then
 			s.def = b
 			local ok, tex, full = pcall(b.icon)
@@ -5344,6 +5362,18 @@ function Find.iconsRefresh()
 			s:Hide()
 		end
 	end
+	-- Lage: mit zweiter Reihe waechst die Leiste um 30 px, Suchfeld und Fragezeichen ruecken nach unten.
+	local two = #r2 > 0
+	local bar, box, help = Find.barFrame, Find.searchBox, Find.helpBtn
+	if bar then pcall(bar.SetHeight, bar, two and 136 or 106) end
+	if box then
+		pcall(box.ClearAllPoints, box)
+		pcall(box.SetPoint, box, "TOPLEFT", 27, two and -112 or -82)
+	end
+	if help then
+		pcall(help.ClearAllPoints, help)
+		pcall(help.SetPoint, help, "TOPLEFT", 296, two and -111 or -81)
+	end
 end
 
 -- Deckkraft der schwarzen Kachel hinter jedem Symbol (1.2.2): 1 = voll deckend wie bis 1.2.0, 0 = ganz durchsichtig.
@@ -5352,14 +5382,15 @@ Find.ICON_TILE_ALPHA = 0
 -- Schwarzen Grund der Spielsymbole durchsichtig zeichnen (true) oder wie das Spiel (false); siehe iconsRefresh.
 Find.ICON_KEY_BLACK = true
 
--- Die Reihe bauen: 10 Plaetze 26x26 ab x = 22 im Abstand 30, y = -49. Faengt auch die Ereignisse zum Auffrischen.
+-- Die Reihen bauen: 20 Plaetze 26x26 ab x = 22 im Abstand 30, Reihe 1 (Plaetze 1-10) y = -49, Reihe 2 (11-20) y = -79. Faengt auch die Ereignisse zum Auffrischen.
 function Find.makeRow(parent)
 	if Find.slots then return end
 	Find.slots = {}
-	for i = 1, 10 do
+	for i = 1, 20 do
 		local s = CreateFrame("Button", nil, parent)
 		s:SetSize(26, 26)
-		s:SetPoint("TOPLEFT", 22 + (i - 1) * 30, -49)
+		if i <= 10 then s:SetPoint("TOPLEFT", 22 + (i - 1) * 30, -49)
+		else s:SetPoint("TOPLEFT", 22 + (i - 11) * 30, -79) end
 		local bg = s:CreateTexture(nil, "BORDER")
 		bg:SetAllPoints()
 		bg:SetColorTexture(0, 0, 0, 1)
@@ -7715,13 +7746,14 @@ local function makeBar()
 		GameTooltip:AddLine("Dungeons für deine Stufe zum Anhaken. Ist einer angehakt, springt der grüne Haken hierher, alle anderen Reiter gehen zu, und Polestar führt zu den Questgebern und zum Eingang - hat der Dungeon keine Quests für dich, nur zum Eingang. Nach dem Lauf führt Abgeben zu den Abgaben. Im Fenster beendet der Knopf Dungeon beenden den Modus, ebenso Solo spielen, Gruppe oder ein Gebiet.", 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
-	-- Dritte Reihe: bis zu 10 Symbolknoepfe, y = -49 bis -75. Vierte Reihe: Suchfeld mit Fragezeichen, 7 px tiefer
+	-- Dritte Reihe: bis zu 10 Symbolknoepfe, y = -49 bis -75; passen mehr, folgt darunter eine zweite Reihe (y = -79, dann rutschen Suchfeld und Fragezeichen um 30 px). Vierte Reihe: Suchfeld mit Fragezeichen, 7 px tiefer
 	-- (1.2.1). Der linke Rand der Eingabebox ragt 5 px ueber den Rahmen, darum x = 27: buendig mit den Symbolen ab
 	-- x = 22; das Fragezeichen schliesst rechts bei x = 318 ab, wie die Reihe mit zehn Symbolen.
 	Find.makeRow(bar)
 	local box = CreateFrame("EditBox", "SarevocSoftGuiderSearch", bar, "InputBoxTemplate")
 	box:SetSize(262, 20)
 	box:SetPoint("TOPLEFT", 27, -82)
+	Find.barFrame, Find.searchBox = bar, box
 	box:SetAutoFocus(false)
 	box:SetMaxLetters(60)
 	box:SetScript("OnEnterPressed", function(self)
@@ -7738,6 +7770,7 @@ local function makeBar()
 	local help = Find.softButton(CreateFrame("Button", nil, bar, "UIPanelButtonTemplate"))
 	help:SetSize(22, 22)
 	help:SetPoint("TOPLEFT", 296, -81)
+	Find.helpBtn = help
 	help:SetText("?")
 	help:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -8202,7 +8235,7 @@ local function buildSettings()
 	label("Knopfzeile (dieser Charakter)", 8, y, 400, "GameFontNormal")
 	y = y - 24
 	local autoTip = { title = "Automatisch nach Klasse und Berufen",
-		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe: Meiste Erfahrung, Flugmeister (öffnet ein Menü mit dem nächsten Flugmeister und allen Flugpunkten, die dir noch fehlen), Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz, Fischschwärme und Stoff (öffnet ein Menü: Stoff-Mobs im Gebiet und je Beruf der nächste Lehrer und Verkäufer für den Bedarf), wenn dieser Charakter den Beruf hat, und zuletzt Gold, solange Platz ist. Ganz hinten steht immer der Knopf zum angewählten Gruppenmitglied. Ausgeschaltet wählst du die Knöpfe selbst.",
+		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe je Reihe; was nicht in die erste Reihe passt, steht in einer zweiten Reihe darunter. Die Knöpfe: Meiste Erfahrung, Flugmeister (öffnet ein Menü mit dem nächsten Flugmeister und allen Flugpunkten, die dir noch fehlen), Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz, Fischschwärme und Stoff (öffnet ein Menü: Stoff-Mobs im Gebiet und je Beruf der nächste Lehrer und Verkäufer für den Bedarf), wenn dieser Charakter den Beruf hat, und zuletzt Gold, solange Platz ist. Ganz hinten steht immer der Knopf zum angewählten Gruppenmitglied. Ausgeschaltet wählst du die Knöpfe selbst.",
 		rec = "an" }
 	local autoHit = hitFrame(0, y, 690, autoTip)
 	label("Automatisch nach Klasse und Berufen", 36, y - 8, 400)
@@ -8225,7 +8258,11 @@ local function buildSettings()
 		local cb = makeCheck(hit, x, by - 1, function()
 			local c = Find.cfg()
 			if c.auto then
-				for _, s in ipairs(Find.autoList()) do
+				local r1, r2 = Find.autoList()
+				for _, s in ipairs(r1) do
+					if s == b then return true end
+				end
+				for _, s in ipairs(r2 or {}) do
 					if s == b then return true end
 				end
 				return false
@@ -8234,8 +8271,8 @@ local function buildSettings()
 		end, function(v)
 			local c = Find.cfg()
 			if c.auto then refreshAll(); return end
-			if v and not c.on[b.key] and Find.countOn() >= 10 then
-				say("error", "Höchstens 10 Knöpfe.")
+			if v and not c.on[b.key] and Find.countOn() >= 20 then
+				say("error", "Höchstens 20 Knöpfe.")
 				refreshAll()
 				return
 			end
