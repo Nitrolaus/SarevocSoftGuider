@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.15.0 - 2026-12-18
+- Jede Quest einer Vorquest-Kette zeigt jetzt hinter ihrem Namen das Dungeon-Portal des Spiels (das kleine blaue Portal der Karte), und der Tooltip sagt, für welche Dungeon-Quest sie gebraucht wird. Bisher markierte Polestar nur die Dungeon-Quests und höchstens die drei nächsten Vorstufen. Polestars eigenes Zeichen für Dungeon-Quests (der kleine Bogen) ist ebenfalls das Portal, damit es nur ein Zeichen gibt. Fehlt das Portal im Client, bleibt Polestars Zeichen stehen.
+- Technik: prequestData merkt je Kettenglied { key, quest } in focus.prequestMarks (bei mehreren Dungeons der mit der niedrigeren Mindeststufe, focus.prequestLevel). Bloecke.vorquestZeichen (einmalig, nicht mit JuPolestar) wickelt Polestars Dungeons.QuestMark (Polestars Ergebnis zuerst, sonst unser Eintrag), MarkAfter (" |A:Dungeon:14:14|a" bei vorhandenem Atlas) und MarkTooltip (führendes |T..|t wird zum Atlas) um; unser Teil läuft unter pcall, bei einem Fehler gilt Polestars Ergebnis. Aufruf bei PLAYER_LOGIN und nach dem ersten Lesen einer Seite. Kein neues Top-Level-local.
+
 ## 1.14.1 - 2026-12-18
 - Die Vorquests eines Dungeons schlagen keine Kettenglieder mehr vor, die erst im Dungeon beginnen. Beispiel Uldaman: "Die zerbrochene Halskette" (das Teil fällt im Dungeon) und "Die Platinscheiben" (liegen am Ende des Dungeons) tauchen nicht mehr als Vorquest auf, die Quests dahinter auch nicht. Ketten, die draußen beginnen, bleiben wie sie waren.
 - Technik: prequestData merkt je Dungeon in der Liste das Feld innen { [id] = true } (start.inside, oder start.kind "item", weil Polestar Gegenstände aus dem Dungeon mit inside=false führt). dungeonPrequests bricht eine Kette ab, sobald ihr nächstes offenes Glied in innen steht; focus.prequestStates nutzt die Zahlen daraus und folgt damit derselben Regel. Kein neues Top-Level-local.

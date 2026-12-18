@@ -990,6 +990,8 @@ local Hand = {} -- Abgaberunde (Planer sghandin); der Code steht vor Find.BTN, h
 -- Feld .innen der Liste: { [id] = true } fuer Seitenquests, die IM Dungeon beginnen (start.inside; ein Gegenstand, der
 -- im Dungeon faellt, fuehrt inside=false, ist aber draussen nie zu bekommen: start.kind "item" zaehlt auch).
 local prequestCache = {}
+focus.prequestMarks = {} -- Kettenglied-id -> { key, quest }: fuer das Dungeon-Zeichen (Bloecke.vorquestZeichen)
+focus.prequestLevel = {} -- Kettenglied-id -> Mindeststufe des Dungeons, dessen Eintrag in prequestMarks steht
 local function prequestData(key)
 	local cached = prequestCache[key]
 	if cached then return cached end
@@ -998,17 +1000,73 @@ local function prequestData(key)
 	local out = { innen = {} }
 	local ok, quests = pcall(Dg.Quests, key)
 	if not ok then return {} end
+	local okd, dd = pcall(Dg.Get or function() end, key)
+	local lvl = okd and type(dd) == "table" and tonumber(dd.minLevel) or 999
 	for _, pq in ipairs(type(quests) == "table" and quests or {}) do
 		local st = pq.start
 		if type(st) == "table" and (st.inside == true or st.kind == "item") then out.innen[pq.id] = true end
 		if type(pq.chain) == "table" and #pq.chain > 0 then
 			local chain = {}
-			for i, id in ipairs(pq.chain) do chain[i] = id end
+			for i, id in ipairs(pq.chain) do
+				chain[i] = id
+				-- Dungeon-Zeichen (1.15.0): jedes Kettenglied merkt sich seinen Dungeon (bei mehreren den mit der
+				-- niedrigeren Mindeststufe, wie Polestars Regel).
+				if type(id) == "number" and (not focus.prequestMarks[id] or lvl < (focus.prequestLevel[id] or 999)) then
+					focus.prequestMarks[id] = { key = key, quest = pq.id }
+					focus.prequestLevel[id] = lvl
+				end
+			end
 			out[#out + 1] = { id = pq.id, title = pq.title, faction = pq.faction, chain = chain }
 		end
 	end
 	prequestCache[key] = out
+	pcall(Bloecke.vorquestZeichen) -- falls Polestars Dungeon-Teil beim Einloggen noch nicht da war
 	return out
+end
+
+-- Dungeon-Zeichen (1.15.0): Jede Quest einer Vorquest-Kette zeigt wie die Dungeon-Quests das Dungeon-Portal des Spiels
+-- (Atlas "Dungeon") hinter dem Namen, Polestars Tooltipzeile sagt wofuer. Polestars eigenes Zeichen (der Bogen) wird
+-- ebenfalls zum Portal, damit es nur ein Zeichen gibt. Haengt sich in Polestars Dungeons.QuestMark/MarkAfter/MarkTooltip
+-- (Dungeons/Mark.lua); die Zeilen der Planer-Reiter fragen MarkAfter ueber UI.GoalLine selbst. Einmalig, mit JuPolestar nicht.
+-- Unser Teil laeuft unter pcall: bei jedem Fehler gilt Polestars Ergebnis.
+Bloecke.PORTAL = "|A:Dungeon:14:14|a"
+function Bloecke.portalDa()
+	local ok, info = pcall(function() return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("Dungeon") end)
+	return ok and info and true or false
+end
+function Bloecke.vorquestZeichen()
+	if Bloecke.zeichenAn or originalActive() then return end
+	local Dg = Polestar and Polestar.Dungeons
+	if not (Dg and type(Dg.QuestMark) == "function" and type(Dg.MarkAfter) == "function" and type(Dg.MarkTooltip) == "function") then return end
+	Bloecke.zeichenAn = true
+	local origMark, origAfter, origTip = Dg.QuestMark, Dg.MarkAfter, Dg.MarkTooltip
+	function Dg.QuestMark(id)
+		local m = origMark(id)
+		if m then return m end
+		local ok, mine = pcall(function() return focus.prequestMarks[id] end)
+		return ok and mine or nil
+	end
+	function Dg.MarkAfter(id)
+		local r = origAfter(id)
+		local ok, res = pcall(function()
+			if type(r) == "string" and r ~= "" and Bloecke.portalDa() then return " " .. Bloecke.PORTAL end
+			return r
+		end)
+		if ok then return res end
+		return r
+	end
+	function Dg.MarkTooltip(id)
+		local r = origTip(id)
+		local ok, res = pcall(function()
+			if type(r) == "string" and Bloecke.portalDa() then
+				local rest = r:gsub("^|T.-|t", "", 1)
+				if rest ~= r then return Bloecke.PORTAL .. rest end
+			end
+			return r
+		end)
+		if ok then return res end
+		return r
+	end
 end
 
 -- Die offenen Vorquests fuer die Dungeons `keys` (erledigt markierte zaehlen nicht). Je Dungeon-Quest mit Kette
@@ -8333,6 +8391,7 @@ setup:SetScript("OnEvent", function(_, event, name)
 			if not ok then say("error", "Fester Weg: " .. tostring(err)) end
 		end)
 		Bloecke.install()
+		pcall(Bloecke.vorquestZeichen)
 		hookQuestie()
 		registerSettings()
 		Find.stockInit()
