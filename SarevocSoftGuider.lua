@@ -8009,6 +8009,17 @@ local function tipOn(f, t)
 	f:HookScript("OnLeave", hideTip)
 end
 
+-- Installierte Fassung aus dem TOC (1.16.0) fuer die Zeile unter dem Titel der Einstellungsseite. Ohne Angabe oder
+-- bei einem Fehler nil: dann bleibt die Zeile weg.
+function Bloecke.versionText()
+	local ok, v = pcall(function()
+		local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+		return get and get("SarevocSoftGuider", "Version")
+	end)
+	if ok and type(v) == "string" and v ~= "" then return "Version " .. v end
+	return nil
+end
+
 local function buildSettings()
 	local canvas = CreateFrame("Frame")
 	local scroll = CreateFrame("ScrollFrame", nil, canvas, "UIPanelScrollFrameTemplate")
@@ -8122,6 +8133,9 @@ local function buildSettings()
 
 	local y = -8
 	label(SET_NAME, 8, y, 500, "GameFontNormalLarge")
+	-- Darunter grau die installierte Fassung; der Platz bis zur ersten Ueberschrift reicht dafuer.
+	local ver = Bloecke.versionText()
+	if ver then label(ver, 8, y - 22, 300, "GameFontDisable") end
 	y = y - 36
 	for _, r in ipairs(ROWS) do
 		if r.section then

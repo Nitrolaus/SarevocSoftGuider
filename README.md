@@ -92,7 +92,8 @@ Polestar 0.5.0 zeigt "+X Aufwertung / Abwertung" und bewertet Ausrüstung nur ü
 
 Über das Zahnrad in der Knopfleiste oder unter Spielmenü - Optionen - AddOns - "Sarevoc's PoleStar SoftGuider". Fährst du mit der Maus über eine Zeile,
 erklärt ein Tooltip, was sie tut und was empfohlen ist. Ab Werk steht alles auf den empfohlenen Werten, der Knopf
-"Empfohlene Einstellungen" stellt sie wieder her.
+"Empfohlene Einstellungen" stellt sie wieder her. Unter dem Titel der Seite steht grau die installierte Fassung, etwa
+"Version 1.16.0".
 
 Die meisten Zeilen gibt es je Spielweise einzeln, in drei Spalten **Solo**, **Gruppe** und **Gildengruppe**:
 

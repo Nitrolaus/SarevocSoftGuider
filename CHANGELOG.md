@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.16.0 - 2026-12-18
+- Die Einstellungsseite zeigt unter ihrem Titel grau die installierte Fassung, zum Beispiel "Version 1.16.0". So siehst du im Spiel, ob die neueste Fassung läuft.
+- Technik: Bloecke.versionText liest die Version aus dem TOC (C_AddOns.GetAddOnMetadata, sonst GetAddOnMetadata) unter pcall; ohne Angabe bleibt die Zeile weg. buildSettings setzt sie 22 Pixel unter den Titel. Kein neues Top-Level-local.
+
 ## 1.15.1 - 2026-12-18
 - Das Dungeon-Portal hinter den Vorquests ist größer (22 statt 14 Pixel). In 1.15.0 ging es neben der Schrift unter und war leicht zu übersehen. Im Tooltip ist es genauso groß.
 - Technik: Bloecke.PORTAL ist jetzt "|A:Dungeon:22:22|a", sonst nichts geändert.
