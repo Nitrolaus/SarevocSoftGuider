@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.15.1 - 2026-12-18
+- Das Dungeon-Portal hinter den Vorquests ist größer (22 statt 14 Pixel). In 1.15.0 ging es neben der Schrift unter und war leicht zu übersehen. Im Tooltip ist es genauso groß.
+- Technik: Bloecke.PORTAL ist jetzt "|A:Dungeon:22:22|a", sonst nichts geändert.
+
 ## 1.15.0 - 2026-12-18
 - Jede Quest einer Vorquest-Kette zeigt jetzt hinter ihrem Namen das Dungeon-Portal des Spiels (das kleine blaue Portal der Karte), und der Tooltip sagt, für welche Dungeon-Quest sie gebraucht wird. Bisher markierte Polestar nur die Dungeon-Quests und höchstens die drei nächsten Vorstufen. Polestars eigenes Zeichen für Dungeon-Quests (der kleine Bogen) ist ebenfalls das Portal, damit es nur ein Zeichen gibt. Fehlt das Portal im Client, bleibt Polestars Zeichen stehen.
 - Technik: prequestData merkt je Kettenglied { key, quest } in focus.prequestMarks (bei mehreren Dungeons der mit der niedrigeren Mindeststufe, focus.prequestLevel). Bloecke.vorquestZeichen (einmalig, nicht mit JuPolestar) wickelt Polestars Dungeons.QuestMark (Polestars Ergebnis zuerst, sonst unser Eintrag), MarkAfter (" |A:Dungeon:14:14|a" bei vorhandenem Atlas) und MarkTooltip (führendes |T..|t wird zum Atlas) um; unser Teil läuft unter pcall, bei einem Fehler gilt Polestars Ergebnis. Aufruf bei PLAYER_LOGIN und nach dem ersten Lesen einer Seite. Kein neues Top-Level-local.

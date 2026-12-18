@@ -1029,7 +1029,8 @@ end
 -- ebenfalls zum Portal, damit es nur ein Zeichen gibt. Haengt sich in Polestars Dungeons.QuestMark/MarkAfter/MarkTooltip
 -- (Dungeons/Mark.lua); die Zeilen der Planer-Reiter fragen MarkAfter ueber UI.GoalLine selbst. Einmalig, mit JuPolestar nicht.
 -- Unser Teil laeuft unter pcall: bei jedem Fehler gilt Polestars Ergebnis.
-Bloecke.PORTAL = "|A:Dungeon:14:14|a"
+-- Groesse 22 seit 1.15.1: mit 14 ging das Portal neben der Schrift unter (Ju hat es im Spiel nicht gesehen).
+Bloecke.PORTAL = "|A:Dungeon:22:22|a"
 function Bloecke.portalDa()
 	local ok, info = pcall(function() return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("Dungeon") end)
 	return ok and info and true or false
