@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.14.0 - 2026-12-18
+- Polestars Leiste mit Fortschritt, Schrittanzeige und Reitern steht wieder oben am Fenster und blendet sich außerhalb von Dungeons nicht mehr aus. Bisher saß sie unten direkt über unseren Knöpfen und war im durchsichtigen Fenster nur zu sehen, solange die Maus darüber war. In Dungeons und Schlachtzügen zeigt Polestar sie wie bisher nur unter der Maus; beim Verlassen ist sie von selbst wieder da. Das Fenster wächst weiter nach oben, unsere Knöpfe bleiben stehen.
+- Technik: Stand 7 der Ansicht (LOOK_VERSION 7) setzt ui.barsBottom einmal je Profil aus. Bloecke.leiste setzt ui.barShown bei PLAYER_ENTERING_WORLD, ZONE_CHANGED_NEW_AREA und nach jedem Profilwechsel: an außerhalb von Instanzen, aus in Dungeon (party) und Schlachtzug (raid); mit JuPolestar nicht. Kein neues Top-Level-local.
+
 ## 1.13.0 - 2026-12-18
 - Polestars Fenster zeigt Aufgabe und Weg getrennt: oben ein Rahmen AUFGABE um Schrittkopf, Ziele und Tipp, darunter ein Rahmen WEG um Reise, "Wenn du schon hier bist", "Danach" und "Unterwegs". Polestar bleibt unverändert, SoftGuider zeichnet die Rahmen dazu. Über dem Schritttitel ist dafür etwas mehr Luft (Polestars Abstand über dem Titel 16 statt 10, einmal je Profil gesetzt, in Polestars Einstellungen änderbar). Im Kompaktmodus bleibt alles wie bisher.
 - Technik: Stand 6 der Ansicht (LOOK_VERSION 6) setzt guideWindow.stepSpace 16. Die Tabelle Bloecke (kein weiteres Top-Level-local als diese eine) hakt hinter Polestars GF.Layout (hooksecurefunc, bei ersetzter Funktion neu) und hängt zwei Rahmen per SetPoint an GF.parts.card bzw. an das erste und letzte sichtbare Teil von journey, here, after, along, upnext; Teile mit fremdem Anker, Kompakt- und Minimalmodus und eine unsichtbare Karte blenden die Rahmen aus. Alles in pcall.

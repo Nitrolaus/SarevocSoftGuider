@@ -15,7 +15,7 @@ steht unten unter [Installation](#installation).
 ## Was es kann
 
 Unter dem Polestar-Fenster erscheinen drei Reihen: die Modusknöpfe, die Knopfzeile mit Symbolen und das Suchfeld.
-Polestars Fenster wächst seit 1.12.0 nach oben und hat seine Knopfzeile unten, direkt über unserer Leiste; so bleiben die Knöpfe stehen, egal wie lang ein Schritt ist. Das wird einmal je Polestar-Profil gesetzt; zurück geht es in Polestars Einstellungen (nach oben wachsen, Leisten unten).
+Polestars Fenster wächst seit 1.12.0 nach oben; so bleiben die Knöpfe stehen, egal wie lang ein Schritt ist. Seit 1.14.0 steht Polestars Leiste (Fortschritt, Schrittanzeige, Reiter) wieder oben am Fenster und ist außerhalb von Dungeons immer zu sehen; in Dungeons und Schlachtzügen zeigt Polestar sie wie gewohnt nur unter der Maus. Beides setzt der SoftGuider über Polestars eigene Einstellungen (nach oben wachsen, Leisten unten, Leiste immer zeigen); die Leiste stellt er beim Betreten jedes Gebiets neu ein.
 
 Seit 1.13.0 liegen in diesem Fenster zwei Rahmen mit Überschrift: AUFGABE um die Schrittkarte (Schrittkopf, Ziele, Tipp) und darunter WEG um Reise, "Wenn du schon hier bist", "Danach" und "Unterwegs". Polestar bleibt unverändert, der SoftGuider zeichnet die Rahmen zur Laufzeit; im Kompaktmodus gibt es keine Rahmen. Der Abstand über dem Schritttitel ist dafür 16 statt 10 (einmal je Profil gesetzt, in Polestars Einstellungen änderbar).
 

@@ -136,7 +136,7 @@ end
 
 -- Polestar-Ansicht wie beim Autor (transparent, Nacht, Sterne, aufgeraeumt), einmal je Profil gesetzt,
 -- danach in Polestars Einstellungen frei umstellbar. Neue Fassung: LOOK_VERSION erhoehen.
-local LOOK_VERSION = 6
+local LOOK_VERSION = 7
 local LOOK = {
 	["ui.outlevelNotice"] = false,      -- Banner "fuer diesen Guide ueberlevelt"
 	["guideWindow.foldDone"] = true,    -- erledigte Ziele zu einer Zeile buendeln
@@ -159,7 +159,9 @@ local LOOK_3 = { ["behavior.autoSelectGuide"] = false }
 local LOOK_4 = { ["nav.distanceUnit"] = "metres" }
 -- Stand 5 (18.12.2026): Fenster waechst nach oben, Knopfzeile unten ueber unserer Leiste; Knoepfe bleiben stehen.
 -- Stand 6 (18.12.2026): mehr Luft ueber dem Schritttitel (16 statt 10), Platz fuer die Ueberschrift AUFGABE.
--- (LOOK_5 und LOOK_6 stehen als Tabellen in applyLook: die Datei ist an der Grenze von 200 lokalen Namen.)
+-- Stand 7 (18.12.2026): Polestars Leiste (Fortschritt, Schrittanzeige, Reiter) wieder oben am Fenster; das
+-- Fenster waechst weiter nach oben, unsere Knoepfe bleiben stehen. Sichtbarkeit der Leiste: Bloecke.leiste.
+-- (LOOK_5 bis LOOK_7 stehen als Tabellen in applyLook: die Datei ist an der Grenze von 200 lokalen Namen.)
 
 local function applyLook()
 	local ns, P = Polestar, Polestar and Polestar.Profiles
@@ -173,6 +175,7 @@ local function applyLook()
 		-- Die neue Unterkante liegt um die hoechste Fensterhoehe unter der alten Oberkante, damit der Bereich bleibt.
 		local LOOK_5 = { ["ui.growUp"] = true, ["ui.barsBottom"] = true }
 		local LOOK_6 = { ["guideWindow.stepSpace"] = 16 }
+		local LOOK_7 = { ["ui.barsBottom"] = false }
 		local function stand5()
 			local old = ns.Get("ui.growUp")
 			local pos = ns.Get("ui.pos")
@@ -193,7 +196,7 @@ local function applyLook()
 			end
 			ns.Set("ui.pos", { pos[1], math.max(130, pos[2] - cap) })
 		end
-		for _, stand in ipairs({ { 1, LOOK }, { 2, LOOK_2 }, { 3, LOOK_3 }, { 4, LOOK_4 }, { 5, stand5 }, { 6, LOOK_6 } }) do
+		for _, stand in ipairs({ { 1, LOOK }, { 2, LOOK_2 }, { 3, LOOK_3 }, { 4, LOOK_4 }, { 5, stand5 }, { 6, LOOK_6 }, { 7, LOOK_7 } }) do
 			if have < stand[1] then
 				if type(stand[2]) == "function" then
 					pcall(stand[2])
@@ -230,6 +233,18 @@ local Bloecke = {
 	PARTS = { "journey", "here", "after", "along", "upnext" },
 	boxes = {},
 }
+
+-- Polestars Leiste (Fortschritt, Schrittanzeige, Reiter) im durchsichtigen Stil (1.14.0, Jus Wunsch):
+-- ausserhalb von Instanzen immer zeigen (ui.barShown an), in Dungeon und Schlachtzug wie Polestar sie
+-- sonst zeigt, nur unter der Maus (ui.barShown aus). Laeuft beim Betreten jedes Gebiets und nach jedem
+-- Profilwechsel; mit JuPolestar (Original) nicht.
+function Bloecke.leiste()
+	local ns = Polestar
+	if not (ns and ns.Get and ns.Set) or originalActive() then return end
+	local _, typ = IsInInstance()
+	local want = not (typ == "party" or typ == "raid")
+	if ns.Get("ui.barShown") ~= want then pcall(ns.Set, "ui.barShown", want) end
+end
 
 function Bloecke.px(t, w, h)
 	if PixelUtil then
@@ -499,11 +514,13 @@ local function apply()
 			end
 			lastState = state
 			applyLook()
+			Bloecke.leiste()
 			return
 		end
 	end
 	if P.Active() ~= name then P.Switch(name) end
 	applyLook()
+	Bloecke.leiste()
 	applySetup()
 	Spec.apply()
 	if state ~= lastState then
@@ -615,7 +632,11 @@ frame:SetScript("OnEvent", function(_, event, a, b, c, d)
 		if handleRoster then handleRoster() end
 		schedule(1)
 	elseif event == "ZONE_CHANGED_NEW_AREA" then
+		Bloecke.leiste()
 		if autoCheckZone and col().autoCheck then C_Timer.After(2, autoCheckZone) end
+	elseif event == "PLAYER_ENTERING_WORLD" then
+		-- auch nach jedem Ladebildschirm (in und aus Dungeons); kein schedule, das macht PLAYER_LOGIN
+		Bloecke.leiste()
 	elseif event == "QUEST_ACCEPTED" then
 		local q = b or a
 		if type(q) == "number" then
@@ -641,7 +662,7 @@ end)
 
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "GROUP_ROSTER_UPDATE", "PLAYER_GUILD_UPDATE",
 	"GUILD_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "CHAT_MSG_ADDON",
-	"ZONE_CHANGED_NEW_AREA" }) do
+	"ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" }) do
 	frame:RegisterEvent(e)
 end
 
