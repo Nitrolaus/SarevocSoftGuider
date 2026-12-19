@@ -981,7 +981,7 @@ end
 
 -- Find steht ab 1.10.0 hier oben (frueher vor der Suche), weil der feste Weg (Find.lock*) auch von den frueheren Teilen
 -- der Datei aus geloescht und abgefragt wird (openZone, setMode, checkZone, goDungeon ...).
-local Find = { mem = {}, prices = {}, version = "1.1.16", A = (select(2, ...) or {}).Ausruestung }
+local Find = { mem = {}, prices = {}, version = "1.1.16", A = (select(2, ...) or {}).Ausruestung, B = (select(2, ...) or {}).Beute }
 local focus = {} -- Questie-Fokus und Hilfen der Vorquest-Reiter; hier oben, weil prequestGuide sie braucht
 local Hand = {} -- Abgaberunde (Planer sghandin); der Code steht vor Find.BTN, hier oben, weil openZone und activeTask sie brauchen
 
@@ -3352,6 +3352,20 @@ function Find.skinSkill()
 	return nil
 end
 
+-- Mobdaten fuer Leder, Stoff und Gold: Tnny's Mob Loot, wenn es geladen ist (volle Daten), sonst der eingebaute Auszug
+-- aus MobData.lua. Liefert die Tabellen Starter und Forever (je mit .npc) oder nil; alle Zugriffe gehen hierueber.
+function Find.mobData()
+	local own = SarevocSoftGuider_MobData
+	local starter = TnnysMobLoot_Starter or (own and own.starter)
+	local forever = TnnysMobLoot_Forever or (own and own.forever)
+	return starter, forever
+end
+
+-- Beute-Betrachter (Beute.lua): Doppelklick auf einen Gegner ausserhalb des Kampfes. Bleibt mit dem vollen Tnny's Mob Loot aus.
+function Find.beuteInit()
+	if Find.B and Find.B.init then Find.B.init(Find.mobData) end
+end
+
 -- Hoechste Mobstufe, die der Skill haeutet; ohne Skill die Stufe des Spielers. Zweiter Wert: Skill vorhanden.
 function Find.skinCap()
 	local skill = Find.skinSkill()
@@ -3385,7 +3399,7 @@ function Find.computeSkin(ns)
 	local C = ns.Codex
 	local cap = Find.skinCap()
 	local maps = {}
-	for id, raw in pairs(TnnysMobLoot_Starter.npc) do
+	for id, raw in pairs((Find.mobData()).npc) do
 		local skin, lo, hi = raw[2], raw[5], raw[6]
 		if type(skin) == "string" and skin ~= "" and type(hi) == "number" and hi <= cap and hi >= cap - 8 then
 			local rec = Find.plainNpc(C, id)
@@ -3506,10 +3520,11 @@ end
 function Find.computeGold(ns)
 	local C = ns.Codex
 	local lvl = UnitLevel("player") or 1
-	local forever = TnnysMobLoot_Forever and TnnysMobLoot_Forever.npc
+	local st, fo = Find.mobData()
+	local forever = fo and fo.npc
 	Find.prices = {}
 	local cands = {}
-	for id, raw in pairs(TnnysMobLoot_Starter.npc) do
+	for id, raw in pairs(st.npc) do
 		local drops, hi = raw[1], raw[6]
 		if type(drops) == "string" and drops ~= "" and type(hi) == "number" and hi <= lvl and hi >= lvl - 6 then
 			local v = Find.npcValue(id, raw, forever)
@@ -3613,12 +3628,12 @@ function Find.guide(arg)
 	end
 	if word and ns and ns.Codex and ns.Compat and ((word == "skin" and num ~= "") or (word == "cloth")
 		or (Find.KIND[word] and num ~= "")) then
-		if word == "cloth" and not (TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc) then return nil, "missing" end
+		if word == "cloth" and not (Find.mobData() and (Find.mobData()).npc) then return nil, "missing" end
 		local ok, def, why = pcall(Find.zoneGuide, ns, word, arg)
 		if not ok then say("error", "Führung " .. arg .. " ging nicht: " .. tostring(def)); return nil, "error" end
 		return def, why
 	end
-	if not (ns and ns.Codex and ns.Compat and TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc) then return nil, "missing" end
+	if not (ns and ns.Codex and ns.Compat and Find.mobData() and (Find.mobData()).npc) then return nil, "missing" end
 	if arg ~= "skin" and arg ~= "gold" then return nil, "unknown" end
 	local picks, why = Find.get(ns, arg, true)
 	if not picks then return nil, why or "noguide" end
@@ -3646,8 +3661,8 @@ end
 function Find.skin()
 	local ns = Find.ready()
 	if not ns then return end
-	if not (TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc) then
-		say("important", "Für die Leder-Suche braucht es das Addon Tnny's Mob Loot.")
+	if not (Find.mobData() and (Find.mobData()).npc) then
+		say("important", "Für die Leder-Suche fehlen die Beutedaten. Starte WoW einmal ganz neu.")
 		return
 	end
 	local _, has = Find.skinCap()
@@ -3668,8 +3683,8 @@ end
 function Find.gold()
 	local ns = Find.ready()
 	if not ns then return end
-	if not (TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc) then
-		say("important", "Für die Gold-Suche braucht es das Addon Tnny's Mob Loot.")
+	if not (Find.mobData() and (Find.mobData()).npc) then
+		say("important", "Für die Gold-Suche fehlen die Beutedaten. Starte WoW einmal ganz neu.")
 		return
 	end
 	if not Find.hasAH() then
@@ -4084,7 +4099,8 @@ function Find.skinPicks(ns, zone)
 	if C.Load then C.Load() end
 	local cap = Find.skinCap()
 	local D = ns.NodeData
-	local starter = TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc
+	local starter = Find.mobData()
+	starter = starter and starter.npc
 	local cands = {}
 	for id, b in pairs(D and D.beasts or {}) do
 		local digits, frame
@@ -4270,7 +4286,8 @@ end
 -- ohne: das beste Gebiet je Mob.
 function Find.clothPicks(ns, zone)
 	local C = ns.Codex
-	local starter = TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc
+	local starter = Find.mobData()
+	starter = starter and starter.npc
 	if not starter then return nil, "missing" end
 	if C.Load then C.Load() end
 	local lvl = UnitLevel("player") or 1
@@ -4520,8 +4537,8 @@ end
 function Find.cloth()
 	local ns = Find.ready()
 	if not ns then return end
-	if not (TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc) then
-		say("important", "Für die Stoff-Suche braucht es das Addon Tnny's Mob Loot.")
+	if not (Find.mobData() and (Find.mobData()).npc) then
+		say("important", "Für die Stoff-Suche fehlen die Beutedaten. Starte WoW einmal ganz neu.")
 		return
 	end
 	local zone = Find.zoneHere(ns)
@@ -4621,8 +4638,8 @@ end
 function Find.clothRun(which)
 	local ns = Find.ready()
 	if not ns then return end
-	if not (TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc) then
-		say("important", "Für die Stoff-Suche braucht es das Addon Tnny's Mob Loot.")
+	if not (Find.mobData() and (Find.mobData()).npc) then
+		say("important", "Für die Stoff-Suche fehlen die Beutedaten. Starte WoW einmal ganz neu.")
 		return
 	end
 	local arg, picks = "cloth", nil
@@ -8876,6 +8893,7 @@ setup:SetScript("OnEvent", function(_, event, name)
 		Find.stockInit()
 		pcall(Find.ausrInit)
 		pcall(Find.recipesInit)
+		pcall(Find.beuteInit)
 		C_Timer.After(15, startBookWatch)
 		C_Timer.After(8, Spec.notice)
 		C_Timer.After(5, function()

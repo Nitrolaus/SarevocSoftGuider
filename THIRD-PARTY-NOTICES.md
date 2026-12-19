@@ -41,6 +41,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## MobData.lua: Auszug aus Tnny's Mob Loot - GPL-3.0 und CC BY-SA 4.0
+
+`MobData.lua` ist ein **veränderter Auszug** aus den Datendateien von Tnny's Mob Loot 1.12.0-data20261216 (Autor Tony Perez, Addon-Code GPL-3.0). Die Datei steckt im Paket, damit Leder, Stoff und Gold ohne das Addon laufen; ist Tnny's Mob Loot installiert, lädt sie nicht.
+
+- Klassik-Schätzungen (`StarterData.lua`, hier `starter`): aus dem Projekt CMaNGOS classic-db (https://github.com/cmangos/classic-db), Lizenz GPL-3.0, Datei über Tnny's Mob Loot bezogen (Tony Perez, GPL-3.0)
+- Forever-Dropraten (`ForeverData.lua`, hier `forever`): Everloot contributors (https://everloot.app), Lizenz Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/. Auszüge davon stehen weiter unter CC BY-SA 4.0.
+- Änderungen: Es sind nur die Mobs übernommen, die die Leder-, Stoff- und Gold-Suche brauchen, und von jedem nur die Felder, die der SoftGuider liest; bei Forever nur Mobs, deren Name zum Starter-Eintrag passt und die mindestens 20 Kills haben. Bei den Drops fehlen die Questgegenstände (Merker `q`), wo andere Drops bleiben. Inhaltlich sind die Werte unverändert.
+- Erzeugt von `tools\mobdaten.py` aus den Originaldateien (nicht von Hand geändert). Der Quellcode von Tnny's Mob Loot ist nicht enthalten.
+
 ## Forever Leveling BiS
 
 Nichts aus dem Addon ForeverLevelingBiS ist enthalten oder kopiert. `Bewertung.lua` übernimmt nur die Namen und die Form der öffentlichen Schnittstelle `ForeverLevelingBiS_API` (Fassung 2), wie sie Polestar in `Gear/FLB.lua` beschreibt, und tritt hinter das echte Addon zurück, sobald es installiert ist.
