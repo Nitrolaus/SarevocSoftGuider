@@ -6047,6 +6047,27 @@ function Find.ausrInit()
 	Find.ausrRequest(10)
 end
 
+-- Ein Bildpunkt des Bildschirms in Einheiten des Rahmens (fuer die fette Schrift); ohne Angaben 1, begrenzt auf 0.3 bis 1.
+function Find.ausrPixel(frame)
+	local px = 1
+	local okP, _, h = pcall(GetPhysicalScreenSize)
+	local okE, e = pcall(function() return frame:GetEffectiveScale() end)
+	if okP and type(h) == "number" and h > 0 and okE and type(e) == "number" and e > 0 then px = 768 / (h * e) end
+	if px < 0.3 then px = 0.3 elseif px > 1 then px = 1 end
+	return px
+end
+
+-- Verzauberung in der Spalte "Getragen": "Verzaubert:" golden und fett (zweimal gezeichnet, um einen Bildpunkt versetzt),
+-- dahinter der Text in Gruen. Ohne Text bleibt alles aus.
+function Find.ausrEnchShow(cell, text)
+	cell.labBold:ClearAllPoints()
+	cell.labBold:SetPoint("TOPLEFT", cell.lab, "TOPLEFT", Find.ausrPixel(cell), 0)
+	cell.val:SetText(text and ("|cff4cff4c" .. text .. "|r") or "")
+	for _, fs in ipairs({ cell.lab, cell.labBold, cell.val }) do
+		if text then fs:Show() else fs:Hide() end
+	end
+end
+
 -- Zeile der Tabelle: nur Text und Verweise. Je Zelle zwei Zeilen (1, 2), dazu Verweis; rw zusaetzlich Gewinn.
 function Find.ausrCells(row, level)
 	local A = Find.A
@@ -6056,7 +6077,7 @@ function Find.ausrCells(row, level)
 	if e then
 		c.eq1, c.eqLink = e.link, e.link
 		if e.ench then
-			c.eq2 = "|cff9a9a9aVerzaubert:|r |cff4cff4c" .. e.ench .. "|r"
+			c.eqEnch = e.ench -- golden und fett ueber Find.ausrEnchShow, nicht in eq2
 		elseif e.enchState == "none" then
 			c.eq2 = "|cff9a9a9anicht verzaubert|r"
 		end
@@ -6165,6 +6186,22 @@ function Find.ausrBuild()
 			c.t2:SetWidth(Find.AUSR_W[k + 1])
 			c.t2:SetJustifyH("LEFT")
 			if c.t1.SetWordWrap then c.t1:SetWordWrap(false); c.t2:SetWordWrap(false) end
+			if k == 1 then
+				c.lab = c:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+				c.lab:SetPoint("TOPLEFT", 0, -17)
+				c.labBold = c:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+				c.labBold:SetPoint("TOPLEFT", c.lab, "TOPLEFT", 1, 0)
+				for _, fs in ipairs({ c.lab, c.labBold }) do
+					fs:SetText("Verzaubert:")
+					fs:SetTextColor(1, 0.82, 0)
+				end
+				c.val = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+				c.val:SetPoint("TOPLEFT", c.lab, "TOPRIGHT", 4, 0)
+				c.val:SetPoint("TOPRIGHT", c, "TOPRIGHT", 0, -17)
+				c.val:SetJustifyH("LEFT")
+				if c.val.SetWordWrap then c.val:SetWordWrap(false) end
+				c.lab:Hide(); c.labBold:Hide(); c.val:Hide()
+			end
 			c:SetScript("OnEnter", Find.ausrHover)
 			c:SetScript("OnLeave", GameTooltip_Hide)
 			c:SetScript("OnClick", function(self) Find.ausrRowClick(self:GetParent().data) end)
@@ -6214,6 +6251,7 @@ function Find.ausrFill()
 				local cell = r.cell[k]
 				cell.t1:SetText(t1[k])
 				cell.t2:SetText(t2[k])
+				if cell.lab then Find.ausrEnchShow(cell, c.eqEnch) end
 				cell.link = links[k]
 				cell.alts = k == 3 and d.alts or nil
 				cell.label = d.label

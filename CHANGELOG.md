@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.18.1 - 2026-12-19
+- Fenster "Ausrüstung": "Verzaubert:" steht jetzt golden und fett vor der Verzauberung, statt grau. "nicht verzaubert" bleibt grau.
+- Technik: Find.ausrEnchShow und Find.ausrPixel; das fette Wort ist zweimal gezeichnet, um einen Bildpunkt versetzt.
+
 ## 1.18.0 - 2026-12-19
 - Das Fenster "Ausrüstung" ist breiter (1120) und zeigt je Platz zwei Zeilen. Spalten: Platz, "Getragen und Verzauberung" (unter dem Teil grün die Verzauberung, grau "nicht verzaubert", wenn der Platz sich verzaubern ließe), "Besser im Besitz", "Vorschlag und Fundort" und "Gewinn". Die Spalte "Getragen" liest bei jedem Füllen neu, eine frische Verzauberung erscheint sofort.
 - Neu: Je Platz der beste erstrebenswerte Fund mit Fundort: "Beute:" (NPC, Ort, Chance ab 5 %), "Quest:", "Händler:" (mit Preis, "begrenzt" wenn die Menge begrenzt ist) oder "Selbst herstellen:" (nur bei einem Rezept, das du kennst). Gesucht wird unter Polestars Gegenständen von Stufe -12 bis Stufe +3; Fernkampfwaffen, Wurfwaffen und Nebenhandwaffen zählen mit (Jäger), Taschen, Munition, Köcher, Wappenröcke und Hemden nicht. Das Daraufzeigen nennt die besten drei Vorschläge des Platzes mit Gewinn und Quelle. Ein Klick auf einen Quest-Vorschlag führt wie bisher; die übrigen Arten tun beim Klick nichts.
