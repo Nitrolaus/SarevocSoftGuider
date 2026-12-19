@@ -3363,7 +3363,10 @@ end
 
 -- Beute-Betrachter (Beute.lua): Doppelklick auf einen Gegner ausserhalb des Kampfes. Bleibt mit dem vollen Tnny's Mob Loot aus.
 function Find.beuteInit()
-	if Find.B and Find.B.init then Find.B.init(Find.mobData) end
+	if Find.B and Find.B.init then
+		Find.B.CLOTH = Find.CLOTH
+		Find.B.init(Find.mobData)
+	end
 end
 
 -- Hoechste Mobstufe, die der Skill haeutet; ohne Skill die Stufe des Spielers. Zweiter Wert: Skill vorhanden.

@@ -67,7 +67,17 @@ end
 -- sonst gelten die Starter-Chancen) oder "starter". starter/forever sind die Tabellen mit .npc (Find.mobData).
 function B.build(id, starter, forever)
 	local raw = starter and starter.npc and starter.npc[id]
-	if type(raw) ~= "table" then return nil end
+	if type(raw) ~= "table" then
+		-- Nur WoW Forever kennt den Gegner: Raten aus Forever allein, egal wie viele Kills (Name kann leer sein)
+		local fo = forever and forever.npc and forever.npc[id]
+		if type(fo) ~= "table" or type(fo[2]) ~= "string" then return nil end
+		local rates, kills = foreverRates(fo[2])
+		local rows = {}
+		for _, r in ipairs(rates) do rows[#rows + 1] = { id = r.id, pct = r.pct, quest = false } end
+		table.sort(rows, byChance)
+		return { id = id, name = type(fo[1]) == "string" and fo[1] or "", lo = nil, hi = nil, rows = rows, skin = {},
+			source = "forever", kills = kills }
+	end
 	local base = B.parse(raw[1])
 	local skin = B.parse(raw[2])
 	local quest, skinIds = {}, {}
@@ -90,19 +100,41 @@ function B.build(id, starter, forever)
 	return { id = id, name = raw[4], lo = raw[5], hi = raw[6], rows = rows, skin = skin, source = source }
 end
 
--- Zeilen fuer das Fenster: { kind = "item", id, pct, quest } und { kind = "head", text }
+-- Stoffgegenstaende (Find.CLOTH wird von Find.beuteInit hier eingesetzt); ohne Eintrag leer
+B.CLOTH = {}
+B.RARE = 0.1 -- Chancen darunter werden nicht einzeln gelistet, nur gezaehlt
+
+-- Zeilen fuer das Fenster: { kind = "item", id, pct, quest, prof } und { kind = "head", text, prof }.
+-- Reihenfolge: Kuerschnern, Stoff (aus den Zeilen herausgenommen, nie doppelt), dann "Weitere Beute:" und der Rest;
+-- ohne Berufsbloecke beginnt die Liste gleich mit den Drops. prof markiert die Zeilen der beiden Berufsbloecke.
 function B.lines(model)
-	local out = {}
-	for _, r in ipairs(model.rows) do out[#out + 1] = { kind = "item", id = r.id, pct = r.pct, quest = r.quest } end
-	if #model.skin > 0 then
-		out[#out + 1] = { kind = "head", text = "Kürschnern:" }
-		for _, r in ipairs(model.skin) do out[#out + 1] = { kind = "item", id = r.id, pct = r.pct, quest = false } end
+	local out, cloth, rest, skin, rare = {}, {}, {}, {}, 0
+	for _, r in ipairs(model.skin) do
+		if r.pct < B.RARE then rare = rare + 1 else skin[#skin + 1] = r end
+	end
+	for _, r in ipairs(model.rows) do
+		if r.pct < B.RARE then rare = rare + 1
+		elseif B.CLOTH[r.id] and not r.quest then cloth[#cloth + 1] = r
+		else rest[#rest + 1] = r end
+	end
+	if #skin > 0 then
+		out[#out + 1] = { kind = "head", text = "Kürschnern:", prof = true }
+		for _, r in ipairs(skin) do out[#out + 1] = { kind = "item", id = r.id, pct = r.pct, quest = false, prof = true } end
+	end
+	if #cloth > 0 then
+		out[#out + 1] = { kind = "head", text = "Stoff:", prof = true }
+		for _, r in ipairs(cloth) do out[#out + 1] = { kind = "item", id = r.id, pct = r.pct, quest = false, prof = true } end
+	end
+	if #out > 0 and #rest > 0 then out[#out + 1] = { kind = "head", text = "Weitere Beute:" } end
+	for _, r in ipairs(rest) do out[#out + 1] = { kind = "item", id = r.id, pct = r.pct, quest = r.quest } end
+	if rare > 0 then
+		out[#out + 1] = { kind = "note", text = "+ " .. rare .. (rare == 1 and " seltener Gegenstand" or " seltene Gegenstände") .. " unter 0.1 %" }
 	end
 	return out
 end
 
 function B.title(name, lo, hi)
-	local t = "Beute: " .. tostring(name or "?")
+	local t = "Beute: " .. ((name and name ~= "") and tostring(name) or "?")
 	if type(lo) == "number" and type(hi) == "number" then
 		t = t .. " (Stufe " .. (lo == hi and lo or (lo .. "-" .. hi)) .. ")"
 	end
@@ -114,11 +146,16 @@ function B.chanceText(pct)
 end
 
 function B.footer(model)
-	if model.source == "forever" then return "Daten: Everloot (WoW Forever)" end
+	if model.source == "forever" then
+		if model.kills and model.kills < B.MIN_KILLS then
+			return "Daten: Everloot (WoW Forever), erst " .. model.kills .. " Kills gemessen"
+		end
+		return "Daten: Everloot (WoW Forever)"
+	end
 	return "Daten: Klassik-Schätzung (CMaNGOS)"
 end
 
-B.NODATA = "Für diesen Gegner gibt es keine Beutedaten."
+B.NODATA = "Für diesen Gegner gibt es noch keine Beutedaten."
 
 function B.inCombat()
 	if InCombatLockdown and InCombatLockdown() then return true end
@@ -241,6 +278,10 @@ function B.build_window()
 		r.text:SetPoint("RIGHT", r.chance, "LEFT", -4, 0)
 		r.text:SetJustifyH("LEFT")
 		if r.text.SetWordWrap then r.text:SetWordWrap(false) end
+		r.band = r:CreateTexture(nil, "BACKGROUND")
+		r.band:SetAllPoints(r)
+		r.band:SetColorTexture(1, 0.82, 0, 0.10)
+		r.band:Hide()
 		r:SetScript("OnEnter", rowEnter)
 		r:SetScript("OnLeave", rowLeave)
 		f.rows[i] = r
@@ -264,9 +305,17 @@ function B.fill()
 	local off = f.offset or 0
 	for i = 1, B.VISIBLE do
 		local r, l = f.rows[i], lines[off + i]
+		if r.band then if l and l.prof then r.band:Show() else r.band:Hide() end end
 		if not l then
 			r:Hide()
 			r.itemId = nil
+		elseif l.kind == "note" then
+			r.itemId = nil
+			r.icon:Hide()
+			r.chance:SetText("")
+			r.text:SetText(l.text)
+			r.text:SetTextColor(0.6, 0.6, 0.6)
+			r:Show()
 		elseif l.kind == "head" then
 			r.itemId = nil
 			r.icon:Hide()
