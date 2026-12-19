@@ -1,5 +1,8 @@
 # Änderungen
 
+## 1.19.2 - 2026-12-19
+- Fenster "Ausrüstung": "nicht verzaubert" steht jetzt in Rot statt in Grau, damit ein unverzaubertes Teil sofort auffällt.
+
 ## 1.19.1 - 2026-12-19
 - Fenster "Ausrüstung": Oben in der Infozeile steht jetzt, etwa 24 Pixel rechts neben "Stufe ... Chance", eine Zusammenfassung der Verzauberungen: "Alle 8 Teile sind verzaubert" (grün) oder "7 Teile verzaubert, 1 noch nicht: Rücken" (golden und orange, mit den Plätzen). Gezählt werden die getragenen Teile, die verzaubert sind (Verzauberung oder Rüstungsset) oder noch nicht (Melder oder graues "nicht verzaubert"); alle anderen Plätze zählen nicht. Gibt es nichts zu zählen, bleibt die Zeile leer.
 - Technik: Ausruestung.lua bekommt enchSummary; ausrCells setzt enchOpen; ausrBuild legt f.ench an (kein Umbruch), ausrFill füllt es. Der Weg ausrEquipped, merge, ausrCells und recipesScan wurde mit gespielten Daten durchgeprüft: Es gingen keine Felder verloren. Kein neues Top-Level-local.

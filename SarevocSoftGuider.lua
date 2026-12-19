@@ -6133,7 +6133,7 @@ function Find.ausrCells(row, level, bagKits)
 			c.eqLabel = A.enchantLabel(e.kit)
 		else
 			c.eqMiss = A.missing(row.slot, e, SarevocSoftGuiderCharDB and SarevocSoftGuiderCharDB.recipeNames or {}, bagKits or {})
-			if not c.eqMiss and e.enchState == "none" then c.eq2 = "|cff9a9a9anicht verzaubert|r" end
+			if not c.eqMiss and e.enchState == "none" then c.eq2 = "|cffff2020nicht verzaubert|r" end -- rot, Jus Wunsch
 			if c.eqMiss or e.enchState == "none" then c.enchOpen = true end -- zaehlt in der Zusammenfassung als "noch nicht"
 		end
 	end
