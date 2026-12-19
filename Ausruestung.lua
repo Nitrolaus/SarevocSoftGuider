@@ -227,14 +227,20 @@ local TARGETS = {
 	{ { "stiefel", "boots" }, 8 }, { { "handschuh", "gloves" }, 10 }, { { "halskette", "necklace" }, 2 },
 }
 
+-- Kurzform von WoW Forever ("Umhang - Verteidigung", ohne "verzaubern"): gilt nur mit genau einem dieser Woerter vor " - ".
+local SHORT_HEADS = { armschiene = true, brust = true, umhang = true, stiefel = true, handschuhe = true, schild = true,
+	waffe = true, zweihandwaffe = true, halskette = true }
+
 -- Name eines bekannten Rezepts -> "kit" | "ench", Ziel (Platznummer, "2h", "weapon", "shield") | nil.
+-- Langform "Umhang verzaubern - ..." / "Enchant Cloak - ...", Kurzform "Umhang - ..." (so heissen sie in WoW Forever).
 function A.recipeTarget(name)
 	if type(name) ~= "string" then return nil end
 	local low = name:gsub("Ü", "ü"):gsub("[A-Z]", function(c) return string.char(c:byte() + 32) end) -- nur ASCII, UTF-8 bleibt heil
 	if low:find("rüstungsset", 1, true) or low:find("armor kit", 1, true) then return "kit" end
-	if not (low:find("verzaubern", 1, true) or low:sub(1, 8) == "enchant ") then return nil end
 	local cut = low:find(" - ", 1, true)
 	local head = cut and low:sub(1, cut - 1) or low
+	local long = low:find("verzaubern", 1, true) or low:sub(1, 8) == "enchant "
+	if not long and not (cut and SHORT_HEADS[head]) then return nil end
 	for _, t in ipairs(TARGETS) do
 		for _, w in ipairs(t[1]) do
 			if head:find(w, 1, true) then return "ench", t[2] end
