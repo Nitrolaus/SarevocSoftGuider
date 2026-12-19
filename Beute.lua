@@ -4,7 +4,8 @@
 -- Geteilt ueber den privaten Namensraum des Addons (priv.Beute), keine Globals ausser dem Fenster. Drei Teile:
 --   1. Logik ohne Client: npcId (Kennung aus der GUID), parse, build (Zeilen aus einem Eintrag der Mobdaten), click
 --      (Doppelklick-Zeitfenster und Kampfsperre).
---   2. Das Fenster (BackdropTemplate): eine Zeile je Gegenstand, Mausrad, Tooltip, Nachladen unbekannter Gegenstaende.
+--   2. Das Fenster (BackdropTemplate, Tabelle mit Spaltenkoepfen, Filtern und Suche): gepoolte Zeilen im ScrollFrame, Tooltip,
+--      Nachladen unbekannter Gegenstaende.
 --   3. init: Ereignisse anmelden. Mit dem vollen Addon Tnny's Mob Loot (Global TnnysMobLoot_Starter) bleibt alles aus,
 --      es werden weder Ereignisse noch Haken gesetzt.
 -- Die Daten kommen aus Find.mobData (volle Daten von Tnny's Mob Loot oder der Auszug aus MobData.lua); hier wird nur gelesen.
@@ -17,8 +18,6 @@ priv.Beute = B
 
 B.WINDOW = 0.4 -- Sekunden zwischen zwei Linksklicks auf denselben Gegner
 B.MIN_KILLS = 20 -- Forever-Raten gelten ab so vielen Kills (wie bei der Gold-Suche)
-B.VISIBLE = 14 -- Zeilen, die ins Fenster passen
-B.ROW = 20 -- Hoehe einer Zeile
 B.NAME = "SarevocSoftGuiderBeute"
 
 -- Kennung des Gegners aus der GUID: nur Creature und Vehicle ("Creature-0-1-2-3-<npc>-<spawn>"), sonst nil.
@@ -46,11 +45,11 @@ end
 local function foreverRates(text)
 	local rates, kills = {}, 0
 	for part in text:gmatch("[^,]+") do
-		local item, pct, _, k = part:match("^(%d+):([%d%.]+):(%d+):(%d+)$")
+		local item, pct, d, k = part:match("^(%d+):([%d%.]+):(%d+):(%d+)$")
 		if item then
 			k = tonumber(k)
 			if k > kills then kills = k end
-			rates[#rates + 1] = { id = tonumber(item), pct = tonumber(pct) }
+			rates[#rates + 1] = { id = tonumber(item), pct = tonumber(pct), drops = tonumber(d), kills = k }
 		end
 	end
 	return rates, kills
@@ -73,7 +72,7 @@ function B.build(id, starter, forever)
 		if type(fo) ~= "table" or type(fo[2]) ~= "string" then return nil end
 		local rates, kills = foreverRates(fo[2])
 		local rows = {}
-		for _, r in ipairs(rates) do rows[#rows + 1] = { id = r.id, pct = r.pct, quest = false } end
+		for _, r in ipairs(rates) do rows[#rows + 1] = { id = r.id, pct = r.pct, quest = false, drops = r.drops, kills = r.kills } end
 		table.sort(rows, byChance)
 		return { id = id, name = type(fo[1]) == "string" and fo[1] or "", lo = nil, hi = nil, rows = rows, skin = {},
 			source = "forever", kills = kills }
@@ -83,21 +82,23 @@ function B.build(id, starter, forever)
 	local quest, skinIds = {}, {}
 	for _, r in ipairs(base) do if r.quest then quest[r.id] = true end end
 	for _, r in ipairs(skin) do skinIds[r.id] = true end
-	local rows, source = base, "starter"
+	local rows, source, srcKills = base, "starter", nil
 	local f = forever and forever.npc and forever.npc[id]
 	if type(f) == "table" and type(f[1]) == "string" and type(f[2]) == "string" and type(raw[4]) == "string"
 		and f[1]:lower() == raw[4]:lower() then
 		local rates, kills = foreverRates(f[2])
 		if kills >= B.MIN_KILLS then
-			rows, source = {}, "forever"
+			rows, source, srcKills = {}, "forever", kills
 			for _, r in ipairs(rates) do
-				if not skinIds[r.id] then rows[#rows + 1] = { id = r.id, pct = r.pct, quest = quest[r.id] or false } end
+				if not skinIds[r.id] then
+					rows[#rows + 1] = { id = r.id, pct = r.pct, quest = quest[r.id] or false, drops = r.drops, kills = r.kills }
+				end
 			end
 		end
 	end
 	table.sort(rows, byChance)
 	table.sort(skin, byChance)
-	return { id = id, name = raw[4], lo = raw[5], hi = raw[6], rows = rows, skin = skin, source = source }
+	return { id = id, name = raw[4], lo = raw[5], hi = raw[6], rows = rows, skin = skin, source = source, kills = srcKills }
 end
 
 -- Stoffgegenstaende (Find.CLOTH wird von Find.beuteInit hier eingesetzt); ohne Eintrag leer
@@ -148,14 +149,66 @@ local function defaultLine(id, skin)
 	return nil
 end
 
--- Zeilen fuer das Fenster: { kind = "prof", line, text, own, icon }, { kind = "item", id, pct, quest, prof, own },
+-- Sortierschluessel einer Spalte fuer einen Gegenstand r mit Infos inf (nil, wenn die Spalte unbekannt ist)
+function B.sortKey(col, r, inf)
+	if col == "name" then return (inf.name or ""):lower() end
+	if col == "quality" then return inf.quality or 0 end
+	if col == "level" then return inf.minLevel or 0 end
+	if col == "chance" then return r.pct end
+	if col == "kills" then return r.pct > 0 and math.floor(100 / r.pct + 0.5) or 0 end
+	if col == "value" then return (inf.price or 0) * r.pct / 100 end
+	if col == "source" then return r.drops and 0 or 1 end
+	return nil
+end
+
+-- Zeilen fuer das Fenster: { kind = "prof", line, text, own, icon }, { kind = "item", id, pct, quest, prof, own, drops, kills },
 -- { kind = "line" } (duenne Linie), { kind = "head", text } ("Weitere Beute:") und { kind = "note", text }.
 -- profs: Berufe des Charakters { { line, name } } in Reihenfolge von Find.CRAFT_LINES (nil oder leer erlaubt).
 -- Erst die eigenen Berufsbloecke, dann die Bloecke der Berufe, die der Charakter nicht hat (own = false), dann die Linie,
 -- dann "Weitere Beute:" mit dem Rest. Jeder Gegenstand steht einmal; Questgegenstaende nie in einem Berufsblock.
-function B.lines(model, profs)
+-- opts (optional): { sort = Spaltenschluessel, desc = bool, minQuality = Zahl, typ = Untertyp, search = Text,
+-- info = function(id) -> { name, quality, subType, minLevel, price } oder nil }. Filter und Sortierung gelten in jedem Block;
+-- Gegenstaende ohne Infos bestehen jeden Filter und stehen beim Sortieren hinten. Die Berufsbloecke bleiben oben.
+function B.lines(model, profs, opts)
+	if type(opts) ~= "table" then opts = nil end
 	local out, rest, rare = {}, {}, 0
 	local skinAll, skinSet, pool = {}, {}, {}
+	local memo = {}
+	local function info(id)
+		if not opts or not opts.info then return nil end
+		local v = memo[id]
+		if v == nil then v = opts.info(id) or false; memo[id] = v end
+		return v or nil
+	end
+	local needle = opts and type(opts.search) == "string" and opts.search ~= "" and opts.search:lower() or nil
+	local function passes(r)
+		if not opts then return true end
+		local inf = info(r.id)
+		if not inf then return true end
+		if opts.minQuality and inf.quality and inf.quality < opts.minQuality then return false end
+		if opts.typ and inf.subType ~= opts.typ then return false end
+		if needle and not (inf.name or ""):lower():find(needle, 1, true) then return false end
+		return true
+	end
+	local function order(items)
+		if not opts or not opts.sort or #items < 2 then return end
+		local keys = {}
+		for _, r in ipairs(items) do
+			local inf = info(r.id)
+			if inf then keys[r.id] = B.sortKey(opts.sort, r, inf) end
+		end
+		local desc = opts.desc and true or false
+		table.sort(items, function(a, b)
+			local ka, kb = keys[a.id], keys[b.id]
+			if (ka == nil) ~= (kb == nil) then return ka ~= nil end
+			if ka ~= nil and ka ~= kb then
+				if desc then return ka > kb end
+				return ka < kb
+			end
+			if a.pct ~= b.pct then return a.pct > b.pct end
+			return a.id < b.id
+		end)
+	end
 	for _, r in ipairs(model.skin) do
 		if r.pct < B.RARE then rare = rare + 1 else skinAll[#skinAll + 1] = r; skinSet[r.id] = true end
 	end
@@ -166,7 +219,10 @@ function B.lines(model, profs)
 	local function block(line, name, own, assignDefault)
 		local items = {}
 		local function add(r)
-			if not taken[r.id] then taken[r.id] = true; items[#items + 1] = r end
+			if not taken[r.id] then
+				taken[r.id] = true
+				if passes(r) then items[#items + 1] = r end
+			end
 		end
 		if line == 393 then
 			for _, r in ipairs(skinAll) do
@@ -182,9 +238,10 @@ function B.lines(model, profs)
 			end
 		end
 		if #items == 0 then return end
+		order(items)
 		out[#out + 1] = { kind = "prof", line = line, text = name, own = own, icon = B.ICON[line] }
 		for _, r in ipairs(items) do
-			out[#out + 1] = { kind = "item", id = r.id, pct = r.pct, quest = false, prof = true, own = own }
+			out[#out + 1] = { kind = "item", id = r.id, pct = r.pct, quest = false, prof = true, own = own, drops = r.drops, kills = r.kills }
 		end
 	end
 	local have = {}
@@ -198,12 +255,15 @@ function B.lines(model, profs)
 		if not have[b[1]] then block(b[1], b[2], false, true) end
 	end
 	for _, r in ipairs(pool) do
-		if not taken[r.id] then rest[#rest + 1] = r end
+		if not taken[r.id] then
+			if passes(r) then rest[#rest + 1] = r end
+		end
 	end
+	order(rest)
 	local nprof = #out
 	if nprof > 0 and (#rest > 0 or rare > 0) then out[#out + 1] = { kind = "line" } end
 	if nprof > 0 and #rest > 0 then out[#out + 1] = { kind = "head", text = "Weitere Beute:" } end
-	for _, r in ipairs(rest) do out[#out + 1] = { kind = "item", id = r.id, pct = r.pct, quest = r.quest } end
+	for _, r in ipairs(rest) do out[#out + 1] = { kind = "item", id = r.id, pct = r.pct, quest = r.quest, drops = r.drops, kills = r.kills } end
 	if rare > 0 then
 		out[#out + 1] = { kind = "note", text = "+ " .. rare .. (rare == 1 and " seltener Gegenstand" or " seltene Gegenstände") .. " unter 0.1 %" }
 	end
@@ -258,15 +318,64 @@ end
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Fenster
 
-local function itemInfo(id)
-	local gi = GetItemInfo or (C_Item and C_Item.GetItemInfo)
-	local name, _, quality, _, _, _, _, _, _, tex
-	if gi then name, _, quality, _, _, _, _, _, _, tex = gi(id) end
-	if not tex then
-		if C_Item and C_Item.GetItemIconByID then tex = C_Item.GetItemIconByID(id)
-		elseif GetItemIcon then tex = GetItemIcon(id) end
+-- Fenstermasse: Zeilenhoehen je Art, Spalten (x = Beginn im Zeilenbereich, w = Breite)
+B.H = { item = 36, prof = 30, line = 10, head = 24, note = 24 }
+B.COLS = {
+	{ key = "name", label = "Gegenstand", x = 44, w = 256, left = true, defDesc = false },
+	{ key = "quality", label = "Seltenheit", x = 305, w = 95, defDesc = true },
+	{ key = "level", label = "Stufe", x = 405, w = 55, defDesc = true },
+	{ key = "chance", label = "Chance", x = 465, w = 65, defDesc = true },
+	{ key = "kills", label = "Kills", x = 535, w = 65, defDesc = true },
+	{ key = "value", label = "Wert", x = 605, w = 110, defDesc = true },
+	{ key = "source", label = "Quelle", x = 720, w = 78, defDesc = false },
+}
+B.COLBY = {}
+for _, c in ipairs(B.COLS) do B.COLBY[c.key] = c end
+B.QUALS = { { "Alle", 0 }, { "Weiß+", 1 }, { "Grün+", 2 }, { "Blau+", 3 }, { "Lila+", 4 } }
+B.HINT = "Umschalt: vergleichen  -  Umschalt-Klick: Link  -  Strg-Klick: anprobieren"
+-- Filter und Sortierung gelten nur fuer diese Sitzung
+B.state = { sort = "chance", desc = true, minQuality = 1, typ = nil, search = "" }
+B.requested = {}
+
+-- Geld als "1g 2s 50c" (Farben des Spiels); plain = ohne Farbcodes; "-" bei 0
+function B.money(c, plain)
+	c = math.floor(tonumber(c) or 0)
+	if c <= 0 then return "-" end
+	local parts = {}
+	local function put(n, unit, col)
+		if n > 0 then parts[#parts + 1] = plain and (n .. unit) or ("|cff" .. col .. n .. unit .. "|r") end
 	end
-	return name, quality, tex
+	put(math.floor(c / 10000), "g", "ffd700")
+	put(math.floor(c % 10000 / 100), "s", "c7c7cf")
+	put(c % 100, "c", "eda55f")
+	return table.concat(parts, " ")
+end
+
+-- Wert je Kill einer Zeile als Text ("-/Kill" unter 1c)
+function B.perKill(price, pct, plain)
+	local v = math.floor((price or 0) * pct / 100)
+	if v < 1 then return "-/Kill" end
+	return B.money(v, plain) .. "/Kill"
+end
+
+function B.killsText(pct)
+	if not pct or pct <= 0 then return "-" end
+	return "~" .. math.floor(100 / pct + 0.5)
+end
+
+-- Infos zu einem Gegenstand oder nil, wenn der Client ihn noch nicht kennt
+function B.itemInfo(id)
+	local gi = GetItemInfo or (C_Item and C_Item.GetItemInfo)
+	if not gi then return nil end
+	local name, link, quality, _, minLevel, _, subType, _, _, tex, price = gi(id)
+	if not name then return nil end
+	return { name = name, link = link, quality = quality or 1, minLevel = minLevel or 0, subType = subType, icon = tex, price = price or 0 }
+end
+
+function B.iconOf(id)
+	if C_Item and C_Item.GetItemIconByID then return C_Item.GetItemIconByID(id) end
+	if GetItemIcon then return GetItemIcon(id) end
+	return nil
 end
 
 local function colorOf(quality)
@@ -275,132 +384,502 @@ local function colorOf(quality)
 	return 1, 1, 1
 end
 
+-- Summe Verkaufspreis mal Chance ueber alle Gegenstaende des Modells (nur solche mit Infos), in Kupfer je Kill
+function B.modelValue(model, info)
+	local sum = 0
+	for _, set in ipairs({ model.rows, model.skin }) do
+		for _, r in ipairs(set) do
+			local inf = info(r.id)
+			if inf then sum = sum + (inf.price or 0) * r.pct / 100 end
+		end
+	end
+	return sum
+end
+
+-- Die verschiedenen Untertypen der Gegenstaende des Modells, sortiert
+function B.types(model, info)
+	local seen, out = {}, {}
+	for _, set in ipairs({ model.rows, model.skin }) do
+		for _, r in ipairs(set) do
+			local inf = info(r.id)
+			if inf and type(inf.subType) == "string" and inf.subType ~= "" and not seen[inf.subType] then
+				seen[inf.subType] = true
+				out[#out + 1] = inf.subType
+			end
+		end
+	end
+	table.sort(out)
+	return out
+end
+
+-- Graue Infozeile unter dem Namen
+function B.infoLine(model, shown, total, value)
+	local p = {}
+	local zone = GetRealZoneText and GetRealZoneText()
+	if type(zone) == "string" and zone ~= "" then p[#p + 1] = zone end
+	if model.source == "forever" then
+		p[#p + 1] = "Forever-Daten aus " .. (model.kills or 0) .. " Kills (Everloot)"
+	else
+		p[#p + 1] = "Klassik-Schätzung (CMaNGOS)"
+	end
+	if type(model.lo) == "number" and type(model.hi) == "number" then
+		p[#p + 1] = "Stufe " .. (model.lo == model.hi and model.lo or (model.lo .. "-" .. model.hi))
+	end
+	p[#p + 1] = "Wert ~" .. B.money(value) .. "/Kill"
+	p[#p + 1] = "zeige " .. shown .. " von " .. total
+	return table.concat(p, "  -  ")
+end
+
+function B.request(id)
+	if B.requested[id] then return end
+	B.requested[id] = true
+	if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+end
+
 function B.refreshSoon()
 	if B.pending then return end
 	B.pending = true
 	local function go()
 		B.pending = false
-		if B.win and B.win:IsShown() then B.fill() end
+		if B.win and B.win:IsShown() then
+			local ok, err = pcall(B.refresh)
+			if not ok then B.fail(err) end
+		end
 	end
 	if C_Timer and C_Timer.After then C_Timer.After(0.15, go) else go() end
+end
+
+function B.fail(err)
+	B.lastError = err
+	print("SoftGuider: Das Beute-Fenster konnte nicht aufgebaut werden (" .. tostring(err) .. ")")
 end
 
 local function rowEnter(self)
 	if not self.itemId then return end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	GameTooltip:SetItemByID(self.itemId)
+	GameTooltip:SetHyperlink("item:" .. self.itemId)
 	GameTooltip:Show()
 end
 
 local function rowLeave() GameTooltip:Hide() end
 
-function B.scroll(delta)
+local function rowClick(self)
+	if not self.itemId then return end
+	if IsShiftKeyDown and IsShiftKeyDown() then
+		if self.link and ChatEdit_InsertLink then ChatEdit_InsertLink(self.link) end
+	elseif IsControlKeyDown and IsControlKeyDown() then
+		if DressUpItemLink then DressUpItemLink(self.link or ("item:" .. self.itemId)) end
+	end
+end
+
+-- Eine Zeile (Button) fuer alle Arten; wird gepoolt und in B.fill neu belegt
+function B.makeRow(parent)
+	local c = B.COLBY
+	local r = CreateFrame("Button", nil, parent)
+	r:SetSize(800, B.H.item)
+	r.bg = r:CreateTexture(nil, "BACKGROUND")
+	r.bg:SetAllPoints(r)
+	r.bg:SetColorTexture(1, 1, 1, 0.04)
+	r.band = r:CreateTexture(nil, "BACKGROUND")
+	r.band:SetAllPoints(r)
+	r.band:SetColorTexture(1, 0.82, 0, 0.10)
+	r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+	r.hl:SetAllPoints(r)
+	r.hl:SetColorTexture(1, 1, 1, 0.12)
+	local function mk(font, x, w, top, justify)
+		local t = r:CreateFontString(nil, "OVERLAY", font)
+		if top then t:SetPoint("TOPLEFT", r, "TOPLEFT", x, top) else t:SetPoint("LEFT", r, "LEFT", x, 0) end
+		t:SetWidth(w)
+		t:SetJustifyH(justify or "CENTER")
+		if t.SetWordWrap then t:SetWordWrap(false) end
+		return t
+	end
+	-- Gegenstand: Symbol mit 1 px Rand in der Qualitaetsfarbe
+	r.iconBd = r:CreateTexture(nil, "BORDER")
+	r.iconBd:SetSize(34, 34)
+	r.iconBd:SetPoint("LEFT", r, "LEFT", 3, 0)
+	r.icon = r:CreateTexture(nil, "ARTWORK")
+	r.icon:SetSize(32, 32)
+	r.icon:SetPoint("LEFT", r, "LEFT", 4, 0)
+	r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	r.name = mk("GameFontNormal", c.name.x, c.name.w, -5, "LEFT")
+	r.sub = mk("GameFontNormalSmall", c.name.x, c.name.w, -20, "LEFT")
+	r.q = mk("GameFontNormal", c.quality.x, c.quality.w)
+	r.lvl = mk("GameFontHighlight", c.level.x, c.level.w)
+	r.chance = mk("GameFontHighlight", c.chance.x, c.chance.w)
+	r.kills = mk("GameFontHighlight", c.kills.x, c.kills.w)
+	r.val = mk("GameFontHighlight", c.value.x, c.value.w, -5)
+	r.val2 = mk("GameFontNormalSmall", c.value.x, c.value.w, -20)
+	r.src = mk("GameFontHighlight", c.source.x, c.source.w, -5)
+	r.src2 = mk("GameFontNormalSmall", c.source.x, c.source.w, -20)
+	-- Berufskopf: Symbol 24x24 mit 1 px Rand
+	r.pBd = r:CreateTexture(nil, "BORDER")
+	r.pBd:SetSize(26, 26)
+	r.pBd:SetPoint("LEFT", r, "LEFT", 3, 0)
+	r.pIcon = r:CreateTexture(nil, "ARTWORK")
+	r.pIcon:SetSize(24, 24)
+	r.pIcon:SetPoint("LEFT", r, "LEFT", 4, 0)
+	r.pIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	r.pname = mk("GameFontNormalLarge", 36, 600, nil, "LEFT")
+	r.text = mk("GameFontNormal", 8, 780, nil, "LEFT")
+	r.hline = r:CreateTexture(nil, "ARTWORK")
+	r.hline:SetColorTexture(1, 0.82, 0, 0.8)
+	r.hline:SetPoint("LEFT", r, "LEFT", 4, 0)
+	r.hline:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+	r.hline:SetHeight(1)
+	r:RegisterForClicks("LeftButtonUp")
+	r:SetScript("OnEnter", rowEnter)
+	r:SetScript("OnLeave", rowLeave)
+	r:SetScript("OnClick", rowClick)
+	return r
+end
+
+function B.clearRow(r)
+	r.itemId, r.link = nil, false
+	for _, k in ipairs({ "bg", "band", "iconBd", "icon", "pBd", "pIcon", "hline" }) do r[k]:Hide() end
+	for _, k in ipairs({ "name", "sub", "q", "lvl", "chance", "kills", "val", "val2", "src", "src2", "pname", "text" }) do r[k]:SetText("") end
+end
+
+-- Zeilen aus f.lines auf die gepoolten Zeilen legen; Gegenstaende ausserhalb des Caches zeigen "Lade ..."
+function B.fill()
 	local f = B.win
 	if not f or not f.lines then return end
-	local maxOff = math.max(0, #f.lines - B.VISIBLE)
-	local off = (f.offset or 0) - delta * 3
-	if off < 0 then off = 0 elseif off > maxOff then off = maxOff end
-	if off ~= f.offset then f.offset = off; B.fill() end
+	local y, shade = 0, 0
+	local QM = "Interface\\Icons\\INV_Misc_QuestionMark"
+	for i, l in ipairs(f.lines) do
+		local r = f.pool[i]
+		if not r then r = B.makeRow(f.child); f.pool[i] = r end
+		local h = B.H[l.kind] or B.H.note
+		r:ClearAllPoints()
+		r:SetPoint("TOPLEFT", f.child, "TOPLEFT", 0, -y)
+		r:SetSize(800, h)
+		y = y + h
+		B.clearRow(r)
+		r.kind = l.kind
+		r:EnableMouse(l.kind == "item")
+		if l.kind == "prof" then
+			local cr, cg, cb = 0.6, 0.6, 0.6
+			if l.own then cr, cg, cb = 1, 0.82, 0; r.band:Show() end
+			r.pBd:SetColorTexture(cr, cg, cb, 1)
+			r.pBd:Show()
+			r.pIcon:SetTexture(l.icon or QM)
+			r.pIcon:Show()
+			r.pname:SetText(l.text)
+			r.pname:SetTextColor(cr, cg, cb)
+		elseif l.kind == "line" then
+			r.hline:Show()
+		elseif l.kind == "note" or l.kind == "head" then
+			r.text:SetText(l.text)
+			if l.kind == "head" then r.text:SetTextColor(1, 0.82, 0) else r.text:SetTextColor(0.6, 0.6, 0.6) end
+		else
+			local inf = f.infoFn(l.id)
+			r.itemId = l.id
+			r.link = inf and inf.link or false
+			shade = shade + 1
+			if shade % 2 == 0 then r.bg:Show() end
+			if l.own and l.prof then r.band:Show() end
+			r.icon:SetTexture((inf and inf.icon) or B.iconOf(l.id) or QM)
+			r.icon:Show()
+			r.iconBd:Show()
+			if inf then
+				local cr, cg, cb = colorOf(inf.quality)
+				r.iconBd:SetColorTexture(cr, cg, cb, 1)
+				r.name:SetText(inf.name .. (l.quest and " (Quest)" or ""))
+				r.name:SetTextColor(cr, cg, cb)
+				r.sub:SetText(inf.subType or "")
+				r.sub:SetTextColor(cr, cg, cb)
+				r.q:SetText(_G["ITEM_QUALITY" .. (inf.quality or 1) .. "_DESC"] or "")
+				r.q:SetTextColor(cr, cg, cb)
+				r.lvl:SetText((inf.minLevel or 0) > 0 and tostring(inf.minLevel) or "-")
+				r.val:SetText(B.money(inf.price))
+				r.val2:SetText(B.perKill(inf.price, l.pct))
+				r.val2:SetTextColor(0.7, 0.7, 0.7)
+			else
+				r.iconBd:SetColorTexture(0.4, 0.4, 0.4, 1)
+				r.name:SetText("Lade ...")
+				r.name:SetTextColor(0.6, 0.6, 0.6)
+				r.lvl:SetText("-")
+				B.request(l.id)
+			end
+			r.chance:SetText(B.chanceText(l.pct))
+			r.kills:SetText(B.killsText(l.pct))
+			if l.drops then
+				r.src:SetText("Forever")
+				r.src2:SetText(l.drops .. "/" .. (l.kills or 0))
+			else
+				r.src:SetText("Schätzung")
+				r.src2:SetText("Classic")
+			end
+			r.src2:SetTextColor(0.7, 0.7, 0.7)
+		end
+		r:Show()
+	end
+	for i = #f.lines + 1, #f.pool do
+		B.clearRow(f.pool[i])
+		f.pool[i].kind = nil
+		f.pool[i]:Hide()
+	end
+	f.child:SetSize(800, math.max(y, 1))
+end
+
+function B.qualLabel(q)
+	for _, o in ipairs(B.QUALS) do if o[2] == q then return o[1] end end
+	return "Alle"
+end
+
+function B.updateControls(f)
+	local st = B.state
+	f.qBtn:SetText("Seltenheit: " .. B.qualLabel(st.minQuality))
+	f.tBtn:SetText("Typ: " .. (st.typ or "Alle"))
+	for _, c in ipairs(B.COLS) do
+		local hb = f.heads[c.key]
+		if st.sort == c.key then
+			hb.arrow:Show()
+			if st.desc then hb.arrow:SetTexCoord(0, 0.5625, 1, 0) else hb.arrow:SetTexCoord(0, 0.5625, 0, 1) end
+		else
+			hb.arrow:Hide()
+		end
+	end
+end
+
+-- Zeilen neu aufbauen (Filter, Sortierung, neue Gegenstandsinfos) und zeichnen; der Bildlauf bleibt stehen
+function B.refresh()
+	local f = B.win
+	if not f then return end
+	local model, st = B.cur, B.state
+	f.infoCache = {}
+	f.infoFn = function(id)
+		local v = f.infoCache[id]
+		if v == nil then v = B.itemInfo(id) or false; f.infoCache[id] = v end
+		return v or nil
+	end
+	B.updateControls(f)
+	if not model then
+		f.lines, f.types = {}, {}
+		f.info:SetText("")
+		f.empty:SetText(B.NODATA)
+		f.empty:Show()
+		B.fill()
+		return
+	end
+	f.types = B.types(model, f.infoFn)
+	local lines = B.lines(model, B.profsList, { sort = st.sort, desc = st.desc, minQuality = st.minQuality, typ = st.typ,
+		search = st.search, info = f.infoFn })
+	local total, shown = #model.rows + #model.skin, 0
+	for _, l in ipairs(lines) do if l.kind == "item" then shown = shown + 1 end end
+	if total == 0 then
+		f.empty:SetText(B.NODATA)
+		f.empty:Show()
+	else
+		f.empty:Hide()
+		if shown == 0 then table.insert(lines, 1, { kind = "note", text = "Keine Treffer für diese Filter." }) end
+	end
+	f.lines = lines
+	f.info:SetText(B.infoLine(model, shown, total, B.modelValue(model, f.infoFn)))
+	B.fill()
+end
+
+function B.sortBy(key)
+	local st = B.state
+	if st.sort == key then
+		st.desc = not st.desc
+	else
+		st.sort = key
+		st.desc = B.COLBY[key].defDesc
+	end
+	B.refresh()
+end
+
+function B.closePopup()
+	local f = B.win
+	if not f then return end
+	if f.popup then f.popup:Hide() end
+	if f.catcher then f.catcher:Hide() end
+end
+
+-- Kleine eigene Auswahlliste unter dem Knopf anchor; options = { { label, value } ... }, pick(value)
+function B.openPopup(anchor, options, current, pick)
+	local f = B.win
+	local p = f.popup
+	if p:IsShown() and p.anchor == anchor then B.closePopup(); return end
+	p.anchor, p.pick, p.values = anchor, pick, {}
+	for i, o in ipairs(options) do
+		local b = p.btns[i]
+		if not b then
+			b = CreateFrame("Button", nil, p)
+			b:SetHeight(20)
+			b.hl = b:CreateTexture(nil, "HIGHLIGHT")
+			b.hl:SetAllPoints(b)
+			b.hl:SetColorTexture(1, 1, 1, 0.15)
+			b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+			b.text:SetPoint("LEFT", b, "LEFT", 6, 0)
+			b.text:SetJustifyH("LEFT")
+			b:SetScript("OnClick", function(self)
+				local fn, v = p.pick, p.values[self.idx]
+				B.closePopup()
+				if fn then fn(v) end
+			end)
+			p.btns[i] = b
+		end
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", p, "TOPLEFT", 6, -6 - (i - 1) * 20)
+		b:SetPoint("TOPRIGHT", p, "TOPRIGHT", -6, -6 - (i - 1) * 20)
+		b.idx = i
+		p.values[i] = o.value
+		b.text:SetText(o.label)
+		if o.value == current then b.text:SetTextColor(1, 0.82, 0) else b.text:SetTextColor(1, 1, 1) end
+		b:Show()
+	end
+	for i = #options + 1, #p.btns do p.btns[i]:Hide() end
+	p.count = #options
+	p:SetSize(190, 12 + #options * 20)
+	p:ClearAllPoints()
+	p:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+	f.catcher:Show()
+	p:Show()
+end
+
+function B.qualOptions()
+	local o = {}
+	for _, q in ipairs(B.QUALS) do o[#o + 1] = { label = q[1], value = q[2] } end
+	return o
+end
+
+function B.typeOptions(types)
+	local o = { { label = "Alle", value = nil } }
+	for _, t in ipairs(types or {}) do o[#o + 1] = { label = t, value = t } end
+	return o
 end
 
 function B.build_window()
 	if B.win then return B.win end
 	local f = CreateFrame("Frame", B.NAME, UIParent, "BackdropTemplate")
-	f:SetSize(360, 52 + B.VISIBLE * B.ROW + 30)
+	f:SetSize(860, 560)
 	f:SetPoint("CENTER")
 	f:SetFrameStrata("DIALOG")
 	f:SetClampedToScreen(true)
 	f:SetMovable(true)
 	f:EnableMouse(true)
-	f:EnableMouseWheel(true)
 	f:RegisterForDrag("LeftButton")
 	f:SetScript("OnDragStart", f.StartMoving)
 	f:SetScript("OnDragStop", f.StopMovingOrSizing)
-	f:SetScript("OnMouseWheel", function(_, delta) B.scroll(delta) end)
 	if f.SetBackdrop then
 		f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-			edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-		f:SetBackdropColor(0, 0, 0, 0.9)
+			edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+		f:SetBackdropColor(0.04, 0.04, 0.07, 0.96)
 	end
 	tinsert(UISpecialFrames, B.NAME) -- Esc schliesst
-	f.title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	f.title:SetPoint("TOPLEFT", 12, -12)
-	f.title:SetWidth(310)
-	f.title:SetJustifyH("LEFT")
-	if f.title.SetWordWrap then f.title:SetWordWrap(false) end
+	f.titleText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	f.titleText:SetPoint("TOP", f, "TOP", 0, -10)
+	f.titleText:SetText("SoftGuider: Beute")
 	f.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-	f.close:SetPoint("TOPRIGHT", 0, 0)
+	f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+	f.mob = f:CreateFontString(nil, "OVERLAY", _G.GameFontNormalHuge and "GameFontNormalHuge" or "GameFontNormalLarge")
+	f.mob:SetPoint("TOPLEFT", f, "TOPLEFT", 20, -30)
+	f.mob:SetWidth(780)
+	f.mob:SetJustifyH("LEFT")
+	f.mob:SetTextColor(1, 0.82, 0)
+	f.info = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	f.info:SetPoint("TOPLEFT", f, "TOPLEFT", 20, -62)
+	f.info:SetWidth(810)
+	f.info:SetJustifyH("LEFT")
+	f.info:SetTextColor(0.6, 0.6, 0.6)
+	-- Filterzeile
+	f.qBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	f.qBtn:SetSize(170, 24)
+	f.qBtn:SetPoint("TOPLEFT", f, "TOPLEFT", 20, -86)
+	f.qBtn:SetScript("OnClick", function(self)
+		B.openPopup(self, B.qualOptions(), B.state.minQuality, function(v) B.state.minQuality = v; B.refresh() end)
+	end)
+	f.tBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	f.tBtn:SetSize(210, 24)
+	f.tBtn:SetPoint("TOPLEFT", f, "TOPLEFT", 196, -86)
+	f.tBtn:SetScript("OnClick", function(self)
+		B.openPopup(self, B.typeOptions(f.types), B.state.typ, function(v) B.state.typ = v; B.refresh() end)
+	end)
+	f.search = CreateFrame("EditBox", B.NAME .. "Search", f, "InputBoxTemplate")
+	f.search:SetSize(240, 22)
+	f.search:SetPoint("TOPLEFT", f, "TOPLEFT", 420, -87)
+	f.search:SetAutoFocus(false)
+	f.search:SetTextInsets(4, 4, 0, 0)
+	f.search:SetMaxLetters(60)
+	f.ph = f.search:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+	f.ph:SetPoint("LEFT", f.search, "LEFT", 4, 0)
+	f.ph:SetText("Gegenstände suchen...")
+	f.search:SetScript("OnTextChanged", function(self, user)
+		local t = self:GetText() or ""
+		if t == "" then f.ph:Show() else f.ph:Hide() end
+		if user then B.state.search = t; B.refresh() end
+	end)
+	f.search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+	f.search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+	-- Spaltenkoepfe
+	f.heads = {}
+	for _, c in ipairs(B.COLS) do
+		local hb = CreateFrame("Button", nil, f)
+		hb:SetSize(c.w, 20)
+		hb:SetPoint("TOPLEFT", f, "TOPLEFT", 20 + c.x, -120)
+		hb.text = hb:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		if c.left then hb.text:SetPoint("LEFT", hb, "LEFT", 0, 0) else hb.text:SetPoint("CENTER", hb, "CENTER", -6, 0) end
+		hb.text:SetText(c.label)
+		hb.text:SetTextColor(1, 0.82, 0)
+		hb.arrow = hb:CreateTexture(nil, "ARTWORK")
+		hb.arrow:SetSize(12, 12)
+		hb.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
+		hb.arrow:SetPoint("LEFT", hb.text, "RIGHT", 2, 0)
+		hb.arrow:Hide()
+		hb.hl = hb:CreateTexture(nil, "HIGHLIGHT")
+		hb.hl:SetAllPoints(hb)
+		hb.hl:SetColorTexture(1, 1, 1, 0.10)
+		hb.key = c.key
+		hb:SetScript("OnClick", function(self) B.sortBy(self.key) end)
+		f.heads[c.key] = hb
+	end
+	f.headLine = f:CreateTexture(nil, "ARTWORK")
+	f.headLine:SetColorTexture(1, 0.82, 0, 0.35)
+	f.headLine:SetPoint("TOPLEFT", f, "TOPLEFT", 20, -142)
+	f.headLine:SetPoint("TOPRIGHT", f, "TOPRIGHT", -36, -142)
+	f.headLine:SetHeight(1)
+	-- Zeilenbereich
+	f.scroll = CreateFrame("ScrollFrame", B.NAME .. "Scroll", f, "UIPanelScrollFrameTemplate")
+	f.scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 20, -146)
+	f.scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -36, 34)
+	f.child = CreateFrame("Frame", nil, f.scroll)
+	f.child:SetSize(800, 1)
+	f.scroll:SetScrollChild(f.child)
+	f.pool = {}
+	f.lines = {}
 	f.empty = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	f.empty:SetPoint("TOPLEFT", 14, -44)
-	f.empty:SetWidth(332)
+	f.empty:SetPoint("TOPLEFT", f.scroll, "TOPLEFT", 14, -14)
+	f.empty:SetWidth(700)
 	f.empty:SetJustifyH("LEFT")
 	f.empty:Hide()
 	f.foot = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	f.foot:SetPoint("BOTTOMLEFT", 14, 10)
+	f.foot:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 20, 12)
 	f.foot:SetJustifyH("LEFT")
-	f.rows = {}
-	for i = 1, B.VISIBLE do
-		local r = CreateFrame("Button", nil, f)
-		r:SetSize(332, B.ROW)
-		r:SetPoint("TOPLEFT", 14, -40 - (i - 1) * B.ROW)
-		r.icon = r:CreateTexture(nil, "ARTWORK")
-		r.icon:SetSize(B.ROW - 2, B.ROW - 2)
-		r.icon:SetPoint("LEFT", 0, 0)
-		r.chance = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		r.chance:SetPoint("RIGHT", 0, 0)
-		r.chance:SetWidth(56)
-		r.chance:SetJustifyH("RIGHT")
-		r.text = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		r.text:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
-		r.text:SetPoint("RIGHT", r.chance, "LEFT", -4, 0)
-		r.text:SetJustifyH("LEFT")
-		if r.text.SetWordWrap then r.text:SetWordWrap(false) end
-		r.band = r:CreateTexture(nil, "BACKGROUND")
-		r.band:SetAllPoints(r)
-		r.band:SetColorTexture(1, 0.82, 0, 0.10)
-		r.band:Hide()
-		-- Berufskopf: Symbol 16x16 mit 1 px goldenem Rand aus eigenen Texturen, Name rechts daneben
-		r.pIcon = r:CreateTexture(nil, "ARTWORK")
-		r.pIcon:SetSize(16, 16)
-		r.pIcon:SetPoint("LEFT", 1, 0)
-		r.pIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		r.pIcon:Hide()
-		r.pEdge = {}
-		for k = 1, 4 do
-			local e = r:CreateTexture(nil, "BORDER")
-			e:SetColorTexture(1, 0.82, 0, 1)
-			if k == 1 then
-				e:SetPoint("BOTTOMLEFT", r.pIcon, "TOPLEFT", -1, 0); e:SetPoint("BOTTOMRIGHT", r.pIcon, "TOPRIGHT", 1, 0); e:SetHeight(1)
-			elseif k == 2 then
-				e:SetPoint("TOPLEFT", r.pIcon, "BOTTOMLEFT", -1, 0); e:SetPoint("TOPRIGHT", r.pIcon, "BOTTOMRIGHT", 1, 0); e:SetHeight(1)
-			elseif k == 3 then
-				e:SetPoint("TOPRIGHT", r.pIcon, "TOPLEFT", 0, 0); e:SetPoint("BOTTOMRIGHT", r.pIcon, "BOTTOMLEFT", 0, 0); e:SetWidth(1)
-			else
-				e:SetPoint("TOPLEFT", r.pIcon, "TOPRIGHT", 0, 0); e:SetPoint("BOTTOMLEFT", r.pIcon, "BOTTOMRIGHT", 0, 0); e:SetWidth(1)
-			end
-			e:Hide()
-			r.pEdge[k] = e
-		end
-		r.pname = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		r.pname:SetPoint("LEFT", r.pIcon, "RIGHT", 8, 0)
-		r.pname:SetPoint("RIGHT", r, "RIGHT", -4, 0)
-		r.pname:SetJustifyH("LEFT")
-		if r.pname.SetWordWrap then r.pname:SetWordWrap(false) end
-		r.pname:Hide()
-		-- Trennlinie: 1 px, mittig in der Zeile
-		r.hline = r:CreateTexture(nil, "ARTWORK")
-		r.hline:SetColorTexture(1, 0.82, 0, 0.8)
-		r.hline:SetPoint("LEFT", r, "LEFT", 4, 0)
-		r.hline:SetPoint("RIGHT", r, "RIGHT", -4, 0)
-		r.hline:SetHeight(1)
-		r.hline:Hide()
-		r:SetScript("OnEnter", rowEnter)
-		r:SetScript("OnLeave", rowLeave)
-		f.rows[i] = r
+	f.foot:SetText(B.HINT)
+	-- Auswahlliste mit einem Fangfenster dahinter (Klick daneben schliesst sie)
+	local lvl = f:GetFrameLevel() or 1
+	f.catcher = CreateFrame("Button", nil, f)
+	f.catcher:SetAllPoints(UIParent)
+	f.catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+	f.catcher:SetFrameLevel(lvl + 50)
+	f.catcher:SetScript("OnClick", function() B.closePopup() end)
+	f.catcher:Hide()
+	f.popup = CreateFrame("Frame", nil, f, "BackdropTemplate")
+	f.popup:SetFrameStrata("FULLSCREEN_DIALOG")
+	f.popup:SetFrameLevel(lvl + 60)
+	if f.popup.SetBackdrop then
+		f.popup:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+			edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+		f.popup:SetBackdropColor(0.04, 0.04, 0.07, 1)
 	end
+	f.popup.btns = {}
+	f.popup:Hide()
 	f:SetScript("OnShow", function(self) if self.RegisterEvent then self:RegisterEvent("GET_ITEM_INFO_RECEIVED") end end)
 	f:SetScript("OnHide", function(self)
 		if self.UnregisterEvent then self:UnregisterEvent("GET_ITEM_INFO_RECEIVED") end
+		B.closePopup()
 		GameTooltip:Hide()
 	end)
 	f:SetScript("OnEvent", function() B.refreshSoon() end)
@@ -409,75 +888,26 @@ function B.build_window()
 	return f
 end
 
--- Zeilen fuellen (sichtbarer Ausschnitt ab f.offset); Gegenstaende ausserhalb des Caches zeigen "Lade ..."
-function B.fill()
-	local f = B.win
-	if not f or not f.lines then return end
-	local lines = f.lines
-	local off = f.offset or 0
-	for i = 1, B.VISIBLE do
-		local r, l = f.rows[i], lines[off + i]
-		if r.band then if l and l.own and (l.prof or l.kind == "prof") then r.band:Show() else r.band:Hide() end end
-		if r.pIcon then
-			r.pIcon:Hide(); r.pname:Hide(); r.hline:Hide()
-			for _, e in ipairs(r.pEdge) do e:Hide() end
-		end
-		if not l then
-			r:Hide()
-			r.itemId = nil
-		elseif l.kind == "prof" then
-			r.itemId = nil
-			r.icon:Hide()
-			r.chance:SetText("")
-			r.text:SetText("")
-			r.pIcon:SetTexture(l.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-			r.pIcon:Show()
-			local cr, cg, cb = 0.6, 0.6, 0.6
-			if l.own then cr, cg, cb = 1, 0.82, 0 end
-			for _, e in ipairs(r.pEdge) do e:SetColorTexture(cr, cg, cb, 1); e:Show() end
-			r.pname:SetText(l.text)
-			r.pname:SetTextColor(cr, cg, cb)
-			r.pname:Show()
-			r:Show()
-		elseif l.kind == "line" then
-			r.itemId = nil
-			r.icon:Hide()
-			r.chance:SetText("")
-			r.text:SetText("")
-			r.hline:Show()
-			r:Show()
-		elseif l.kind == "note" then
-			r.itemId = nil
-			r.icon:Hide()
-			r.chance:SetText("")
-			r.text:SetText(l.text)
-			r.text:SetTextColor(0.6, 0.6, 0.6)
-			r:Show()
-		elseif l.kind == "head" then
-			r.itemId = nil
-			r.icon:Hide()
-			r.chance:SetText("")
-			r.text:SetText("|cffffd100" .. l.text .. "|r")
-			r.text:SetTextColor(1, 0.82, 0)
-			r:Show()
-		else
-			local name, quality, tex = itemInfo(l.id)
-			r.itemId = l.id
-			r.icon:Show()
-			r.icon:SetTexture(tex or "Interface\\Icons\\INV_Misc_QuestionMark")
-			if name then
-				local cr, cg, cb = colorOf(quality)
-				r.text:SetText(name .. (l.quest and " (Quest)" or ""))
-				r.text:SetTextColor(cr, cg, cb)
-			else
-				r.text:SetText("Lade ...")
-				r.text:SetTextColor(0.6, 0.6, 0.6)
-				if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, l.id) end
-			end
-			r.chance:SetText(B.chanceText(l.pct))
-			r:Show()
-		end
+-- Fenster mit einem Modell (oder nil = keine Daten) fuellen und zeigen
+function B.open(f, model, id, name)
+	B.cur = model
+	B.requested = {}
+	B.state.typ = nil
+	B.profsList = nil
+	if model and B.profs then
+		local ok, v = pcall(B.profs)
+		if ok and type(v) == "table" then B.profsList = v end
 	end
+	local shownName = name
+	if not shownName or shownName == "" then shownName = model and model.name or nil end
+	if not shownName or shownName == "" then shownName = id and ("Nr. " .. tostring(id)) or "?" end
+	f.mob:SetText(shownName)
+	f.search:SetText(B.state.search or "")
+	f.ph:SetText("Gegenstände suchen...")
+	if (B.state.search or "") == "" then f.ph:Show() else f.ph:Hide() end
+	f.scroll:SetVerticalScroll(0)
+	B.refresh()
+	f:Show()
 end
 
 -- Fenster fuer einen Gegner zeigen. name: Name der Einheit im Client (deutsch), sonst der Name aus den Daten.
@@ -485,33 +915,10 @@ function B.show(id, name)
 	local starter, forever
 	if B.getData then starter, forever = B.getData() end
 	local model = starter and B.build(id, starter, forever)
-	local f = B.build_window()
-	f.offset = 0
-	if not model then
-		f.title:SetText(B.title(name or ("Nr. " .. tostring(id))))
-		f.lines = {}
-		f.empty:SetText(B.NODATA)
-		f.empty:Show()
-		f.foot:SetText("")
-	else
-		f.title:SetText(B.title(name or model.name, model.lo, model.hi))
-		local profs
-		if B.profs then
-			local ok, v = pcall(B.profs)
-			if ok and type(v) == "table" then profs = v end
-		end
-		f.lines = B.lines(model, profs)
-		if #f.lines == 0 then
-			f.empty:SetText(B.NODATA)
-			f.empty:Show()
-		else
-			f.empty:Hide()
-		end
-		f.foot:SetText(B.footer(model))
-	end
-	f.model = model
-	B.fill()
-	f:Show()
+	local ok, f = pcall(B.build_window)
+	if not ok or not f then B.fail(f); return end
+	local ok2, err = pcall(B.open, f, model, id, name)
+	if not ok2 then B.fail(err) end
 end
 
 function B.hide()
