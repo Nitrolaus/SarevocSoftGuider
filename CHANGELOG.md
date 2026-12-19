@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.19.0 - 2026-12-19
+- Fenster "Ausrüstung", Spalte "Getragen und Verzauberung": Ist die Verzauberung eines getragenen Teils ein Rüstungsset aus der Lederverarbeitung (Brust, Beine, Füße, Hände; erkannt an der Verzauberungsnummer oder an einem Rüstungsbonus von 8, 16, 24, 32 oder 40 im Text), steht davor golden und fett "Rüstungsset:" statt "Verzaubert:".
+- Neu, Melder: Fehlt einem getragenen Teil die Verzauberung und lässt sie sich leicht nachholen, zeigt Zeile 2 ein Berufssymbol (14 Pixel) und einen orangen fetten Text: "Rüstungsset fehlt - <Name> in der Tasche", "Verzauberung fehlt - kannst du selbst" (du kennst ein passendes Rezept) oder "Rüstungsset fehlt - kannst du herstellen" (du kennst ein Rezept für ein Rüstungsset). Das Daraufzeigen nennt unter "Leicht zu machen:" bis zu acht Möglichkeiten. Statt des Melders bleibt das graue "nicht verzaubert" nur stehen, wenn nichts leicht zu machen ist. Materialien werden nicht geprüft.
+- Wichtig: Die Rezeptnamen merkt sich der SoftGuider erst, wenn du die Berufsfenster nach diesem Update einmal geöffnet hast (SarevocSoftGuiderCharDB.recipeNames).
+- Technik: Ausruestung.lua bekommt KIT_SLOTS, KIT_IDS, KIT_ITEMS, isKitText, isKit, enchantLabel, recipeTarget, recipeFits und missing. Hauptdatei: Find.ausrBagKits neu; Find.ausrEnchant liefert die Art als dritten Wert; ausrEquipped ergänzt kit, kind und is2H; recipesScan merkt Namen; ausrCells, ausrEnchShow, ausrHover, ausrBuild, ausrFill erweitert. Kein neues Top-Level-local.
+
 ## 1.18.1 - 2026-12-19
 - Fenster "Ausrüstung": "Verzaubert:" steht jetzt golden und fett vor der Verzauberung, statt grau. "nicht verzaubert" bleibt grau.
 - Technik: Find.ausrEnchShow und Find.ausrPixel; das fette Wort ist zweimal gezeichnet, um einen Bildpunkt versetzt.

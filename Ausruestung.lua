@@ -181,6 +181,116 @@ function A.enchantState(slot, text, kind)
 	return nil
 end
 
+---------------------------------------------------------------------------
+-- Ruestungsset (Lederverarbeitung) und Melder fuer fehlende Verzauberung
+---------------------------------------------------------------------------
+
+-- Plaetze, auf die ein Ruestungsset passt (Fuesse, Beine, Brust, Haende), seine Verzauberungsnummern und die Sets selbst.
+A.KIT_SLOTS = { [5] = true, [7] = true, [8] = true, [10] = true }
+A.KIT_IDS = { [15] = true, [16] = true, [17] = true, [18] = true, [1843] = true }
+A.KIT_ITEMS = {
+	[2304] = "Leichtes Rüstungsset", [2313] = "Mittleres Rüstungsset", [4265] = "Schweres Rüstungsset",
+	[8173] = "Dickes Rüstungsset", [15564] = "Unverwüstliches Rüstungsset",
+}
+local KIT_BONUS = { [8] = true, [16] = true, [24] = true, [32] = true, [40] = true }
+
+local function isLetterAt(text, pos)
+	local b = text:byte(pos)
+	return b ~= nil and ((b >= 65 and b <= 90) or (b >= 97 and b <= 122) or b >= 128)
+end
+
+-- Steht im Text ein Ruestungsbonus von genau 8, 16, 24, 32 oder 40 ("Ruestung +N", "+N Ruestung", "Armor +N", "+N Armor")?
+function A.isKitText(text)
+	if type(text) ~= "string" then return false end
+	for _, p in ipairs({ "Rüstung %+(%d+)()", "%+(%d+) Rüstung()", "Armor %+(%d+)()", "%+(%d+) Armor()" }) do
+		for n, after in text:gmatch(p) do
+			if KIT_BONUS[tonumber(n)] and not (p:sub(1, 1) == "%" and isLetterAt(text, after)) then return true end
+		end
+	end
+	return false
+end
+
+-- Ist die Verzauberung eines getragenen Teils ein Ruestungsset?
+function A.isKit(slot, enchantId, text)
+	if not A.KIT_SLOTS[slot] then return false end
+	return (A.KIT_IDS[enchantId] or A.isKitText(text)) and true or false
+end
+
+-- Das goldene Wort vor der Verzauberung.
+function A.enchantLabel(isKit)
+	return isKit and "Rüstungsset:" or "Verzaubert:"
+end
+
+local TARGETS = {
+	{ { "zweihand", "2h" }, "2h" }, { { "waffe", "weapon" }, "weapon" }, { { "schild", "shield" }, "shield" },
+	{ { "armschiene", "bracer" }, 9 }, { { "brust", "chest" }, 5 }, { { "umhang", "cloak" }, 15 },
+	{ { "stiefel", "boots" }, 8 }, { { "handschuh", "gloves" }, 10 }, { { "halskette", "necklace" }, 2 },
+}
+
+-- Name eines bekannten Rezepts -> "kit" | "ench", Ziel (Platznummer, "2h", "weapon", "shield") | nil.
+function A.recipeTarget(name)
+	if type(name) ~= "string" then return nil end
+	local low = name:gsub("Ü", "ü"):gsub("[A-Z]", function(c) return string.char(c:byte() + 32) end) -- nur ASCII, UTF-8 bleibt heil
+	if low:find("rüstungsset", 1, true) or low:find("armor kit", 1, true) then return "kit" end
+	if not (low:find("verzaubern", 1, true) or low:sub(1, 8) == "enchant ") then return nil end
+	local cut = low:find(" - ", 1, true)
+	local head = cut and low:sub(1, cut - 1) or low
+	for _, t in ipairs(TARGETS) do
+		for _, w in ipairs(t[1]) do
+			if head:find(w, 1, true) then return "ench", t[2] end
+		end
+	end
+	return nil
+end
+
+-- Passt ein Rezeptziel auf den Platz? kind: "shield"/"weapon" in der Schildhand, is2H: Zweihandwaffe in der Waffenhand.
+function A.recipeFits(target, slot, kind, is2H)
+	if type(target) == "number" then return target == slot end
+	if target == "shield" then return slot == 17 and kind == "shield" end
+	if target == "2h" then return slot == 16 and is2H and true or false end
+	if target == "weapon" then return slot == 16 or (slot == 17 and kind == "weapon") end
+	return false
+end
+
+-- Melder: laesst sich ein unverzaubertes Teil leicht verzaubern? info = { ench, kind, is2H }, recipeNames = { [id] = name },
+-- bagKits = Namen der Ruestungssets in den Taschen. -> { icon = "kit" | "ench", text, tips } oder nil.
+function A.missing(slot, info, recipeNames, bagKits)
+	info = info or {}
+	if info.ench then return nil end
+	local ench, kits = {}, {}
+	for _, name in pairs(recipeNames or {}) do
+		local what, target = A.recipeTarget(name)
+		if what == "ench" and A.recipeFits(target, slot, info.kind, info.is2H) then ench[#ench + 1] = name
+		elseif what == "kit" and A.KIT_SLOTS[slot] then kits[#kits + 1] = name end
+	end
+	table.sort(ench)
+	table.sort(kits)
+	local bag = {}
+	if A.KIT_SLOTS[slot] then
+		for _, n in ipairs(bagKits or {}) do bag[#bag + 1] = n end
+	end
+	if #ench == 0 and #bag == 0 and #kits == 0 then return nil end
+	local out
+	if #bag > 0 then
+		out = { icon = "kit", text = "Rüstungsset fehlt - " .. bag[1] .. " in der Tasche" }
+	elseif #ench > 0 then
+		out = { icon = "ench", text = "Verzauberung fehlt - kannst du selbst" }
+	else
+		out = { icon = "kit", text = "Rüstungsset fehlt - kannst du herstellen" }
+	end
+	local tips = {}
+	local function add(list, suffix)
+		for _, n in ipairs(list) do
+			if #tips < 8 then tips[#tips + 1] = n .. " (" .. suffix .. ")" end
+		end
+	end
+	add(ench, "Rezept bekannt")
+	add(bag, "in der Tasche")
+	add(kits, "kannst du herstellen")
+	out.tips = tips
+	return out
+end
+
 -- Kupfer als "2g 10s", "45s", "12k", "1g" (hoechstens zwei Einheiten, die groessten).
 function A.coins(copper)
 	copper = math.floor(num(copper))

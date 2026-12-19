@@ -5712,10 +5712,10 @@ function Find.ausrEnchant(slot, link)
 			elseif slot == 18 and classID == 2 and (subID == 2 or subID == 3 or subID == 18) then kind = "scope" end
 		end
 	end
-	return text, A.enchantState(slot, text, kind)
+	return text, A.enchantState(slot, text, kind), kind
 end
 
--- Getragene Teile: { [Platz] = { link, name, ench, enchState } }.
+-- Getragene Teile: { [Platz] = { link, name, ench, enchState, kit, kind, is2H } }.
 function Find.ausrEquipped()
 	local eq = {}
 	for _, s in ipairs(Find.A.SLOTS) do
@@ -5723,8 +5723,14 @@ function Find.ausrEquipped()
 		if ok and link then
 			local okI, name = pcall(GetItemInfo, link)
 			local e = { link = link, name = (okI and name) or link }
-			local okE, text, state = pcall(Find.ausrEnchant, s[1], link)
-			if okE then e.ench, e.enchState = text, state end
+			local okE, text, state, kind = pcall(Find.ausrEnchant, s[1], link)
+			if okE then e.ench, e.enchState, e.kind = text, state, kind end
+			e.kit = Find.A.isKit(s[1], Find.A.enchantId(link), e.ench)
+			if s[1] == 16 then
+				local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+				local okI, _, _, _, equipLoc = pcall(fn, link)
+				e.is2H = okI and equipLoc == "INVTYPE_2HWEAPON" or false
+			end
 			eq[s[1]] = e
 		end
 	end
@@ -5736,14 +5742,42 @@ function Find.recipesScan(learned)
 	local db = SarevocSoftGuiderCharDB
 	if type(db) ~= "table" then return end
 	if type(db.recipes) ~= "table" then db.recipes = {} end
-	if learned then db.recipes[learned] = true end
+	if type(db.recipeNames) ~= "table" then db.recipeNames = {} end
+	if learned then
+		db.recipes[learned] = true
+		if GetSpellInfo then
+			local okN, n = pcall(GetSpellInfo, learned)
+			if okN and type(n) == "string" and n ~= "" then db.recipeNames[learned] = n end
+		end
+	end
 	if not (C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeInfo) then return end
 	local ok, ids = pcall(C_TradeSkillUI.GetAllRecipeIDs)
 	if not (ok and type(ids) == "table") then return end
 	for _, id in ipairs(ids) do
 		local okR, info = pcall(C_TradeSkillUI.GetRecipeInfo, id)
-		if okR and type(info) == "table" and info.learned then db.recipes[id] = true end
+		if okR and type(info) == "table" and info.learned then
+			db.recipes[id] = true
+			if type(info.name) == "string" and info.name ~= "" then db.recipeNames[id] = info.name end
+		end
 	end
+end
+
+-- Namen der Ruestungssets in den Taschen (bekannte Sets oder Name mit "Ruestungsset" / "Armor Kit"), sortiert, ohne Doppelte.
+function Find.ausrBagKits()
+	local A = Find.A
+	local out, seen = {}, {}
+	local okB, bag = pcall(function() return Find.scan(Find.bagList()) end)
+	if not (okB and type(bag) == "table") then return out end
+	for id in pairs(bag) do
+		local name = A.KIT_ITEMS[id]
+		if not name then
+			local okI, n = pcall(GetItemInfo, id)
+			if okI and type(n) == "string" and (n:find("Rüstungsset", 1, true) or n:find("Armor Kit", 1, true)) then name = n end
+		end
+		if name and not seen[name] then seen[name] = true; out[#out + 1] = name end
+	end
+	table.sort(out)
+	return out
 end
 
 function Find.recipesInit()
@@ -6057,19 +6091,37 @@ function Find.ausrPixel(frame)
 	return px
 end
 
--- Verzauberung in der Spalte "Getragen": "Verzaubert:" golden und fett (zweimal gezeichnet, um einen Bildpunkt versetzt),
--- dahinter der Text in Gruen. Ohne Text bleibt alles aus.
-function Find.ausrEnchShow(cell, text)
+-- Verzauberung in der Spalte "Getragen": "Verzaubert:" (bei einem Ruestungsset "Ruestungsset:", per label) golden und fett
+-- (zweimal gezeichnet, um einen Bildpunkt versetzt), dahinter der Text in Gruen. Ohne Text und ohne miss bleibt alles aus.
+-- miss ({ icon, text, tips } aus A.missing): statt dessen Symbol und oranger fetter Melder in Zeile 2, die Tipps im Tooltip.
+function Find.ausrEnchShow(cell, text, label, miss)
+	local px = Find.ausrPixel(cell)
 	cell.labBold:ClearAllPoints()
-	cell.labBold:SetPoint("TOPLEFT", cell.lab, "TOPLEFT", Find.ausrPixel(cell), 0)
+	cell.labBold:SetPoint("TOPLEFT", cell.lab, "TOPLEFT", px, 0)
+	local lab = label or "Verzaubert:"
+	cell.lab:SetText(lab)
+	cell.labBold:SetText(lab)
 	cell.val:SetText(text and ("|cff4cff4c" .. text .. "|r") or "")
 	for _, fs in ipairs({ cell.lab, cell.labBold, cell.val }) do
 		if text then fs:Show() else fs:Hide() end
 	end
+	cell.missTips = nil
+	if not cell.miss then return end
+	cell.missBold:ClearAllPoints()
+	cell.missBold:SetPoint("TOPLEFT", cell.miss, "TOPLEFT", px, 0)
+	if miss and not text then
+		cell.missIcon:SetTexture(miss.icon == "kit" and "Interface\\Icons\\Trade_LeatherWorking" or "Interface\\Icons\\Trade_Engraving")
+		cell.miss:SetText(miss.text)
+		cell.missBold:SetText(miss.text)
+		cell.missIcon:Show(); cell.miss:Show(); cell.missBold:Show()
+		cell.missTips = miss.tips
+	else
+		cell.missIcon:Hide(); cell.miss:Hide(); cell.missBold:Hide()
+	end
 end
 
 -- Zeile der Tabelle: nur Text und Verweise. Je Zelle zwei Zeilen (1, 2), dazu Verweis; rw zusaetzlich Gewinn.
-function Find.ausrCells(row, level)
+function Find.ausrCells(row, level, bagKits)
 	local A = Find.A
 	local grey = "|cff808080"
 	local c = { eq1 = grey .. "leer|r", eq2 = "", ow1 = grey .. "-|r", ow2 = "", rw1 = grey .. "-|r", rw2 = "", gain = "" }
@@ -6078,8 +6130,10 @@ function Find.ausrCells(row, level)
 		c.eq1, c.eqLink = e.link, e.link
 		if e.ench then
 			c.eqEnch = e.ench -- golden und fett ueber Find.ausrEnchShow, nicht in eq2
-		elseif e.enchState == "none" then
-			c.eq2 = "|cff9a9a9anicht verzaubert|r"
+			c.eqLabel = A.enchantLabel(e.kit)
+		else
+			c.eqMiss = A.missing(row.slot, e, SarevocSoftGuiderCharDB and SarevocSoftGuiderCharDB.recipeNames or {}, bagKits or {})
+			if not c.eqMiss and e.enchState == "none" then c.eq2 = "|cff9a9a9anicht verzaubert|r" end
 		end
 	end
 	local o, r = row.owned, row.reward
@@ -6109,7 +6163,7 @@ end
 function Find.ausrHover(self)
 	local A = Find.A
 	local alts = self.alts
-	if not self.link and not (alts and #alts > 0) then return end
+	if not self.link and not (alts and #alts > 0) and not self.missTips then return end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	local shown = self.link and pcall(GameTooltip.SetHyperlink, GameTooltip, self.link)
 	if not shown then GameTooltip:ClearLines() end
@@ -6120,6 +6174,11 @@ function Find.ausrHover(self)
 			GameTooltip:AddDoubleLine(Find.itemText(a.item), A.gain(a), 1, 1, 1, 0.3, 1, 0.3)
 			GameTooltip:AddLine(A.sourceLine(a), 1, 1, 1)
 		end
+	end
+	if self.missTips and #self.missTips > 0 then
+		if shown then GameTooltip:AddLine(" ") end
+		GameTooltip:AddLine("Leicht zu machen:", 1, 0.82, 0)
+		for _, t in ipairs(self.missTips) do GameTooltip:AddLine(t, 1, 1, 1) end
 	end
 	GameTooltip:Show()
 end
@@ -6201,6 +6260,21 @@ function Find.ausrBuild()
 				c.val:SetJustifyH("LEFT")
 				if c.val.SetWordWrap then c.val:SetWordWrap(false) end
 				c.lab:Hide(); c.labBold:Hide(); c.val:Hide()
+				c.missIcon = c:CreateTexture(nil, "OVERLAY")
+				c.missIcon:SetSize(14, 14)
+				c.missIcon:SetPoint("TOPLEFT", 0, -16)
+				c.miss = c:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+				c.miss:SetPoint("TOPLEFT", 18, -17)
+				c.missBold = c:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+				c.missBold:SetPoint("TOPLEFT", c.miss, "TOPLEFT", 1, 0)
+				for _, fs in ipairs({ c.miss, c.missBold }) do
+					fs:SetWidth(Find.AUSR_W[k + 1] - 20)
+					fs:SetJustifyH("LEFT")
+					fs:SetTextColor(1, 0.62, 0.26)
+					if fs.SetWordWrap then fs:SetWordWrap(false) end
+					fs:Hide()
+				end
+				c.missIcon:Hide()
 			end
 			c:SetScript("OnEnter", Find.ausrHover)
 			c:SetScript("OnLeave", GameTooltip_Hide)
@@ -6233,6 +6307,7 @@ function Find.ausrFill()
 	if not (f and f:IsShown()) then return end
 	local st = Find.ausr
 	local eq = Find.ausrEquipped()
+	local bagKits = Find.ausrBagKits()
 	local rows = st.rows or Find.A.merge(eq, {}, {})
 	local level = UnitLevel("player") or 1
 	local okC, class = pcall(UnitClass, "player")
@@ -6243,7 +6318,7 @@ function Find.ausrFill()
 		r.data = d
 		if d then
 			d.equipped = eq[d.slot]
-			local c = Find.ausrCells(d, level)
+			local c = Find.ausrCells(d, level, bagKits)
 			r.slotText:SetText(d.label)
 			local t1, t2 = { c.eq1, c.ow1, c.rw1 }, { c.eq2, c.ow2, c.rw2 }
 			local links = { c.eqLink, c.owLink, c.rwLink }
@@ -6251,7 +6326,7 @@ function Find.ausrFill()
 				local cell = r.cell[k]
 				cell.t1:SetText(t1[k])
 				cell.t2:SetText(t2[k])
-				if cell.lab then Find.ausrEnchShow(cell, c.eqEnch) end
+				if cell.lab then Find.ausrEnchShow(cell, c.eqEnch, c.eqLabel, c.eqMiss) end
 				cell.link = links[k]
 				cell.alts = k == 3 and d.alts or nil
 				cell.label = d.label
