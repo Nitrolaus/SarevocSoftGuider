@@ -49,26 +49,55 @@ local function bestPer(list)
 	return best
 end
 
--- equipped: { [platz] = { link, name } }; owned und rewards: Listen mit slot, delta, pct, empty, ...
--- -> Zeilen in Tabellenreihenfolge { slot, label, equipped, owned, reward }.
-function A.merge(equipped, owned, rewards)
+-- equipped: { [platz] = { link, name, ench, enchState } }; owned, rewards und extra: Listen mit slot, delta, pct, empty, ...
+-- rewards sind die Questbelohnungen, extra weitere Vorschlaege (Beute, Haendler, Handwerk).
+-- -> Zeilen in Tabellenreihenfolge { slot, label, equipped, owned, questBest, reward, alts }:
+--   questBest = beste Questbelohnung (nur, wenn ihr delta das beste Besitzstueck uebertrifft; steuert, was leuchtet),
+--   reward = bester Vorschlag aus rewards und extra (gleiche Regel), alts = bis zu 3 beste Vorschlaege, bester zuerst
+--   (alts[1] == reward).
+A.MAX_ALTS = 3
+A.MIN_CHANCE = 5
+
+function A.better(a, b) return better(a, b) end
+
+function A.merge(equipped, owned, rewards, extra)
 	equipped = equipped or {}
-	local bo, br = bestPer(owned), bestPer(rewards)
+	local bo, bq = bestPer(owned), bestPer(rewards)
+	local pool, seen = {}, {}
+	for _, list in ipairs({ rewards or {}, extra or {} }) do
+		for _, c in ipairs(list) do
+			local s = c.slot
+			if NAMES[s] and not (c.item and seen[c.item]) then
+				if c.item then seen[c.item] = true end
+				pool[s] = pool[s] or {}
+				pool[s][#pool[s] + 1] = c
+			end
+		end
+	end
 	local rows = {}
 	for _, s in ipairs(A.SLOTS) do
 		local id = s[1]
-		local o, r = bo[id], br[id]
-		if o and r and not (num(r.delta) > num(o.delta)) then r = nil end
-		rows[#rows + 1] = { slot = id, label = s[2], equipped = equipped[id], owned = o, reward = r }
+		local o, q = bo[id], bq[id]
+		if o and q and not (num(q.delta) > num(o.delta)) then q = nil end
+		local alts = {}
+		local list = pool[id]
+		if list then
+			table.sort(list, better)
+			for _, c in ipairs(list) do
+				if #alts >= A.MAX_ALTS then break end
+				if not o or num(c.delta) > num(o.delta) then alts[#alts + 1] = c end
+			end
+		end
+		rows[#rows + 1] = { slot = id, label = s[2], equipped = equipped[id], owned = o, questBest = q, reward = alts[1], alts = alts }
 	end
 	return rows
 end
 
--- Menge der Plaetze mit Besitz- oder Belohnungsfund.
+-- Menge der Plaetze mit Besitz- oder Questfund (reine Beute- und Haendlervorschlaege lassen die Figur nicht leuchten).
 function A.lit(rows)
 	local set = {}
 	for _, r in ipairs(rows or {}) do
-		if r.owned or r.reward then set[r.slot] = true end
+		if r.owned or r.questBest then set[r.slot] = true end
 	end
 	return set
 end
@@ -77,7 +106,7 @@ end
 function A.litLabels(rows)
 	local out, seen = {}, {}
 	for _, r in ipairs(rows or {}) do
-		if r.owned or r.reward then
+		if r.owned or r.questBest then
 			local n = r.label:gsub("%s%d+$", "")
 			if not seen[n] then seen[n] = true; out[#out + 1] = n end
 		end
@@ -100,6 +129,118 @@ function A.gain(c)
 	if c.empty then return "freier Platz" end
 	if c.pct then return string.format("+%.0f %%", c.pct) end
 	return "Upgrade"
+end
+
+---------------------------------------------------------------------------
+-- Verzauberung lesen und Vorschlagstexte
+---------------------------------------------------------------------------
+
+-- Verzauberungsnummer aus dem Link ("item:<id>:<verzauberung>:..."), 0 wenn leer.
+function A.enchantId(link)
+	if type(link) ~= "string" then return 0 end
+	return tonumber(link:match("item:%d+:(%d*)")) or 0
+end
+
+local NOT_ENCH = { "Anlegen:", "Benutzen:", "Chance bei Treffer:", "Equip:", "Use:", "Chance on hit:", "(" }
+
+-- lines: Liste { leftText, type, leftColor = { r, g, b } } (Zeile 1 ist der Name). -> Text der Verzauberung oder nil.
+function A.enchantFromLines(lines, enchantType, enchantId)
+	lines = lines or {}
+	local function strip(t) return (tostring(t):gsub("^Verzaubert: ", ""):gsub("^Enchanted: ", "")) end
+	if enchantType ~= nil then
+		for _, l in ipairs(lines) do
+			if l.type == enchantType and l.leftText and l.leftText ~= "" then return strip(l.leftText) end
+		end
+	end
+	if (tonumber(enchantId) or 0) <= 0 then return nil end
+	for i = 2, #lines do
+		local l = lines[i]
+		local c = l and l.leftColor
+		local t = l and l.leftText
+		if type(t) == "string" and t ~= "" and type(c) == "table" and num(c.r) < 0.3 and num(c.g) > 0.85 and num(c.b) < 0.3 then
+			local skip = false
+			for _, p in ipairs(NOT_ENCH) do
+				if t:sub(1, #p) == p then skip = true; break end
+			end
+			if not skip then return strip(t) end
+		end
+	end
+	return nil
+end
+
+-- Plaetze, die man verzaubern kann (Brust, Fuesse, Handgelenke, Haende, Ruecken, Waffenhand).
+A.ENCHANTABLE = { [5] = true, [8] = true, [9] = true, [10] = true, [15] = true, [16] = true }
+
+-- "ench" mit Text, "none" wenn der Platz sich verzaubern liesse, sonst nil. kind (nur Plaetze 17 und 18):
+-- "shield" oder "weapon" in der Schildhand, "scope" fuer Fernkampfwaffen mit Zielfernrohr (Bogen, Gewehr, Armbrust).
+function A.enchantState(slot, text, kind)
+	if text then return "ench" end
+	if A.ENCHANTABLE[slot] then return "none" end
+	if slot == 17 and (kind == "shield" or kind == "weapon") then return "none" end
+	if slot == 18 and kind == "scope" then return "none" end
+	return nil
+end
+
+-- Kupfer als "2g 10s", "45s", "12k", "1g" (hoechstens zwei Einheiten, die groessten).
+function A.coins(copper)
+	copper = math.floor(num(copper))
+	local g, s, k = math.floor(copper / 10000), math.floor(copper % 10000 / 100), copper % 100
+	local out = {}
+	if g > 0 then out[#out + 1] = g .. "g" end
+	if s > 0 and #out < 2 then out[#out + 1] = s .. "s" end
+	if k > 0 and #out < 2 then out[#out + 1] = k .. "k" end
+	if #out == 0 then return "0k" end
+	return table.concat(out, " ")
+end
+
+local function chanceText(c)
+	local t = string.format("%.1f", num(c))
+	return (t:gsub("%.0$", ""))
+end
+
+local GREYTXT = "|cffd0d0d0"
+
+local function join(...)
+	local parts = {}
+	for _, v in ipairs({ ... }) do
+		if v and v ~= "" then parts[#parts + 1] = tostring(v) end
+	end
+	return table.concat(parts, ", ")
+end
+
+-- Zweite Zeile eines Vorschlags, farbig nach Art. coinFn (optional) formt den Preis, ab Werk A.coins.
+function A.sourceLine(s, coinFn)
+	coinFn = coinFn or A.coins
+	local kind = s.kind or (s.quest and "quest" or nil)
+	if kind == "drop" then
+		local t = join(s.npc, s.place)
+		if s.chance then t = t .. " - " .. chanceText(s.chance) .. " %" end
+		return "|cffff9f43Beute:|r " .. GREYTXT .. t .. "|r"
+	elseif kind == "quest" then
+		return "|cffffd100Quest:|r " .. GREYTXT .. join(s.title or (s.quest and ("#" .. tostring(s.quest))), s.zone) .. "|r"
+	elseif kind == "vendor" then
+		local t = join(s.npc, s.place)
+		if s.price and num(s.price) > 0 then t = t .. " - " .. tostring(coinFn(s.price)) end
+		if s.limited then t = t .. " (begrenzt)" end
+		return "|cffd8d8d8Händler:|r " .. GREYTXT .. t .. "|r"
+	elseif kind == "craft" then
+		return "|cff8fd3ffSelbst herstellen:|r " .. GREYTXT .. join(s.prof) .. ", Rezept bekannt|r"
+	end
+	return ""
+end
+
+-- Nimmt eine Quellzeile von Polestar an? -> Art ("drop", "vendor", "craft") oder nil. known(spell): Rezept bekannt?
+function A.acceptSource(row, known)
+	if type(row) ~= "table" or row.available == false then return nil end
+	if row.type == "drop" then
+		if num(row.chance) >= A.MIN_CHANCE then return "drop" end
+	elseif row.type == "vendor" then
+		return "vendor"
+	elseif row.type == "craft" then
+		local spell = type(row.src) == "table" and row.src.spell or nil
+		if spell and type(known) == "function" and known(spell) then return "craft" end
+	end
+	return nil
 end
 
 ---------------------------------------------------------------------------

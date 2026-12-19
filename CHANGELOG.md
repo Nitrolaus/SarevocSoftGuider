@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.18.0 - 2026-12-19
+- Das Fenster "Ausrüstung" ist breiter (1120) und zeigt je Platz zwei Zeilen. Spalten: Platz, "Getragen und Verzauberung" (unter dem Teil grün die Verzauberung, grau "nicht verzaubert", wenn der Platz sich verzaubern ließe), "Besser im Besitz", "Vorschlag und Fundort" und "Gewinn". Die Spalte "Getragen" liest bei jedem Füllen neu, eine frische Verzauberung erscheint sofort.
+- Neu: Je Platz der beste erstrebenswerte Fund mit Fundort: "Beute:" (NPC, Ort, Chance ab 5 %), "Quest:", "Händler:" (mit Preis, "begrenzt" wenn die Menge begrenzt ist) oder "Selbst herstellen:" (nur bei einem Rezept, das du kennst). Gesucht wird unter Polestars Gegenständen von Stufe -12 bis Stufe +3; Fernkampfwaffen, Wurfwaffen und Nebenhandwaffen zählen mit (Jäger), Taschen, Munition, Köcher, Wappenröcke und Hemden nicht. Das Daraufzeigen nennt die besten drei Vorschläge des Platzes mit Gewinn und Quelle. Ein Klick auf einen Quest-Vorschlag führt wie bisher; die übrigen Arten tun beim Klick nichts.
+- Der Knopf leuchtet weiter nur bei Besitz oder Questbelohnung, nicht bei jeder Beute.
+- Rezepte merkt sich der SoftGuider je Charakter (SarevocSoftGuiderCharDB.recipes), sobald ein Berufsfenster geöffnet wird oder ein Rezept neu gelernt ist.
+- Technik: Ausruestung.lua bekommt enchantId, enchantFromLines, enchantState, coins, sourceLine, acceptSource; merge nimmt ein viertes Argument (weitere Vorschläge) und liefert questBest, reward und alts. Hauptdatei: Find.ausrEnchant, ausrCand, ausrSuggest, ausrSub, recipesInit, recipesScan, knownRecipe. Kein neues Top-Level-local.
+
 ## 1.17.1 - 2026-12-18
 - Der Knopf Stoff mit dem Berufsmenü erscheint jetzt bei jedem Beruf, nicht mehr nur bei Schneiderei oder Erster Hilfe. Auch ein Schmied, Lederer oder Alchemist kommt so an den Lehrer für den nächsten Rang, den Bedarfsverkäufer und die Materialsuche seines Berufs.
 - Technik: Die Automatik des Knopfs cloth fragt Find.craftProfs(Find.rank), also dieselbe Liste wie "Deine Berufe" im Menü. Kein neues Top-Level-local.

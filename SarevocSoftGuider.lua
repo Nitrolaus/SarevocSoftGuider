@@ -5669,23 +5669,200 @@ end
 Find.AUSR_WAIT = 30 -- Sekunden zwischen zwei Rechnungen
 Find.ausr = { last = -1000, stamp = -1000, retries = 0, lit = {}, labels = {} }
 
--- Getragene Teile: { [Platz] = { link, name } }.
+-- Verzauberung eines getragenen Teils (Text, Zustand) aus dem Tooltip; nil, nil wenn nichts zu lesen ist.
+-- Zustand: "ench", "none" (liesse sich verzaubern) oder nil. Der Platz 17 kennt Schild und Waffe, der Platz 18 das Zielfernrohr.
+function Find.ausrEnchant(slot, link)
+	local A = Find.A
+	local lines, got = {}, false
+	local enchType = Enum and Enum.TooltipDataLineType and Enum.TooltipDataLineType.ItemEnchantmentPermanent
+	if C_TooltipInfo and C_TooltipInfo.GetInventoryItem then
+		local ok, data = pcall(C_TooltipInfo.GetInventoryItem, "player", slot)
+		if ok and type(data) == "table" and type(data.lines) == "table" then
+			got = true
+			for i, l in ipairs(data.lines) do
+				local c = type(l) == "table" and l.leftColor
+				lines[i] = { leftText = l.leftText, type = l.type, leftColor = type(c) == "table" and { r = c.r, g = c.g, b = c.b } or nil }
+			end
+		end
+	end
+	if not got then
+		local tip = Find.ausrScanTip
+		if not tip then
+			tip = CreateFrame("GameTooltip", "SarevocSoftGuiderScanTip", nil, "GameTooltipTemplate")
+			Find.ausrScanTip = tip
+		end
+		tip:SetOwner(WorldFrame, "ANCHOR_NONE")
+		tip:SetInventoryItem("player", slot)
+		for i = 1, tip:NumLines() do
+			local fs = _G["SarevocSoftGuiderScanTipTextLeft" .. i]
+			if fs then
+				local r, g, b = fs:GetTextColor()
+				lines[i] = { leftText = fs:GetText(), leftColor = { r = r, g = g, b = b } }
+			end
+		end
+	end
+	local text = A.enchantFromLines(lines, enchType, A.enchantId(link))
+	local kind
+	if slot == 17 or slot == 18 then
+		local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+		local okI, _, _, _, equipLoc, _, classID, subID = pcall(fn, link)
+		if okI then
+			if slot == 17 and equipLoc == "INVTYPE_SHIELD" then kind = "shield"
+			elseif slot == 17 and classID == 2 then kind = "weapon"
+			elseif slot == 18 and classID == 2 and (subID == 2 or subID == 3 or subID == 18) then kind = "scope" end
+		end
+	end
+	return text, A.enchantState(slot, text, kind)
+end
+
+-- Getragene Teile: { [Platz] = { link, name, ench, enchState } }.
 function Find.ausrEquipped()
 	local eq = {}
 	for _, s in ipairs(Find.A.SLOTS) do
 		local ok, link = pcall(GetInventoryItemLink, "player", s[1])
 		if ok and link then
 			local okI, name = pcall(GetItemInfo, link)
-			eq[s[1]] = { link = link, name = (okI and name) or link }
+			local e = { link = link, name = (okI and name) or link }
+			local okE, text, state = pcall(Find.ausrEnchant, s[1], link)
+			if okE then e.ench, e.enchState = text, state end
+			eq[s[1]] = e
 		end
 	end
 	return eq
 end
 
--- Die Rechnung (laeuft in einer Coroutine): Besitz, Belohnungen, Zusammenfuehrung. Schreibt das Ergebnis erst am Ende.
+-- Gelernte Rezepte je Charakter (SarevocSoftGuiderCharDB.recipes[Zauber] = true), gelesen beim Oeffnen eines Berufs.
+function Find.recipesScan(learned)
+	local db = SarevocSoftGuiderCharDB
+	if type(db) ~= "table" then return end
+	if type(db.recipes) ~= "table" then db.recipes = {} end
+	if learned then db.recipes[learned] = true end
+	if not (C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeInfo) then return end
+	local ok, ids = pcall(C_TradeSkillUI.GetAllRecipeIDs)
+	if not (ok and type(ids) == "table") then return end
+	for _, id in ipairs(ids) do
+		local okR, info = pcall(C_TradeSkillUI.GetRecipeInfo, id)
+		if okR and type(info) == "table" and info.learned then db.recipes[id] = true end
+	end
+end
+
+function Find.recipesInit()
+	if Find.recipeFrame then return end
+	local f = CreateFrame("Frame")
+	Find.recipeFrame = f
+	f:SetScript("OnEvent", function(_, event, arg)
+		pcall(Find.recipesScan, event == "NEW_RECIPE_LEARNED" and tonumber(arg) or nil)
+	end)
+	for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "NEW_RECIPE_LEARNED" }) do
+		pcall(f.RegisterEvent, f, e)
+	end
+end
+
+function Find.knownRecipe(spell)
+	local db = SarevocSoftGuiderCharDB
+	if type(db) == "table" and type(db.recipes) == "table" and db.recipes[spell] then return true end
+	if IsPlayerSpell then
+		local ok, r = pcall(IsPlayerSpell, spell)
+		return ok and r and true or false
+	end
+	return false
+end
+
+-- Vorschlaege ueber Questbelohnungen hinaus: Teile aus Polestars Codex mit Stufe von Stufe-12 bis Stufe+3, die ein Upgrade
+-- sind und eine annehmbare Quelle haben (Beute ab 5 %, Haendler, bekanntes Rezept).
+Find.AUSR_AHEAD = 3
+Find.AUSR_BEHIND = 12
+Find.AUSR_TOP = 6 -- je Platz so viele Kandidaten bekommen eine Quellensuche
+Find.AUSR_SKIP_INV = { [4] = true, [18] = true, [19] = true, [24] = true, [27] = true } -- Hemd, Tasche, Wappenrock, Munition, Koecher
+
+-- Fuehrt fn in einer eigenen Coroutine aus und reicht deren Abgaben nach aussen weiter: ein Fehler darin bricht nur fn ab.
+function Find.ausrSub(fn)
+	local co = coroutine.create(fn)
+	while true do
+		local ok = coroutine.resume(co)
+		if not ok or coroutine.status(co) == "dead" then return ok end
+		coroutine.yield()
+	end
+end
+
+-- Kandidaten der Stufe (im Speicher gemerkt je Stufe); gibt etwa alle 300 Pruefungen ab. Nur in einer Coroutine rufen.
+function Find.ausrCand(ns, DB, level)
+	local st = Find.ausr
+	if st.cand and st.cand.level == level then return st.cand.ids end
+	local C = ns.Codex
+	if not (C and C.Each and DB.Get) then return {} end
+	if C.IsLoaded and not C.IsLoaded() and C.Load and not InCombatLockdown() then pcall(C.Load) end
+	if C.IsLoaded and not C.IsLoaded() then return {} end
+	local all = {}
+	pcall(C.Each, "item", function(id, _, quality, status)
+		if (quality or 0) >= 2 and status ~= "retired" then all[#all + 1] = id end
+	end)
+	local ids, n = {}, 0
+	local lo, hi = level - Find.AUSR_BEHIND, level + Find.AUSR_AHEAD
+	for _, id in ipairs(all) do
+		n = n + 1
+		if n % 300 == 0 then coroutine.yield() end
+		local okG, rec = pcall(DB.Get, id)
+		if okG and type(rec) == "table" and (rec.inv or 0) > 0 and not Find.AUSR_SKIP_INV[rec.inv] then
+			local req = rec.req or 0
+			if req >= lo and req <= hi then ids[#ids + 1] = id end
+		end
+	end
+	st.cand = { level = level, ids = ids }
+	return ids
+end
+
+-- Sucht die Vorschlaege und haengt sie an extra; acc.pending meldet noch ladende Gegenstandsdaten.
+function Find.ausrSuggest(ns, G, DB, ownedIds, extra, tick, acc)
+	local A, Lk, C = Find.A, ns.Lookup, ns.Codex
+	if not (Lk and Lk.Sources and C and C.Each and DB.Get) then return end
+	local level = UnitLevel("player") or 1
+	local per = {}
+	for _, id in ipairs(Find.ausrCand(ns, DB, level)) do
+		if not ownedIds[id] then
+			tick()
+			local r, pend = Find.reward(G, id)
+			if pend then acc.pending = true end
+			if r and r.slot then
+				local list = per[r.slot] or {}
+				per[r.slot] = list
+				list[#list + 1] = { slot = r.slot, delta = r.delta, pct = r.pct, empty = r.empty, item = id }
+				table.sort(list, A.better)
+				while #list > Find.AUSR_TOP do list[#list] = nil end
+			end
+		end
+	end
+	for _, list in pairs(per) do
+		for _, c in ipairs(list) do
+			tick()
+			local okS, rows = pcall(Lk.Sources, "item", c.item, true)
+			if okS and type(rows) == "table" then
+				for _, row in ipairs(rows) do
+					local kind = A.acceptSource(row, Find.knownRecipe)
+					if kind then
+						local place = row.zone
+						if row.instance and C.Instance then
+							local okI, inst = pcall(C.Instance, row.instance)
+							if okI and type(inst) == "table" and inst.name then place = inst.name end
+						end
+						local okR, rec = pcall(DB.Get, c.item)
+						c.kind, c.npc, c.place, c.prof = kind, row.label, place, row.label
+						c.chance, c.price = row.chance, row.price
+						c.limited = type(row.src) == "table" and row.src.limited and true or false
+						c.req = okR and type(rec) == "table" and rec.req or nil
+						extra[#extra + 1] = c
+						break
+					end
+				end
+			end
+		end
+	end
+end
+
+-- Die Rechnung (laeuft in einer Coroutine): Besitz, Belohnungen, Vorschlaege, Zusammenfuehrung. Schreibt das Ergebnis erst am Ende.
 function Find.ausrWork(st)
 	local A = Find.A
-	local owned, rewards, pending = {}, {}, false
+	local owned, rewards, extra, pending = {}, {}, {}, false
 	local n = 0
 	local function tick()
 		n = n + 1
@@ -5755,9 +5932,29 @@ function Find.ausrWork(st)
 			local _, pend = Find.scanGear(ns, G, DB, rewards, tick)
 			if pend then pending = true end
 		end
+		-- Questbelohnungen werden Vorschlaege der Art "quest": Gebiet der Quest und Stufe des Teils dazu.
+		local zones = {}
+		for _, r in ipairs(rewards) do
+			r.kind = "quest"
+			if zones[r.quest] == nil then
+				local okQ, q = pcall(DB.Quest, r.quest)
+				zones[r.quest] = okQ and type(q) == "table" and q.zoneName or false
+			end
+			r.zone = zones[r.quest] or nil
+			if DB.Get then
+				local okG, rec = pcall(DB.Get, r.item)
+				if okG and type(rec) == "table" then r.req = rec.req end
+			end
+		end
+		-- Weitere Vorschlaege: Beute, Haendler, Handwerk. Ein Fehler darin laesst den Rest der Tabelle stehen.
+		local ownedIds = {}
+		for _, o in ipairs(owned) do ownedIds[o.id] = true end
+		local acc = { pending = false }
+		Find.ausrSub(function() Find.ausrSuggest(ns, G, DB, ownedIds, extra, tick, acc) end)
+		if acc.pending then pending = true end
 	end
 	local okK, rec2 = pcall(Find.stockRec)
-	st.next = { rows = A.merge(equipped, owned, rewards), pending = pending, noGear = noGear,
+	st.next = { rows = A.merge(equipped, owned, rewards, extra), pending = pending, noGear = noGear,
 		bankSeen = okK and rec2.bankTime ~= nil or false }
 end
 
@@ -5825,6 +6022,16 @@ function Find.ausrInit()
 			if Find.ausr.waitCombat then Find.ausrRequest(0) end
 		elseif event == "PLAYER_ENTERING_WORLD" then
 			Find.ausrRequest(10)
+		elseif event == "UNIT_INVENTORY_CHANGED" then
+			-- Verzauberung und Getragenes im offenen Fenster sofort nachziehen, hoechstens alle 0.5 Sekunden.
+			local st = Find.ausr
+			if Find.ausrWin and Find.ausrWin:IsShown() and not st.fillTimer then
+				st.fillTimer = true
+				C_Timer.After(0.5, function()
+					st.fillTimer = nil
+					pcall(Find.ausrFill)
+				end)
+			end
 		elseif event == "BANKFRAME_CLOSED" or event == "PLAYER_EQUIPMENT_CHANGED" then
 			Find.ausrRequest(1)
 		else
@@ -5835,49 +6042,76 @@ function Find.ausrInit()
 		"QUEST_TURNED_IN", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED" }) do
 		pcall(f.RegisterEvent, f, e)
 	end
+	pcall(f.RegisterUnitEvent, f, "UNIT_INVENTORY_CHANGED", "player")
+	pcall(Find.recipesInit)
 	Find.ausrRequest(10)
 end
 
--- Zeile der Tabelle: nur Text und Verweise.
-function Find.ausrCells(row)
+-- Zeile der Tabelle: nur Text und Verweise. Je Zelle zwei Zeilen (1, 2), dazu Verweis; rw zusaetzlich Gewinn.
+function Find.ausrCells(row, level)
 	local A = Find.A
 	local grey = "|cff808080"
-	local c = { eq = grey .. "leer|r", ow = grey .. "-|r", rw = grey .. "-|r" }
-	if row.equipped then c.eq, c.eqLink = row.equipped.link, row.equipped.link end
+	local c = { eq1 = grey .. "leer|r", eq2 = "", ow1 = grey .. "-|r", ow2 = "", rw1 = grey .. "-|r", rw2 = "", gain = "" }
+	local e = row.equipped
+	if e then
+		c.eq1, c.eqLink = e.link, e.link
+		if e.ench then
+			c.eq2 = "|cff9a9a9aVerzaubert:|r |cff4cff4c" .. e.ench .. "|r"
+		elseif e.enchState == "none" then
+			c.eq2 = "|cff9a9a9anicht verzaubert|r"
+		end
+	end
 	local o, r = row.owned, row.reward
 	if o then
-		c.ow = Find.itemText(o.id) .. " " .. A.gain(o) .. " (" .. tostring(o.where) .. ")"
-		c.owLink = "item:" .. o.id
+		c.ow1, c.owLink = Find.itemText(o.id), "item:" .. o.id
+		c.ow2 = tostring(o.where) .. " " .. A.gain(o)
 	end
 	if r then
-		c.rw = Find.itemText(r.item) .. " " .. A.gain(r) .. " - " .. tostring(r.title or ("#" .. tostring(r.quest)))
-		c.rwLink = "item:" .. r.item
+		c.rw1, c.rwLink = Find.itemText(r.item), "item:" .. r.item
+		if r.req and level and r.req > level then c.rw1 = c.rw1 .. " |cff9a9a9a(ab Stufe " .. r.req .. ")|r" end
+		c.rw2 = A.sourceLine(r)
+		c.gain = A.gain(r)
 	end
 	return c
 end
 
 function Find.ausrRowClick(row)
 	local r = row and row.reward
-	if not (r and r.quest) then return end
+	if not (r and r.kind == "quest" and r.quest) then return end
 	local ns = Find.ready()
 	if not ns then return end
 	local gid, err = Find.open(ns, "quest", r.quest)
 	if not gid then Find.fail(err, "Quest-Führung") end
 end
 
+-- Tooltip einer Zelle: das Teil; bei der Vorschlagszelle danach alle Vorschlaege des Platzes mit Gewinn und Fundort.
 function Find.ausrHover(self)
-	if not self.link then return end
+	local A = Find.A
+	local alts = self.alts
+	if not self.link and not (alts and #alts > 0) then return end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	if pcall(GameTooltip.SetHyperlink, GameTooltip, self.link) then GameTooltip:Show() else GameTooltip:Hide() end
+	local shown = self.link and pcall(GameTooltip.SetHyperlink, GameTooltip, self.link)
+	if not shown then GameTooltip:ClearLines() end
+	if alts and #alts > 0 then
+		if shown then GameTooltip:AddLine(" ") end
+		GameTooltip:AddLine("Vorschläge für " .. tostring(self.label), 1, 0.82, 0)
+		for _, a in ipairs(alts) do
+			GameTooltip:AddDoubleLine(Find.itemText(a.item), A.gain(a), 1, 1, 1, 0.3, 1, 0.3)
+			GameTooltip:AddLine(A.sourceLine(a), 1, 1, 1)
+		end
+	end
+	GameTooltip:Show()
 end
 
-Find.AUSR_X = { 8, 88, 288, 528 } -- linke Kante der vier Spalten
-Find.AUSR_W = { 76, 194, 234, 296 }
+Find.AUSR_X = { 6, 78, 364, 570, 966 } -- linke Kante der fuenf Spalten
+Find.AUSR_W = { 66, 280, 200, 390, 120 }
+Find.AUSR_ROW = 34
 
 function Find.ausrBuild()
 	if Find.ausrWin then return Find.ausrWin end
+	local RH = Find.AUSR_ROW
 	local f = CreateFrame("Frame", "SarevocSoftGuiderAusruestung", UIParent, "BasicFrameTemplateWithInset")
-	f:SetSize(850, 46 + #Find.A.SLOTS * 24 + 62)
+	f:SetSize(1120, 60 + #Find.A.SLOTS * RH + 62)
 	f:SetPoint("CENTER")
 	f:SetFrameStrata("DIALOG")
 	f:SetClampedToScreen(true)
@@ -5890,32 +6124,47 @@ function Find.ausrBuild()
 	local title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	title:SetPoint("TOP", 0, -5)
 	title:SetText("Ausrüstung")
-	local heads = { "Platz", "Getragen", "Besser im Besitz", "Beste Questbelohnung" }
+	f.info = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	f.info:SetPoint("TOPLEFT", 14, -27)
+	f.info:SetWidth(1090)
+	f.info:SetJustifyH("LEFT")
+	local heads = { "Platz", "Getragen und Verzauberung", "Besser im Besitz", "Vorschlag und Fundort", "Gewinn" }
 	for i, h in ipairs(heads) do
 		local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		fs:SetPoint("TOPLEFT", 14 + Find.AUSR_X[i], -30)
+		fs:SetPoint("TOPLEFT", 14 + Find.AUSR_X[i], -44)
+		fs:SetWidth(Find.AUSR_W[i])
+		fs:SetJustifyH(i == 5 and "RIGHT" or "LEFT")
 		fs:SetText(h)
 	end
 	f.rows = {}
 	for i = 1, #Find.A.SLOTS do
 		local r = CreateFrame("Button", nil, f)
-		r:SetSize(822, 24)
-		r:SetPoint("TOPLEFT", 14, -46 - (i - 1) * 24)
+		r:SetSize(1092, RH)
+		r:SetPoint("TOPLEFT", 14, -60 - (i - 1) * RH)
 		r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 		r:SetScript("OnClick", function(self) Find.ausrRowClick(self.data) end)
 		r.slotText = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 		r.slotText:SetPoint("LEFT", Find.AUSR_X[1], 0)
 		r.slotText:SetWidth(Find.AUSR_W[1])
 		r.slotText:SetJustifyH("LEFT")
+		r.gain = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		r.gain:SetPoint("LEFT", Find.AUSR_X[5], 0)
+		r.gain:SetWidth(Find.AUSR_W[5])
+		r.gain:SetJustifyH("RIGHT")
 		r.cell = {}
 		for k = 1, 3 do
 			local c = CreateFrame("Button", nil, r)
-			c:SetSize(Find.AUSR_W[k + 1], 24)
+			c:SetSize(Find.AUSR_W[k + 1], RH)
 			c:SetPoint("LEFT", Find.AUSR_X[k + 1], 0)
-			c.text = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-			c.text:SetAllPoints()
-			c.text:SetJustifyH("LEFT")
-			if c.text.SetWordWrap then c.text:SetWordWrap(false) end
+			c.t1 = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+			c.t1:SetPoint("TOPLEFT", 0, -3)
+			c.t1:SetWidth(Find.AUSR_W[k + 1])
+			c.t1:SetJustifyH("LEFT")
+			c.t2 = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+			c.t2:SetPoint("TOPLEFT", 0, -17)
+			c.t2:SetWidth(Find.AUSR_W[k + 1])
+			c.t2:SetJustifyH("LEFT")
+			if c.t1.SetWordWrap then c.t1:SetWordWrap(false); c.t2:SetWordWrap(false) end
 			c:SetScript("OnEnter", Find.ausrHover)
 			c:SetScript("OnLeave", GameTooltip_Hide)
 			c:SetScript("OnClick", function(self) Find.ausrRowClick(self:GetParent().data) end)
@@ -5925,11 +6174,11 @@ function Find.ausrBuild()
 	end
 	f.status = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	f.status:SetPoint("BOTTOMLEFT", 14, 28)
-	f.status:SetWidth(820)
+	f.status:SetWidth(1090)
 	f.status:SetJustifyH("LEFT")
 	f.bank = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	f.bank:SetPoint("BOTTOMLEFT", 14, 12)
-	f.bank:SetWidth(820)
+	f.bank:SetWidth(1090)
 	f.bank:SetJustifyH("LEFT")
 	f:SetScript("OnShow", function()
 		local st = Find.ausr
@@ -5940,23 +6189,36 @@ function Find.ausrBuild()
 	return f
 end
 
--- Tabelle fuellen: mit dem letzten Ergebnis, bis es eins gibt nur mit den getragenen Teilen.
+-- Tabelle fuellen: mit dem letzten Ergebnis, bis es eins gibt nur mit den getragenen Teilen. Die Spalte "Getragen" kommt
+-- bei jedem Fuellen frisch aus dem Spiel, damit eine neue Verzauberung sofort erscheint.
 function Find.ausrFill()
 	local f = Find.ausrWin
 	if not (f and f:IsShown()) then return end
 	local st = Find.ausr
-	local rows = st.rows or Find.A.merge(Find.ausrEquipped(), {}, {})
+	local eq = Find.ausrEquipped()
+	local rows = st.rows or Find.A.merge(eq, {}, {})
+	local level = UnitLevel("player") or 1
+	local okC, class = pcall(UnitClass, "player")
+	f.info:SetText("Stufe " .. level .. " - " .. tostring(okC and class or "?") .. " - Vorschläge bis Stufe "
+		.. (level + Find.AUSR_AHEAD) .. " - Beute ab " .. Find.A.MIN_CHANCE .. " % Chance")
 	for i, r in ipairs(f.rows) do
 		local d = rows[i]
 		r.data = d
 		if d then
-			local c = Find.ausrCells(d)
+			d.equipped = eq[d.slot]
+			local c = Find.ausrCells(d, level)
 			r.slotText:SetText(d.label)
-			local texts, links = { c.eq, c.ow, c.rw }, { c.eqLink, c.owLink, c.rwLink }
+			local t1, t2 = { c.eq1, c.ow1, c.rw1 }, { c.eq2, c.ow2, c.rw2 }
+			local links = { c.eqLink, c.owLink, c.rwLink }
 			for k = 1, 3 do
-				r.cell[k].text:SetText(texts[k])
-				r.cell[k].link = links[k]
+				local cell = r.cell[k]
+				cell.t1:SetText(t1[k])
+				cell.t2:SetText(t2[k])
+				cell.link = links[k]
+				cell.alts = k == 3 and d.alts or nil
+				cell.label = d.label
 			end
+			r.gain:SetText(c.gain)
 			r:Show()
 		else
 			r:Hide()
