@@ -6134,6 +6134,7 @@ function Find.ausrCells(row, level, bagKits)
 		else
 			c.eqMiss = A.missing(row.slot, e, SarevocSoftGuiderCharDB and SarevocSoftGuiderCharDB.recipeNames or {}, bagKits or {})
 			if not c.eqMiss and e.enchState == "none" then c.eq2 = "|cff9a9a9anicht verzaubert|r" end
+			if c.eqMiss or e.enchState == "none" then c.enchOpen = true end -- zaehlt in der Zusammenfassung als "noch nicht"
 		end
 	end
 	local o, r = row.owned, row.reward
@@ -6208,6 +6209,11 @@ function Find.ausrBuild()
 	f.info:SetPoint("TOPLEFT", 14, -27)
 	f.info:SetWidth(1090)
 	f.info:SetJustifyH("LEFT")
+	f.ench = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall") -- Zusammenfassung der Verzauberungen, rechts neben f.info
+	f.ench:SetPoint("TOPLEFT", 14, -27)
+	f.ench:SetJustifyH("LEFT")
+	if f.ench.SetWordWrap then f.ench:SetWordWrap(false) end
+	f.ench:Hide()
 	local heads = { "Platz", "Getragen und Verzauberung", "Besser im Besitz", "Vorschlag und Fundort", "Gewinn" }
 	for i, h in ipairs(heads) do
 		local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -6313,12 +6319,15 @@ function Find.ausrFill()
 	local okC, class = pcall(UnitClass, "player")
 	f.info:SetText("Stufe " .. level .. " - " .. tostring(okC and class or "?") .. " - Vorschläge bis Stufe "
 		.. (level + Find.AUSR_AHEAD) .. " - Beute ab " .. Find.A.MIN_CHANCE .. " % Chance")
+	local counted = {}
 	for i, r in ipairs(f.rows) do
 		local d = rows[i]
 		r.data = d
 		if d then
 			d.equipped = eq[d.slot]
 			local c = Find.ausrCells(d, level, bagKits)
+			if c.eqEnch then counted[#counted + 1] = { label = d.label, state = "done" }
+			elseif c.enchOpen then counted[#counted + 1] = { label = d.label, state = "open" } end
 			r.slotText:SetText(d.label)
 			local t1, t2 = { c.eq1, c.ow1, c.rw1 }, { c.eq2, c.ow2, c.rw2 }
 			local links = { c.eqLink, c.owLink, c.rwLink }
@@ -6336,6 +6345,19 @@ function Find.ausrFill()
 		else
 			r:Hide()
 		end
+	end
+	local sum = Find.A.enchSummary(counted)
+	if sum then
+		local okW, w = pcall(f.info.GetStringWidth, f.info)
+		local x = 14 + (okW and tonumber(w) or 0) + 24
+		f.ench:ClearAllPoints()
+		f.ench:SetPoint("TOPLEFT", x, -27)
+		f.ench:SetWidth(math.max(50, 1104 - x))
+		f.ench:SetText(sum)
+		f.ench:Show()
+	else
+		f.ench:SetText("")
+		f.ench:Hide()
 	end
 	local msg
 	if st.running then msg = "Rechnet im Hintergrund ..."

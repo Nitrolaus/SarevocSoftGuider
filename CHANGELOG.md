@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.19.1 - 2026-12-19
+- Fenster "Ausrüstung": Oben in der Infozeile steht jetzt, etwa 24 Pixel rechts neben "Stufe ... Chance", eine Zusammenfassung der Verzauberungen: "Alle 8 Teile sind verzaubert" (grün) oder "7 Teile verzaubert, 1 noch nicht: Rücken" (golden und orange, mit den Plätzen). Gezählt werden die getragenen Teile, die verzaubert sind (Verzauberung oder Rüstungsset) oder noch nicht (Melder oder graues "nicht verzaubert"); alle anderen Plätze zählen nicht. Gibt es nichts zu zählen, bleibt die Zeile leer.
+- Technik: Ausruestung.lua bekommt enchSummary; ausrCells setzt enchOpen; ausrBuild legt f.ench an (kein Umbruch), ausrFill füllt es. Der Weg ausrEquipped, merge, ausrCells und recipesScan wurde mit gespielten Daten durchgeprüft: Es gingen keine Felder verloren. Kein neues Top-Level-local.
+
 ## 1.19.0 - 2026-12-19
 - Fenster "Ausrüstung", Spalte "Getragen und Verzauberung": Ist die Verzauberung eines getragenen Teils ein Rüstungsset aus der Lederverarbeitung (Brust, Beine, Füße, Hände; erkannt an der Verzauberungsnummer oder an einem Rüstungsbonus von 8, 16, 24, 32 oder 40 im Text), steht davor golden und fett "Rüstungsset:" statt "Verzaubert:".
 - Neu, Melder: Fehlt einem getragenen Teil die Verzauberung und lässt sie sich leicht nachholen, zeigt Zeile 2 ein Berufssymbol (14 Pixel) und einen orangen fetten Text: "Rüstungsset fehlt - <Name> in der Tasche", "Verzauberung fehlt - kannst du selbst" (du kennst ein passendes Rezept) oder "Rüstungsset fehlt - kannst du herstellen" (du kennst ein Rezept für ein Rüstungsset). Das Daraufzeigen nennt unter "Leicht zu machen:" bis zu acht Möglichkeiten. Statt des Melders bleibt das graue "nicht verzaubert" nur stehen, wenn nichts leicht zu machen ist. Materialien werden nicht geprüft.

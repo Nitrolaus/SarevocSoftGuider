@@ -291,6 +291,26 @@ function A.missing(slot, info, recipeNames, bagKits)
 	return out
 end
 
+-- Zusammenfassung der Verzauberungen: list = { { label, state = "done" | "open" } } -> gefaerbter Text oder nil.
+function A.enchSummary(list)
+	local done, open = 0, {}
+	for _, e in ipairs(list or {}) do
+		if e.state == "done" then done = done + 1
+		elseif e.state == "open" then open[#open + 1] = tostring(e.label) end
+	end
+	local total = done + #open
+	if total == 0 then return nil end
+	if #open == 0 then
+		if total >= 2 then return "|cff4cff4cAlle " .. total .. " Teile sind verzaubert|r" end
+		return "|cff4cff4c1 Teil verzaubert|r"
+	end
+	local names
+	if #open == 1 then names = open[1]
+	else names = table.concat(open, ", ", 1, #open - 1) .. " und " .. open[#open] end
+	return "|cffffd100" .. done .. " " .. (done == 1 and "Teil" or "Teile") .. " verzaubert|r" .. ", "
+		.. "|cffff9f43" .. #open .. " noch nicht: " .. names .. "|r"
+end
+
 -- Kupfer als "2g 10s", "45s", "12k", "1g" (hoechstens zwei Einheiten, die groessten).
 function A.coins(copper)
 	copper = math.floor(num(copper))
