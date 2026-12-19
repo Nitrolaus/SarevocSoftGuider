@@ -3365,6 +3365,7 @@ end
 function Find.beuteInit()
 	if Find.B and Find.B.init then
 		Find.B.CLOTH = Find.CLOTH
+		Find.B.profs = function() return Find.craftProfs(Find.rank) end
 		Find.B.init(Find.mobData)
 	end
 end

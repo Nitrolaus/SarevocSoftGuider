@@ -103,29 +103,106 @@ end
 -- Stoffgegenstaende (Find.CLOTH wird von Find.beuteInit hier eingesetzt); ohne Eintrag leer
 B.CLOTH = {}
 B.RARE = 0.1 -- Chancen darunter werden nicht einzeln gelistet, nur gezaehlt
+-- Seide, die zur Schneiderei gehoert, aber nicht in Find.CLOTH steht
+B.SILK = { [3182] = true, [4337] = true, [10285] = true, [14227] = true, [14256] = true }
+-- Rohe Kochzutaten, die Gegner fallen lassen (nur Nummern aus den Beutetabellen von MobData.lua)
+B.COOK = {
+	[723] = true, [729] = true, [750] = true, [769] = true, [1015] = true, [1080] = true, [1081] = true, [2672] = true, [2673] = true, [2674] = true, [2677] = true, [2886] = true,
+	[2924] = true, [3173] = true, [3667] = true, [3712] = true, [3730] = true, [3731] = true, [4603] = true, [4655] = true, [4739] = true, [5465] = true, [5467] = true, [5468] = true,
+	[5469] = true, [5470] = true, [5471] = true, [5503] = true, [5504] = true, [6289] = true, [6303] = true, [6308] = true, [6317] = true, [6361] = true, [6362] = true, [7974] = true,
+	[8959] = true, [12037] = true, [12184] = true, [12202] = true, [12203] = true, [12204] = true, [12205] = true, [12206] = true, [12207] = true, [12208] = true, [12223] = true, [12237] = true,
+	[12622] = true, [12623] = true, [12733] = true, [13853] = true, [15924] = true, [20424] = true
+}
+-- Lederverarbeitungs-Material, das Gegner fallen lassen (keine Haeute-Erzeugnisse)
+B.LWDROP = {
+	[5784] = true, [5785] = true, [6470] = true, [6471] = true, [7392] = true, [15412] = true, [15414] = true, [15415] = true, [15416] = true
+}
 
--- Zeilen fuer das Fenster: { kind = "item", id, pct, quest, prof } und { kind = "head", text, prof }.
--- Reihenfolge: Kuerschnern, Stoff (aus den Zeilen herausgenommen, nie doppelt), dann "Weitere Beute:" und der Rest;
--- ohne Berufsbloecke beginnt die Liste gleich mit den Drops. prof markiert die Zeilen der beiden Berufsbloecke.
-function B.lines(model)
-	local out, cloth, rest, skin, rare = {}, {}, {}, {}, 0
+-- Symbole der Berufe (Spieltexturen, nur Pfade) und die Reihenfolge der Bloecke, die Materialien haben
+B.ICON = {
+	[197] = "Interface\\Icons\\Trade_Tailoring", [165] = "Interface\\Icons\\Trade_LeatherWorking",
+	[171] = "Interface\\Icons\\Trade_Alchemy", [164] = "Interface\\Icons\\Trade_BlackSmithing",
+	[202] = "Interface\\Icons\\Trade_Engineering", [333] = "Interface\\Icons\\Trade_Engraving",
+	[182] = "Interface\\Icons\\Trade_Herbalism", [186] = "Interface\\Icons\\Trade_Mining",
+	[393] = "Interface\\Icons\\INV_Misc_Pelt_Wolf_01", [185] = "Interface\\Icons\\INV_Misc_Food_15",
+	[129] = "Interface\\Icons\\Spell_Holy_SealOfSacrifice", [356] = "Interface\\Icons\\Trade_Fishing",
+}
+B.BLOCKS = { { 197, "Schneiderei" }, { 165, "Lederverarbeitung" }, { 393, "Kürschnerei" }, { 185, "Kochen" }, { 129, "Erste Hilfe" } }
+
+-- Gehoert der Gegenstand (id) zur Berufslinie line? skin: Haeute des Gegners (Satz der Nummern).
+local function claims(line, id, skin)
+	if line == 393 then return skin[id] == true end
+	if line == 197 then return B.CLOTH[id] == true or B.SILK[id] == true end
+	if line == 129 then return B.CLOTH[id] == true end
+	if line == 185 then return B.COOK[id] == true end
+	if line == 165 then return B.LWDROP[id] == true end
+	return false
+end
+
+-- Standardbesitzer eines Gegenstands, den kein eigener Beruf nimmt
+local function defaultLine(id, skin)
+	if skin[id] then return 393 end
+	if B.CLOTH[id] or B.SILK[id] then return 197 end
+	if B.COOK[id] then return 185 end
+	if B.LWDROP[id] then return 165 end
+	return nil
+end
+
+-- Zeilen fuer das Fenster: { kind = "prof", line, text, own, icon }, { kind = "item", id, pct, quest, prof, own },
+-- { kind = "line" } (duenne Linie), { kind = "head", text } ("Weitere Beute:") und { kind = "note", text }.
+-- profs: Berufe des Charakters { { line, name } } in Reihenfolge von Find.CRAFT_LINES (nil oder leer erlaubt).
+-- Erst die eigenen Berufsbloecke, dann die Bloecke der Berufe, die der Charakter nicht hat (own = false), dann die Linie,
+-- dann "Weitere Beute:" mit dem Rest. Jeder Gegenstand steht einmal; Questgegenstaende nie in einem Berufsblock.
+function B.lines(model, profs)
+	local out, rest, rare = {}, {}, 0
+	local skinAll, skinSet, pool = {}, {}, {}
 	for _, r in ipairs(model.skin) do
-		if r.pct < B.RARE then rare = rare + 1 else skin[#skin + 1] = r end
+		if r.pct < B.RARE then rare = rare + 1 else skinAll[#skinAll + 1] = r; skinSet[r.id] = true end
 	end
 	for _, r in ipairs(model.rows) do
-		if r.pct < B.RARE then rare = rare + 1
-		elseif B.CLOTH[r.id] and not r.quest then cloth[#cloth + 1] = r
-		else rest[#rest + 1] = r end
+		if r.pct < B.RARE then rare = rare + 1 else pool[#pool + 1] = r end
 	end
-	if #skin > 0 then
-		out[#out + 1] = { kind = "head", text = "Kürschnern:", prof = true }
-		for _, r in ipairs(skin) do out[#out + 1] = { kind = "item", id = r.id, pct = r.pct, quest = false, prof = true } end
+	local taken = {}
+	local function block(line, name, own, assignDefault)
+		local items = {}
+		local function add(r)
+			if not taken[r.id] then taken[r.id] = true; items[#items + 1] = r end
+		end
+		if line == 393 then
+			for _, r in ipairs(skinAll) do
+				if not assignDefault or defaultLine(r.id, skinSet) == 393 then add(r) end
+			end
+		else
+			for _, r in ipairs(pool) do
+				if not r.quest and not skinSet[r.id] then
+					if assignDefault then
+						if defaultLine(r.id, skinSet) == line then add(r) end
+					elseif claims(line, r.id, skinSet) then add(r) end
+				end
+			end
+		end
+		if #items == 0 then return end
+		out[#out + 1] = { kind = "prof", line = line, text = name, own = own, icon = B.ICON[line] }
+		for _, r in ipairs(items) do
+			out[#out + 1] = { kind = "item", id = r.id, pct = r.pct, quest = false, prof = true, own = own }
+		end
 	end
-	if #cloth > 0 then
-		out[#out + 1] = { kind = "head", text = "Stoff:", prof = true }
-		for _, r in ipairs(cloth) do out[#out + 1] = { kind = "item", id = r.id, pct = r.pct, quest = false, prof = true } end
+	local have = {}
+	for _, p in ipairs(profs or {}) do
+		if type(p) == "table" and p.line then
+			have[p.line] = true
+			block(p.line, p.name or "", true, false)
+		end
 	end
-	if #out > 0 and #rest > 0 then out[#out + 1] = { kind = "head", text = "Weitere Beute:" } end
+	for _, b in ipairs(B.BLOCKS) do
+		if not have[b[1]] then block(b[1], b[2], false, true) end
+	end
+	for _, r in ipairs(pool) do
+		if not taken[r.id] then rest[#rest + 1] = r end
+	end
+	local nprof = #out
+	if nprof > 0 and (#rest > 0 or rare > 0) then out[#out + 1] = { kind = "line" } end
+	if nprof > 0 and #rest > 0 then out[#out + 1] = { kind = "head", text = "Weitere Beute:" } end
 	for _, r in ipairs(rest) do out[#out + 1] = { kind = "item", id = r.id, pct = r.pct, quest = r.quest } end
 	if rare > 0 then
 		out[#out + 1] = { kind = "note", text = "+ " .. rare .. (rare == 1 and " seltener Gegenstand" or " seltene Gegenstände") .. " unter 0.1 %" }
@@ -282,6 +359,41 @@ function B.build_window()
 		r.band:SetAllPoints(r)
 		r.band:SetColorTexture(1, 0.82, 0, 0.10)
 		r.band:Hide()
+		-- Berufskopf: Symbol 16x16 mit 1 px goldenem Rand aus eigenen Texturen, Name rechts daneben
+		r.pIcon = r:CreateTexture(nil, "ARTWORK")
+		r.pIcon:SetSize(16, 16)
+		r.pIcon:SetPoint("LEFT", 1, 0)
+		r.pIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		r.pIcon:Hide()
+		r.pEdge = {}
+		for k = 1, 4 do
+			local e = r:CreateTexture(nil, "BORDER")
+			e:SetColorTexture(1, 0.82, 0, 1)
+			if k == 1 then
+				e:SetPoint("BOTTOMLEFT", r.pIcon, "TOPLEFT", -1, 0); e:SetPoint("BOTTOMRIGHT", r.pIcon, "TOPRIGHT", 1, 0); e:SetHeight(1)
+			elseif k == 2 then
+				e:SetPoint("TOPLEFT", r.pIcon, "BOTTOMLEFT", -1, 0); e:SetPoint("TOPRIGHT", r.pIcon, "BOTTOMRIGHT", 1, 0); e:SetHeight(1)
+			elseif k == 3 then
+				e:SetPoint("TOPRIGHT", r.pIcon, "TOPLEFT", 0, 0); e:SetPoint("BOTTOMRIGHT", r.pIcon, "BOTTOMLEFT", 0, 0); e:SetWidth(1)
+			else
+				e:SetPoint("TOPLEFT", r.pIcon, "TOPRIGHT", 0, 0); e:SetPoint("BOTTOMLEFT", r.pIcon, "BOTTOMRIGHT", 0, 0); e:SetWidth(1)
+			end
+			e:Hide()
+			r.pEdge[k] = e
+		end
+		r.pname = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		r.pname:SetPoint("LEFT", r.pIcon, "RIGHT", 8, 0)
+		r.pname:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+		r.pname:SetJustifyH("LEFT")
+		if r.pname.SetWordWrap then r.pname:SetWordWrap(false) end
+		r.pname:Hide()
+		-- Trennlinie: 1 px, mittig in der Zeile
+		r.hline = r:CreateTexture(nil, "ARTWORK")
+		r.hline:SetColorTexture(1, 0.82, 0, 0.8)
+		r.hline:SetPoint("LEFT", r, "LEFT", 4, 0)
+		r.hline:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+		r.hline:SetHeight(1)
+		r.hline:Hide()
 		r:SetScript("OnEnter", rowEnter)
 		r:SetScript("OnLeave", rowLeave)
 		f.rows[i] = r
@@ -305,10 +417,35 @@ function B.fill()
 	local off = f.offset or 0
 	for i = 1, B.VISIBLE do
 		local r, l = f.rows[i], lines[off + i]
-		if r.band then if l and l.prof then r.band:Show() else r.band:Hide() end end
+		if r.band then if l and l.own and (l.prof or l.kind == "prof") then r.band:Show() else r.band:Hide() end end
+		if r.pIcon then
+			r.pIcon:Hide(); r.pname:Hide(); r.hline:Hide()
+			for _, e in ipairs(r.pEdge) do e:Hide() end
+		end
 		if not l then
 			r:Hide()
 			r.itemId = nil
+		elseif l.kind == "prof" then
+			r.itemId = nil
+			r.icon:Hide()
+			r.chance:SetText("")
+			r.text:SetText("")
+			r.pIcon:SetTexture(l.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+			r.pIcon:Show()
+			local cr, cg, cb = 0.6, 0.6, 0.6
+			if l.own then cr, cg, cb = 1, 0.82, 0 end
+			for _, e in ipairs(r.pEdge) do e:SetColorTexture(cr, cg, cb, 1); e:Show() end
+			r.pname:SetText(l.text)
+			r.pname:SetTextColor(cr, cg, cb)
+			r.pname:Show()
+			r:Show()
+		elseif l.kind == "line" then
+			r.itemId = nil
+			r.icon:Hide()
+			r.chance:SetText("")
+			r.text:SetText("")
+			r.hline:Show()
+			r:Show()
 		elseif l.kind == "note" then
 			r.itemId = nil
 			r.icon:Hide()
@@ -358,7 +495,12 @@ function B.show(id, name)
 		f.foot:SetText("")
 	else
 		f.title:SetText(B.title(name or model.name, model.lo, model.hi))
-		f.lines = B.lines(model)
+		local profs
+		if B.profs then
+			local ok, v = pcall(B.profs)
+			if ok and type(v) == "table" then profs = v end
+		end
+		f.lines = B.lines(model, profs)
 		if #f.lines == 0 then
 			f.empty:SetText(B.NODATA)
 			f.empty:Show()
