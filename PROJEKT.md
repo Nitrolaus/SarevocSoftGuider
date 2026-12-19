@@ -46,3 +46,6 @@ auf dem Forever-Client; Knopfzeile (Aufbau, Zahl der Plätze, Auswahl je Charakt
   Release-Anhang auf GitHub. Der Anhang heißt in jedem Release `SarevocSoftGuider.zip`, ohne Fassung: Der
   Download-Link oben im README zeigt auf `releases/latest/download/SarevocSoftGuider.zip` und findet ihn nur
   unter diesem Namen.
+- Beutedaten (Ju, 19.12.2026: "Über Tnny"): Die Forever-Daten kommen über Tnny's Mob Loot, nicht direkt von
+  Everloot. Bringt ein Update von Tnny's Mob Loot neue Daten, `tools\mobdaten.py` laufen lassen, die Tests
+  `ssg-mobdaten-test.py` und `ssg-beute-test.py` prüfen und als neue Fassung veröffentlichen.
