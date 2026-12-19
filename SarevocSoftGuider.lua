@@ -5780,15 +5780,44 @@ function Find.ausrBagKits()
 	return out
 end
 
+-- Lesen mit Drossel: ohne Rezeptnummer hoechstens einmal je Sekunde, mit Rezeptnummer immer.
+function Find.recipesRun(learned)
+	if not learned then
+		local okT, now = pcall(GetTime)
+		if okT and type(now) == "number" then
+			if Find.recipeLast and now - Find.recipeLast < 1 then return end
+			Find.recipeLast = now
+		end
+	end
+	pcall(Find.recipesScan, learned)
+end
+
+-- Alle zwei Sekunden: Berufsfenster offen (ProfessionsFrame, sonst TradeSkillFrame) -> lesen.
+function Find.recipesTick()
+	local fr = _G.ProfessionsFrame or _G.TradeSkillFrame
+	if not fr or not fr.IsShown then return end
+	local ok, shown = pcall(fr.IsShown, fr)
+	if ok and shown then Find.recipesRun() end
+end
+
 function Find.recipesInit()
 	if Find.recipeFrame then return end
 	local f = CreateFrame("Frame")
 	Find.recipeFrame = f
 	f:SetScript("OnEvent", function(_, event, arg)
-		pcall(Find.recipesScan, event == "NEW_RECIPE_LEARNED" and tonumber(arg) or nil)
+		local learned = event == "NEW_RECIPE_LEARNED" and tonumber(arg) or nil
+		Find.recipesRun(learned)
+		if C_Timer and C_Timer.After then
+			pcall(C_Timer.After, 0.5, function() Find.recipesRun(learned) end)
+			pcall(C_Timer.After, 2, function() Find.recipesRun(learned) end)
+		end
 	end)
-	for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "NEW_RECIPE_LEARNED" }) do
+	for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "NEW_RECIPE_LEARNED" }) do
 		pcall(f.RegisterEvent, f, e)
+	end
+	if not Find.recipeTicker and C_Timer and C_Timer.NewTicker then
+		local okK, tk = pcall(C_Timer.NewTicker, 2, Find.recipesTick)
+		if okK then Find.recipeTicker = tk end
 	end
 end
 
@@ -8846,6 +8875,7 @@ setup:SetScript("OnEvent", function(_, event, name)
 		registerSettings()
 		Find.stockInit()
 		pcall(Find.ausrInit)
+		pcall(Find.recipesInit)
 		C_Timer.After(15, startBookWatch)
 		C_Timer.After(8, Spec.notice)
 		C_Timer.After(5, function()

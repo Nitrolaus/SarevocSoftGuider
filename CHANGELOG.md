@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.19.3 - 2026-12-19
+- Rezepte werden jetzt verlässlich gemerkt: Solange ein Berufsfenster offen ist, liest der SoftGuider es alle zwei Sekunden, statt auf Signale des Spiels zu warten. Der Melder im Fenster "Ausrüstung" kennt die Verzauberungsrezepte damit, sobald das Fenster einmal offen war.
+- Technik: Find.recipesInit läuft jetzt direkt beim Anmelden (nicht mehr nur über Find.ausrInit), hört zusätzlich auf TRADE_SKILL_DATA_SOURCE_CHANGED, liest nach jedem Signal sofort und nach 0,5 und 2 Sekunden noch einmal und startet einen Zwei-Sekunden-Takt (Find.recipesTick). Ein Lesen ohne neues Rezept läuft höchstens einmal je Sekunde (Find.recipesRun). Kein neues Top-Level-local.
+
 ## 1.19.2 - 2026-12-19
 - Fenster "Ausrüstung": "nicht verzaubert" steht jetzt in Rot statt in Grau, damit ein unverzaubertes Teil sofort auffällt.
 
