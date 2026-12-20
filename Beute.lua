@@ -161,11 +161,19 @@ function B.sortKey(col, r, inf)
 	return nil
 end
 
+-- Hat der Charakter Kuerschnerei (Linie 393)? profs wie bei B.lines.
+function B.skinner(profs)
+	for _, p in ipairs(profs or {}) do
+		if type(p) == "table" and p.line == 393 then return true end
+	end
+	return false
+end
+
 -- Zeilen fuer das Fenster: { kind = "prof", line, text, own, icon }, { kind = "item", id, pct, quest, prof, own, drops, kills },
 -- { kind = "line" } (duenne Linie), { kind = "head", text } ("Weitere Beute:") und { kind = "note", text }.
 -- profs: Berufe des Charakters { { line, name } } in Reihenfolge von Find.CRAFT_LINES (nil oder leer erlaubt).
--- Erst die eigenen Berufsbloecke, dann die Bloecke der Berufe, die der Charakter nicht hat (own = false), dann die Linie,
--- dann "Weitere Beute:" mit dem Rest. Jeder Gegenstand steht einmal; Questgegenstaende nie in einem Berufsblock.
+-- Erst die eigenen Berufsbloecke (Hauptberufe, dann Kochen, Erste Hilfe, Angeln wie Find.CRAFT_LINES), dann die Linie,
+-- dann "Weitere Beute:" mit dem Rest; fremde Berufe bekommen keinen Block, Haeute ohne Kuerschnerei fehlen. Jeder Gegenstand steht einmal; Questgegenstaende nie in einem Berufsblock.
 -- opts (optional): { sort = Spaltenschluessel, desc = bool, minQuality = Zahl, typ = Untertyp, search = Text,
 -- info = function(id) -> { name, quality, subType, minLevel, price } oder nil }. Filter und Sortierung gelten in jedem Block;
 -- Gegenstaende ohne Infos bestehen jeden Filter und stehen beim Sortieren hinten. Die Berufsbloecke bleiben oben.
@@ -209,7 +217,8 @@ function B.lines(model, profs, opts)
 			return a.id < b.id
 		end)
 	end
-	for _, r in ipairs(model.skin) do
+	local skinner = B.skinner(profs)
+	for _, r in ipairs(skinner and model.skin or {}) do
 		if r.pct < B.RARE then rare = rare + 1 else skinAll[#skinAll + 1] = r; skinSet[r.id] = true end
 	end
 	for _, r in ipairs(model.rows) do
@@ -251,9 +260,8 @@ function B.lines(model, profs, opts)
 			block(p.line, p.name or "", true, false)
 		end
 	end
-	for _, b in ipairs(B.BLOCKS) do
-		if not have[b[1]] then block(b[1], b[2], false, true) end
-	end
+	-- Seit 1.23.0 keine Bloecke fuer Berufe, die der Charakter nicht hat (Ju: "brauche ich ledersachen nicht zu sehen"):
+	-- deren Material steht unter "Weitere Beute", Haeute ohne Kuerschnerei gar nicht (die gibt es nur beim Kuerschnen).
 	for _, r in ipairs(pool) do
 		if not taken[r.id] then
 			if passes(r) then rest[#rest + 1] = r end
@@ -661,6 +669,13 @@ function B.refresh()
 		f.empty:Show()
 		B.fill()
 		return
+	end
+	-- Ohne Kuerschnerei zaehlen die Haeute nirgends mit (Typen, Zahl, Wert je Kill)
+	if not B.skinner(B.profsList) and #model.skin > 0 then
+		local m = {}
+		for k, v in pairs(model) do m[k] = v end
+		m.skin = {}
+		model = m
 	end
 	f.types = B.types(model, f.infoFn)
 	local lines = B.lines(model, B.profsList, { sort = st.sort, desc = st.desc, minQuality = st.minQuality, typ = st.typ,

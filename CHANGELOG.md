@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.23.0 - 2026-12-20
+- Beute-Fenster: Oben stehen nur noch die Blöcke deiner eigenen Berufe, erst die Hauptberufe, dann Kochen, Erste Hilfe und Angeln. Die grauen Blöcke für Berufe, die du nicht hast, sind weg; deren Material steht jetzt ohne eigenen Block unter "Weitere Beute". Wer etwa Schneiderei, Verzauberkunst und Kochen hat, sieht oben Schneiderei und Kochen; wer Kürschnerei und Lederverarbeitung hat, sieht Kürschnerei und Lederverarbeitung oben.
+- Beute-Fenster: Häute, die es nur beim Kürschnern gibt, erscheinen nur noch mit Kürschnerei. Ohne Kürschnerei zählen sie auch nicht in "zeige N von M", im Wert je Kill, in der Zeile für Seltenes und im Typ-Filter.
+- Technik: `B.skinner(profs)`; `B.lines` legt keine Blöcke mehr für fremde Berufe an (`B.BLOCKS` bleibt als Liste stehen, wird aber nicht mehr benutzt); `B.refresh` rechnet ohne Kürschnerei mit einer Kopie des Modells ohne Häute. Kein neues Top-Level-local, keine neuen Dateien.
+- Update: Die TOC ändert sich nur in der Versionszeile, ein /reload reicht.
+
 ## 1.22.0 - 2026-12-20
 - Knopfzeile: Neuer letzter Knopf, ein rotes X ("Auswahl aus"). Ein Klick beendet, was ein Knopf gestartet hat (Flugmeister, Gasthaus, Abgaberunde, fester Weg, Vorquest- oder Dungeon-Modus), schließt dessen Reiter und kehrt zur Route des Gebiets zurück, das du spielst. Ist noch kein Gebiet gewählt, wirkt er wie "Gebiet prüfen".
 - Knopfzeile: Das X ist immer da, auch wenn die Automatik aus ist, und steht nicht in der Liste "Erweitert:". Es belegt einen Platz in Reihe 1; wer bisher genau 10 Knöpfe hatte, findet den letzten davon jetzt in Reihe 2.
