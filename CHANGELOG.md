@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.22.0 - 2026-12-20
+- Knopfzeile: Neuer letzter Knopf, ein rotes X ("Auswahl aus"). Ein Klick beendet, was ein Knopf gestartet hat (Flugmeister, Gasthaus, Abgaberunde, fester Weg, Vorquest- oder Dungeon-Modus), schließt dessen Reiter und kehrt zur Route des Gebiets zurück, das du spielst. Ist noch kein Gebiet gewählt, wirkt er wie "Gebiet prüfen".
+- Knopfzeile: Das X ist immer da, auch wenn die Automatik aus ist, und steht nicht in der Liste "Erweitert:". Es belegt einen Platz in Reihe 1; wer bisher genau 10 Knöpfe hatte, findet den letzten davon jetzt in Reihe 2.
+- Technik: `Find.reset()` ruft `openZone(db().playing)`, sonst `checkZone()`; Knopfeintrag mit `last = true, always = true`, `Find.countOn` zählt ihn nicht. Kein neues Top-Level-local, keine neuen Dateien.
+- Update: Die TOC ändert sich nur in der Versionszeile, ein /reload reicht.
+
 ## 1.21.0 - 2026-12-19
 - Beute-Fenster: Das Fenster ist neu gebaut und zeigt die Beute als Tabelle (860 mal 560, ziehbar, Esc schließt). Oben stehen der Name des Gegners in Gold und eine graue Infozeile mit Zone, Datenquelle ("Forever-Daten aus N Kills (Everloot)" oder "Klassik-Schätzung (CMaNGOS)"), Stufe, "Wert ~X/Kill" (Verkaufspreis mal Chance über alle Gegenstände) und "zeige N von M". Darunter liegen die roten Knöpfe "Seltenheit" (Alle, Weiß+, Grün+, Blau+, Lila+; vorgewählt ist Weiß+) und "Typ" (Alle oder ein Untertyp der Gegenstände dieses Gegners) sowie ein Suchfeld "Gegenstände suchen...", das nach dem Namen filtert, ohne auf Groß- und Kleinschreibung zu achten. Die Filter gelten nur für die laufende Sitzung.
 - Beute-Fenster: Die Spalten heißen Gegenstand, Seltenheit, Stufe, Chance, Kills, Wert und Quelle. Ein Klick auf die Spaltenüberschrift sortiert, ein zweiter Klick dreht die Reihenfolge um, ein Pfeil zeigt die aktive Spalte (vorgewählt: Chance, absteigend). Sortierung und Filter gelten in jedem Block; die Berufsblöcke bleiben immer oben, danach folgen die Linie, "Weitere Beute:" und die graue Zeile für Seltenes (unter 0.1 %).

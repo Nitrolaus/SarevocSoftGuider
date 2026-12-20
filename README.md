@@ -47,6 +47,7 @@ danach umgeschaltet.
 - **Bestand und Bank:** Bei jedem Bankabruf merkt sich der SoftGuider, was auf der Bank liegt (gilt bis zum nächsten Abruf). Leder, Kräuter, Erz, Stoff, Freitext und Ausrüstung nennen den Bestand in Taschen, Bank und bei deinen anderen Charakteren.
 - **Knopf Gruppe:** Führt zu einem Gruppenmitglied. Im selben Gebiet folgt Polestars Pfeil ihm, sonst führt Polestar zu der Stelle, an der es beim Klick war. Bei mehreren Mitgliedern erscheint eine Liste.
 - **Knopf "Zum Gruppenmitglied im Ziel":** Steht immer ganz hinten in der Reihe und führt zu dem Mitglied, das du als Ziel angewählt hast, sonst wie der Knopf Gruppe. Ohne Gruppe meldet der Klick das im Chat.
+- **Rotes X "Auswahl aus":** Steht immer als letzter Knopf in der Reihe, auch bei eigener Auswahl. Ein Klick schaltet aus, was ein Knopf gestartet hat (etwa Flugmeister, Gasthaus, Abgeben oder einen festen Weg), und führt wieder durch dein Gebiet.
 - **Jäger:** Nur bei Jägern drei weitere Knöpfe: **Munition** (die beste zu Waffe und Stufe), **Tierfutter** (zu Diät und Stufe des Tiers) und **Zähmen** (Ziel ansehen: Familie, Fähigkeiten, Einschätzung).
 
 ### Minimap-Knopf und Menü

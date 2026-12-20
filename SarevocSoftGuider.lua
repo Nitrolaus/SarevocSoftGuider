@@ -5254,6 +5254,13 @@ Find.BTN = {
 			return (ok and t) or "Interface\\Icons\\Spell_Arcane_Blink"
 		end,
 		run = function(owner) Find.partyTarget(owner) end },
+	-- Rotes X ganz hinten (1.22.0, Ju fuer Ingo): immer da, auch bei angehakter Auswahl, nicht in der Liste "Erweitert:".
+	{ key = "reset", title = "Auswahl aus", last = true, always = true,
+		tip = "Schaltet aus, was ein Knopf gestartet hat (etwa Flugmeister, Gasthaus, Abgeben oder ein fester Weg), und kehrt zur normalen Führung für dein Gebiet zurück.",
+		auto = Find.yes,
+		-- Rotes X der Bereitschaftsabfrage (Spielbild im Client), ganz, ohne Zuschnitt.
+		icon = function() return "Interface\\RaidFrame\\ReadyCheck-NotReady", true end,
+		run = function() Find.reset() end },
 }
 
 function Find.btnTitle(b)
@@ -5308,7 +5315,7 @@ function Find.selected()
 	local c = Find.cfg()
 	if c.auto then return Find.autoList() end
 	return Find.pick(function(b)
-		return c.on[b.key] and (not b.need or b.need())
+		return b.always or (c.on[b.key] and (not b.need or b.need()))
 	end)
 end
 
@@ -5335,9 +5342,23 @@ end
 function Find.countOn()
 	local c, n = Find.cfg(), 0
 	for _, b in ipairs(Find.BTN) do
-		if c.on[b.key] then n = n + 1 end
+		if c.on[b.key] and not b.always then n = n + 1 end
 	end
 	return n
+end
+
+-- Rotes X: festen Weg und Abgaberunde beenden, zurueck zur Route des gespielten Gebiets (openZone schliesst die
+-- Reiter der Knoepfe und beendet Vorquest- und Dungeon-Modus); ohne gespieltes Gebiet wie "Gebiet pruefen".
+function Find.reset()
+	Find.lockClear("button")
+	Hand.stop(true)
+	local map = db().playing
+	if map then
+		openZone(map)
+		say("important", "Auswahl aus: zurück zu " .. zoneName(map) .. ".")
+	else
+		checkZone()
+	end
 end
 
 function Find.runBtn(b, owner)
@@ -8697,6 +8718,7 @@ local function buildSettings()
 	y = y - 24
 	local boxes = {}
 	for i, b in ipairs(Find.BTN) do
+		if b.always then break end -- das rote X steht zuletzt und laesst sich nicht abwaehlen
 		local right = i > 8
 		local x = right and 350 or 8
 		local by = y - ((right and i - 9 or i - 1) * ROWH)
