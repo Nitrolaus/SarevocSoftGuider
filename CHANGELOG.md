@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.24.0 - 2026-12-21
+- Beute-Fenster: Nach dem Kampf bleibt der Doppelklick auf Gegner noch eine Sekunde gesperrt, damit beim Plündern kein Fenster aufgeht. Erst danach öffnet ein Doppelklick das Fenster wieder.
+- Technik: `B.AFTER_FIGHT = 1`, `B.fightEnd` setzt das Ereignis `PLAYER_REGEN_ENABLED`, `B.click` prüft beides. Kein neues Top-Level-local, keine neuen Dateien.
+- Update: Die TOC ändert sich nur in der Versionszeile, ein /reload reicht.
+
 ## 1.23.0 - 2026-12-20
 - Beute-Fenster: Oben stehen nur noch die Blöcke deiner eigenen Berufe, erst die Hauptberufe, dann Kochen, Erste Hilfe und Angeln. Die grauen Blöcke für Berufe, die du nicht hast, sind weg; deren Material steht jetzt ohne eigenen Block unter "Weitere Beute". Wer etwa Schneiderei, Verzauberkunst und Kochen hat, sieht oben Schneiderei und Kochen; wer Kürschnerei und Lederverarbeitung hat, sieht Kürschnerei und Lederverarbeitung oben.
 - Beute-Fenster: Häute, die es nur beim Kürschnern gibt, erscheinen nur noch mit Kürschnerei. Ohne Kürschnerei zählen sie auch nicht in "zeige N von M", im Wert je Kill, in der Zeile für Seltenes und im Typ-Filter.

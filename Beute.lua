@@ -3,7 +3,7 @@
 --
 -- Geteilt ueber den privaten Namensraum des Addons (priv.Beute), keine Globals ausser dem Fenster. Drei Teile:
 --   1. Logik ohne Client: npcId (Kennung aus der GUID), parse, build (Zeilen aus einem Eintrag der Mobdaten), click
---      (Doppelklick-Zeitfenster und Kampfsperre).
+--      (Doppelklick-Zeitfenster, Kampfsperre und eine Sekunde Sperre nach dem Kampf).
 --   2. Das Fenster (BackdropTemplate, Tabelle mit Spaltenkoepfen, Filtern und Suche): gepoolte Zeilen im ScrollFrame, Tooltip,
 --      Nachladen unbekannter Gegenstaende.
 --   3. init: Ereignisse anmelden. Mit dem vollen Addon Tnny's Mob Loot (Global TnnysMobLoot_Starter) bleibt alles aus,
@@ -17,6 +17,7 @@ local B = {}
 priv.Beute = B
 
 B.WINDOW = 0.4 -- Sekunden zwischen zwei Linksklicks auf denselben Gegner
+B.AFTER_FIGHT = 1 -- Sekunden nach dem Kampf, in denen der Doppelklick noch gesperrt bleibt (B.fightEnd setzt PLAYER_REGEN_ENABLED)
 B.MIN_KILLS = 20 -- Forever-Raten gelten ab so vielen Kills (wie bei der Gold-Suche)
 B.NAME = "SarevocSoftGuiderBeute"
 
@@ -312,6 +313,7 @@ end
 -- dieser Klick der zweite war und das Fenster geoeffnet wurde. Im Kampf und bei Nicht-Gegnern wird nichts gemerkt.
 function B.click(guid, now, name)
 	if B.inCombat() then B.last = nil; return false end
+	if B.fightEnd and now - B.fightEnd < B.AFTER_FIGHT then B.last = nil; return false end -- kurz nach dem Kampf (Pluendern)
 	if not B.npcId(guid) then B.last = nil; return false end
 	local last = B.last
 	if last and last.guid == guid and now - last.t <= B.WINDOW then
@@ -966,9 +968,11 @@ function B.init(getData)
 	local ev = CreateFrame("Frame")
 	B.ev = ev
 	ev:RegisterEvent("PLAYER_REGEN_DISABLED")
+	ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 	local okMouse = pcall(ev.RegisterEvent, ev, "GLOBAL_MOUSE_DOWN")
 	ev:SetScript("OnEvent", function(_, event, ...)
 		if event == "PLAYER_REGEN_DISABLED" then B.hide()
+		elseif event == "PLAYER_REGEN_ENABLED" then B.fightEnd = GetTime()
 		elseif event == "GLOBAL_MOUSE_DOWN" then pcall(B.mouseDown, ...) end
 	end)
 	if not okMouse and WorldFrame and WorldFrame.HookScript then
