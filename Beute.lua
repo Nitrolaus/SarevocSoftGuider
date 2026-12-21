@@ -314,15 +314,86 @@ end
 function B.click(guid, now, name)
 	if B.inCombat() then B.last = nil; return false end
 	if B.fightEnd and now - B.fightEnd < B.AFTER_FIGHT then B.last = nil; return false end -- kurz nach dem Kampf (Pluendern)
-	if not B.npcId(guid) then B.last = nil; return false end
+	local id, key = B.readable(guid) and B.npcId(guid), guid
+	if not id and not B.readable(guid) then -- Dungeon: Kennung verborgen, Gegner ueber den Namen suchen
+		name = B.readable(name) and name or nil
+		id = name and B.byName(name)
+		key = name and ("name:" .. name)
+		if name and not id then B.last = nil; B.notFound(name); return false end
+	end
+	if not id then B.last = nil; return false end
 	local last = B.last
-	if last and last.guid == guid and now - last.t <= B.WINDOW then
+	if last and last.guid == key and now - last.t <= B.WINDOW then
 		B.last = nil
-		B.show(B.npcId(guid), name)
+		B.show(id, name)
 		return true
 	end
-	B.last = { guid = guid, t = now }
+	B.last = { guid = key, t = now }
 	return false
+end
+
+-- Lesbar: ein gewoehnlicher Text (im Dungeon gibt der Client verborgene Werte zurueck, die man nicht vergleichen darf)
+function B.readable(v)
+	if v == nil then return false end
+	if issecretvalue and issecretvalue(v) then return false end
+	return type(v) == "string" and v ~= ""
+end
+
+-- Namensindex: kleingeschriebener Name (englisch aus den Mobdaten, deutsch ueber Polestar) -> Liste der Kennungen.
+-- Entsteht beim ersten Bedarf, ausserhalb des Kampfes.
+function B.nameIndex()
+	if B.names then return B.names end
+	local starter = B.getData and B.getData()
+	if not (starter and starter.npc) then return nil end
+	local idx = {}
+	local function add(n, id)
+		if type(n) ~= "string" or n == "" then return end
+		n = n:lower()
+		local t = idx[n]
+		if not t then t = {}; idx[n] = t end
+		t[#t + 1] = id
+	end
+	local P = Polestar and Polestar.Names
+	local npcName = P and P.Npc
+	for id, e in pairs(starter.npc) do
+		add(e[4], id)
+		if npcName then
+			local ok, de = pcall(npcName, id)
+			if ok and de ~= e[4] then add(de, id) end
+		end
+	end
+	B.names = idx
+	return idx
+end
+
+-- Kennung zu einem Namen: bei mehreren Treffern der, dessen Stufe passt, sonst der mit der laengsten Beuteliste.
+function B.byName(name)
+	local idx = B.nameIndex()
+	local list = idx and idx[name:lower()]
+	if not list then return nil end
+	if #list == 1 then return list[1] end
+	local starter = B.getData()
+	local lvl
+	if UnitLevel then
+		local ok, l = pcall(UnitLevel, "mouseover")
+		if ok and type(l) == "number" and not (issecretvalue and issecretvalue(l)) and l > 0 then lvl = l end
+	end
+	local best, bestLen, bestFit
+	for _, id in ipairs(list) do
+		local e = starter.npc[id]
+		local fit = lvl and e[5] and e[6] and lvl >= e[5] and lvl <= e[6] or false
+		local len = type(e[1]) == "string" and #e[1] or 0
+		if not best or (fit and not bestFit) or (fit == bestFit and len > bestLen) then best, bestLen, bestFit = id, len, fit end
+	end
+	return best
+end
+
+-- Name ohne Daten: einmal je Name eine Zeile im Chat, damit man weiss, dass der Klick ankam
+function B.notFound(name)
+	B.missing = B.missing or {}
+	if B.missing[name] then return end
+	B.missing[name] = true
+	if print then print("|cff33ff99SoftGuider|r: Beute - zu \"" .. name .. "\" gibt es keine Beutedaten.") end
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -956,8 +1027,9 @@ function B.mouseDown(button)
 		focus = GetMouseFocus()
 	end
 	if focus and focus ~= WorldFrame then B.last = nil; return end
+	if UnitIsFriend and UnitIsFriend("player", "mouseover") then B.last = nil; return end -- Freundliche (Haendler, Wachen) nicht
+	if UnitExists and not UnitExists("mouseover") then B.last = nil; return end
 	local guid = UnitGUID and UnitGUID("mouseover")
-	if guid and UnitIsFriend and UnitIsFriend("player", "mouseover") then guid = nil end -- Freundliche (Haendler, Wachen) nicht
 	B.click(guid, GetTime(), UnitName and UnitName("mouseover") or nil)
 end
 
