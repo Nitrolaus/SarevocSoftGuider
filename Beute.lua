@@ -806,6 +806,48 @@ function B.typeOptions(types)
 	return o
 end
 
+-- Ueberschrift des Fensters (nur hier; das Addon heisst weiter SoftGuider)
+B.TITLE = "Sarevoc's und Sirefan's Mob Loot Inspector"
+
+-- Goldrahmen und Marmor des Spiels, dazu das Titelschild. Das Schild besteht aus drei Stuecken des Dialogkopfs (links,
+-- Mitte, rechts): So wird nur die Mitte breiter und die Enden verzerren sich nicht. Die Farbe macht aus dem Grau ein Gold.
+function B.frameArt(f)
+	if f.SetBackdrop then
+		f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border",
+			edgeSize = 32, insets = { left = 11, right = 12, top = 12, bottom = 11 } })
+		f:SetBackdropColor(0.04, 0.04, 0.07, 0.96)
+	end
+	f.marble = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+	f.marble:SetPoint("TOPLEFT", f, "TOPLEFT", 11, -12)
+	f.marble:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 11)
+	if f.marble:SetTexture("Interface\\FrameGeneral\\UI-Background-Marble", "REPEAT", "REPEAT") == false then
+		f.marble:Hide() -- Bild fehlt im Spiel: der dunkle Grund darunter bleibt
+	else
+		if f.marble.SetHorizTile then f.marble:SetHorizTile(true); f.marble:SetVertTile(true) end
+		f.marble:SetVertexColor(0.8, 0.8, 0.85)
+	end
+	f.titleText = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	f.titleText:SetText(B.TITLE)
+	local w = f.titleText:GetStringWidth()
+	if type(w) ~= "number" or w < 100 then w = 360 end
+	local function piece(left, right, width)
+		local x = f:CreateTexture(nil, "ARTWORK")
+		x:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Header")
+		x:SetTexCoord(left, right, 0, 0.63)
+		x:SetSize(width, 40)
+		x:SetVertexColor(1, 0.82, 0.4)
+		return x
+	end
+	f.titleMid = piece(0.31, 0.67, w + 10)
+	f.titleMid:SetPoint("TOP", f, "TOP", 0, 14)
+	f.titleLeft = piece(0.21, 0.31, 30)
+	f.titleLeft:SetPoint("RIGHT", f.titleMid, "LEFT", 0, 0)
+	f.titleRight = piece(0.67, 0.77, 30)
+	f.titleRight:SetPoint("LEFT", f.titleMid, "RIGHT", 0, 0)
+	f.titleText:SetPoint("CENTER", f.titleMid, "CENTER", 0, 0)
+	if f.SetClampRectInsets then f:SetClampRectInsets(0, 0, 14, 0) end -- das Schild bleibt auf dem Bildschirm
+end
+
 function B.build_window()
 	if B.win then return B.win end
 	local f = CreateFrame("Frame", B.NAME, UIParent, "BackdropTemplate")
@@ -818,17 +860,10 @@ function B.build_window()
 	f:RegisterForDrag("LeftButton")
 	f:SetScript("OnDragStart", f.StartMoving)
 	f:SetScript("OnDragStop", f.StopMovingOrSizing)
-	if f.SetBackdrop then
-		f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-			edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
-		f:SetBackdropColor(0.04, 0.04, 0.07, 0.96)
-	end
+	B.frameArt(f)
 	tinsert(UISpecialFrames, B.NAME) -- Esc schliesst
-	f.titleText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	f.titleText:SetPoint("TOP", f, "TOP", 0, -10)
-	f.titleText:SetText("SoftGuider: Beute")
 	f.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-	f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+	f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -6)
 	f.mob = f:CreateFontString(nil, "OVERLAY", _G.GameFontNormalHuge and "GameFontNormalHuge" or "GameFontNormalLarge")
 	f.mob:SetPoint("TOPLEFT", f, "TOPLEFT", 20, -30)
 	f.mob:SetWidth(780)
@@ -910,7 +945,7 @@ function B.build_window()
 	f.empty:SetJustifyH("LEFT")
 	f.empty:Hide()
 	f.foot = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	f.foot:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 20, 12)
+	f.foot:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 20, 17)
 	f.foot:SetJustifyH("LEFT")
 	f.foot:SetText(B.HINT)
 	-- Auswahlliste mit einem Fangfenster dahinter (Klick daneben schliesst sie)

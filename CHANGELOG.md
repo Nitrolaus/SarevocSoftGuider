@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.30.0 - 2026-12-21
+- Beute-Fenster: Das Fenster hat jetzt den goldenen Rahmen des Spiels, dunklen Marmor als Hintergrund und oben ein Schild mit der Überschrift "Sarevoc's und Sirefan's Mob Loot Inspector". Das Addon heißt weiter SoftGuider.
+- Technik: `B.frameArt(f)` zeichnet Rahmen, Marmor und Schild nur aus Bildern, die das Spiel selbst mitbringt. Fehlt der Marmor, bleibt der dunkle Grund. Die Überschrift steht in `B.TITLE`.
+- Update: Es kommen keine neuen Dateien dazu und die TOC ändert sich nur in der Versionszeile, ein /reload reicht.
+
 ## 1.29.0 - 2026-12-21
 - Beute-Fenster: Der Doppelklick zeigt jetzt auch in Dungeons und Schlachtzügen die Beute des Gegners. Dort verbirgt das Spiel Kennung und Namen vor Addons (1.28.0 blieb deshalb stumm). Der SoftGuider bereitet darum die Beute aller Gegner des Dungeons vor und lässt das Spiel selbst den Namen vergleichen; angezeigt wird nur die Beute des angeklickten Gegners. Sortieren, Seltenheit und Suche gehen wie gewohnt. Tooltips, Links und der Filter "Typ" fehlen dort, weil das Addon nicht erfährt, welcher Gegner es ist.
 - Welcher Gegner in welchem Dungeon steht, sagt Polestar. Verglichen wird mit Polestars deutschem Namen, mit dem Namen aus dem Spiel selbst (für neue Gegner, die Polestar nur englisch kennt) und mit der weiblichen Form ("Bandit der Defias" und "Banditin der Defias"). Fehlen Beutedaten oder der Name eines Gegners, steht das im Fenster.
