@@ -8034,8 +8034,36 @@ function Find.sugFold(s)
 end
 
 -- Alle Questgeber-IDs, einmal gebaut und gemerkt
+-- Stufenfenster (1.27.0, Ju: "immer das zu einem Char passt, max 2 Stufen unterhalb"): Quelle, Quest oder Dungeon
+-- passt, wenn ihr Bereich lo..hi das Fenster Stufe - SUG_BELOW .. Stufe + SUG_ABOVE beruehrt. Ohne Angabe passt es.
+Find.SUG_BELOW, Find.SUG_ABOVE = 2, 3
+function Find.sugFits(lo, hi)
+	lo, hi = tonumber(lo), tonumber(hi)
+	if not lo and not hi then return true end
+	lo, hi = lo or hi, hi or lo
+	local lvl = (UnitLevel and UnitLevel("player")) or 1
+	return hi >= lvl - Find.SUG_BELOW and lo <= lvl + Find.SUG_ABOVE
+end
+
+-- Die beste passende Quelle eines Materials: erste von Polestar gereihte, fuehrbare Zeile, deren Gegner zur Stufe
+-- passt (Kraeuter, Erz und Haendler haben keine Stufe und passen). -> Zeilennummer, Zeile | nil
+function Find.sugItemSource(id)
+	local Lk = Polestar and Polestar.Lookup
+	if not (Lk and Lk.Sources) then return nil end
+	local list = Lk.Sources("item", id)
+	if type(list) ~= "table" then return nil end
+	for i, row in ipairs(list) do
+		if row.guideable and row.available ~= false then
+			local npc = row.src and row.src.npc and Polestar.Codex and Polestar.Codex.Npc and Polestar.Codex.Npc(row.src.npc)
+			if not npc or Find.sugFits(npc.level, npc.levelMax) then return i, row end
+		end
+	end
+	return nil
+end
+
 function Find.sugGivers()
-	if Find.sugGiverSet then return Find.sugGiverSet end
+	-- set[npc]: true = vergibt eine Quest, die zur Stufe passt; false = vergibt nur unpassende (neu gebaut bei Stufenwechsel)
+	if Find.sugGiverSet and Find.sugGiverLevel == ((UnitLevel and UnitLevel("player")) or 1) then return Find.sugGiverSet end
 	local set = {}
 	pcall(function()
 		if not (Polestar and Polestar.Codex and Polestar.Codex.Each and Polestar.Codex.Quest) then return end
@@ -8045,13 +8073,14 @@ function Find.sugGivers()
 			local q = Polestar.Codex.Quest(ids[i])
 			local npcs = q and q.start and q.start.npc
 			if type(npcs) == "table" then
-				for _, n in pairs(npcs) do set[n] = true end
+				for _, n in pairs(npcs) do set[n] = set[n] or Find.sugFits(q.level) end
 			elseif npcs then
-				set[npcs] = true
+				set[npcs] = set[npcs] or Find.sugFits(q.level)
 			end
 		end
 	end)
 	Find.sugGiverSet = set
+	Find.sugGiverLevel = (UnitLevel and UnitLevel("player")) or 1
 	return set
 end
 
@@ -8144,23 +8173,35 @@ function Find.sugCollect(text)
 						pinfo = pinfo or (Polestar.Lookup.PlayerInfo and Polestar.Lookup.PlayerInfo())
 						if not Polestar.Lookup.SideOK(rec.faction, pinfo) then return end
 					end
-					local giver = Find.sugGivers()[r.id] and true or false
-					if not (giver or (type(rec.roles) == "table" and #rec.roles > 0)) then return end
+					local gv = Find.sugGivers()[r.id]
+					local giver = gv == true
+					local roles = type(rec.roles) == "table" and #rec.roles > 0
+					if not (giver or roles) then return end -- auch: vergibt nur Quests, die nicht zur Stufe passen
 					local zone = Polestar.Compat.GetMapName(rec.spawns[1].map) or ""
 					if rec.subName and rec.subName ~= "" then zone = zone .. " <" .. rec.subName .. ">" end
 					add(giver and "Questgeber" or "NPCs", { kind = "npc", id = r.id, title = title, sub = zone })
 				elseif r.kind == "quest" then
 					if Polestar.Compat.IsQuestCompleted(r.id) then return end
+					local qr = Polestar.Codex.Quest and Polestar.Codex.Quest(r.id)
+					if qr and not Find.sugFits(qr.level) then return end
 					add("Quests", { kind = "quest", id = r.id, title = title, sub = sub or "" })
 				elseif r.kind == "zone" then
 					add("Gebiete", { kind = "zone", id = r.id, title = title, sub = sub or "" })
 				elseif r.kind == "instance" then
+					local inst = Polestar.Codex.Instance and Polestar.Codex.Instance(r.id)
+					local lv = inst and inst.levels
+					if type(lv) == "table" and not Find.sugFits(lv[1], lv[2] or lv[#lv]) then return end
 					add("Dungeons", { kind = "instance", id = r.id, title = title, sub = sub or "" })
 				elseif r.kind == "item" then
 					local class = GetItemInfoInstant and select(6, GetItemInfoInstant(r.id))
 					if class == nil and GetItemInfo then class = select(12, GetItemInfo(r.id)) end
 					if class == 7 then
-						add("Berufsmaterial", { kind = "item", id = r.id, title = title, sub = "beste bekannte Fundstelle" })
+						local idx, row = Find.sugItemSource(r.id)
+						if not idx then return end -- keine Fundstelle fuer deine Stufe
+						local where = row.zone and ("Fundstelle: " .. row.zone) or "beste Fundstelle für deine Stufe"
+						local npc = row.src and row.src.npc and Polestar.Codex.Npc(row.src.npc)
+						if npc and npc.level then where = where .. " (Stufe " .. Find.levels(npc.level, npc.levelMax) .. ")" end
+						add("Berufsmaterial", { kind = "item", id = r.id, index = idx, title = title, sub = where })
 					end
 				end
 			end)
@@ -8220,7 +8261,7 @@ function Find.sugGo(e)
 				local gid, ferr = Find.open(ns, "quest", e.id)
 				if not gid then Find.fail(ferr, "Quest-Suche") end
 			elseif k == "item" then
-				local gid, ferr = Find.open(ns, "item", e.id)
+				local gid, ferr = Find.open(ns, "item", e.id, e.index)
 				if not gid then Find.fail(ferr, "Material-Suche") end
 			elseif k == "instance" then
 				local gid, ferr = Find.open(ns, "instance", e.id)

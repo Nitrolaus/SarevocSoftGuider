@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.27.0 - 2026-12-21
+- Suchfeld: Die Vorschläge passen zu deiner Stufe. Berufsmaterial erscheint nur, wenn es eine Fundstelle für dich gibt: Gegner höchstens 2 Stufen unter und 3 über dir (Kräuter, Erz und Händler haben keine Stufe und zählen immer). Der Klick führt genau zu dieser Fundstelle, nicht mehr zur erstbesten (etwa Leder bei Gegnern der Stufe 8). Quests und Dungeons zählen nach demselben Fenster, Questgeber nur, wenn sie eine passende Quest vergeben.
+- Technik: `Find.SUG_BELOW = 2`, `Find.SUG_ABOVE = 3`, `Find.sugFits(lo, hi)`, `Find.sugItemSource(id)` (erste fuehrbare Zeile aus `Polestar.Lookup.Sources`, deren Gegner passt; der Klick oeffnet sie ueber ihre Zeilennummer). `Find.sugGivers` merkt sich, ob ein Geber eine passende Quest hat, und baut neu bei Stufenwechsel. Gebiete werden nicht gefiltert. Kein neues Top-Level-local, keine neuen Dateien.
+- Update: Die TOC ändert sich nur in der Versionszeile, ein /reload reicht.
+
 ## 1.26.0 - 2026-12-21
 - Suchfeld mit Vorschlägen: Ab 3 Buchstaben erscheint unter dem Suchfeld eine Liste (nach Orte, Flugpunkte, Questgeber, Quests, Berufsmaterial, Gebiete, Dungeons, NPCs geordnet, je Gruppe höchstens 4, insgesamt höchstens 12). Orte sind die nächste Bank, das nächste Gasthaus, der nächste Flugmeister und so weiter mit Gehzeit. Flugpunkte zeigen bekannte grün, nicht entdeckte als "noch nicht entdeckt"; es zählen nur deine Seite und deine Klasse. Questgeber und NPCs ohne Seltene, Elite und Bosse, Quests ohne bereits erledigte, Berufsmaterial mit der besten bekannten Fundstelle. Pfeiltasten wählen, Enter oder Klick führt über Polestar hin, Esc schließt. Im Kampf bleibt die Liste zu.
 - Technik: `Find.sugCollect` (reine Logik), `Find.sugGo` (Weg je Art), `Find.sugAttach` (Skripte am Suchfeld), `Find.sugUpdate`, `Find.sugRender`, `Find.sugGivers` (Questgeber-Menge, einmal gebaut), `Find.sugFold` (Kleinschreibung mit Umlauten) und `Find.SUG_SERVICES`. Jede Polestar-Quelle läuft im pcall, fehlt sie, wird sie übersprungen. Kein neues Top-Level-local, keine neuen Dateien.
