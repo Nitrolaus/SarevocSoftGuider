@@ -8877,6 +8877,98 @@ local function applyMetric()
 	end
 end
 
+---------------------------------------------------------------------------
+-- Navi-Protokoll (1.25.0): schreibt jedes Ziel, das Polestars Pfeil bekommt, still in SarevocSoftGuiderDB.navlog
+-- (die letzten Find.NAVI_MAX), mit Gebiet des Ziels, Standort des Spielers und der Pruefung, in welchem Gebiet die
+-- Koordinate wirklich liegt. Liegt sie woanders, eine Chatzeile (nicht im Kampf). Angemeldet ueber
+-- Polestar.Nav.RegisterModule (OnTarget). Nur lesen, an Polestar wird nichts geaendert.
+---------------------------------------------------------------------------
+Find.NAVI_MAX = 30
+
+-- Die Zone (mapType 3), zu der eine Karte gehoert; Unterkarten (Hoehlen, Stadtteile) steigen auf.
+function Find.naviZoneOf(map)
+	if not (map and C_Map and C_Map.GetMapInfo) then return map end
+	for _ = 1, 12 do
+		local info = C_Map.GetMapInfo(map)
+		if not info or (info.mapType or 3) <= 3 or not info.parentMapID or info.parentMapID == 0 then break end
+		map = info.parentMapID
+	end
+	return map
+end
+
+-- In welcher Zone liegt der Punkt (map, x, y in 0..100, f) wirklich? Ueber Weltkoordinaten auf die Kontinentkarte und
+-- dort C_Map.GetMapInfoAtPosition. Gibt die Zone oder nil (nicht pruefbar).
+function Find.naviZoneAt(map, x, y, f)
+	local K = Polestar and Polestar.Compat
+	if not (K and K.MapToWorld and K.WorldToMap and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfoAtPosition) then return nil end
+	local zone = Find.naviZoneOf(map)
+	local zi = zone and C_Map.GetMapInfo(zone)
+	local cont = zi and zi.parentMapID
+	if not cont or cont == 0 then return nil end
+	local c, wx, wy = K.MapToWorld(map, x, y, f)
+	if not (c and wx and wy) then return nil end
+	local cx, cy = K.WorldToMap(c, wx, wy, cont)
+	if not (cx and cy) or cx < 0 or cx > 100 or cy < 0 or cy > 100 then return nil end
+	local at = C_Map.GetMapInfoAtPosition(cont, cx / 100, cy / 100)
+	if not (at and at.mapID) then return nil end
+	return Find.naviZoneOf(at.mapID)
+end
+
+function Find.naviName(map)
+	local K = Polestar and Polestar.Compat
+	local n = map and K and K.GetMapName and K.GetMapName(map)
+	return n or (map and tostring(map)) or "?"
+end
+
+-- Ein neues Pfeilziel (Polestars Nav-Ziel oder nil).
+function Find.naviOnTarget(t)
+	if type(t) ~= "table" then return end
+	local map, x, y = tonumber(t.map), tonumber(t.x), tonumber(t.y)
+	if not (map and x and y) then return end
+	local key = map .. ":" .. string.format("%.2f:%.2f", x, y)
+	if key == Find.naviLast then return end
+	Find.naviLast = key
+	local K = Polestar and Polestar.Compat
+	local here = K and K.GetUnitZone and K.GetUnitZone("player")
+	local zone = Find.naviZoneOf(map)
+	local okAt, at = pcall(Find.naviZoneAt, map, x, y, t.f)
+	if not okAt then at = nil end
+	local fight = InCombatLockdown and InCombatLockdown() or (UnitAffectingCombat and UnitAffectingCombat("player")) or false
+	local e = {
+		zeit = date("%Y-%m-%d %H:%M:%S"), char = UnitName and UnitName("player") or nil,
+		ziel = type(t.label) == "string" and t.label or nil, art = type(t.kind) == "string" and t.kind or nil,
+		stop = type(t.stop) == "string" and t.stop or nil,
+		map = map, mapName = Find.naviName(map), x = x, y = y, f = t.f,
+		zone = zone, zoneName = Find.naviName(zone),
+		hier = here, hierName = Find.naviName(here),
+		liegtIn = at, liegtInName = at and Find.naviName(at) or nil,
+		pruefung = (at == nil and "unpruefbar") or (at == zone and "ok") or "falsch",
+		kampf = fight or nil,
+	}
+	local acc = SarevocSoftGuiderDB
+	if type(acc) ~= "table" then return end
+	if type(acc.navlog) ~= "table" then acc.navlog = {} end
+	local log = acc.navlog
+	table.insert(log, 1, e)
+	while #log > Find.NAVI_MAX do table.remove(log) end
+	if e.pruefung == "falsch" and not fight then
+		print(TAG .. "Navi: Ziel " .. (e.ziel or "?") .. " steht als " .. e.zoneName .. ", liegt aber in "
+			.. e.liegtInName .. ". Fürs Protokoll gemerkt.")
+	end
+end
+
+function Find.naviInit()
+	if Find.naviOn then return end
+	local N = Polestar and Polestar.Nav
+	if not (N and N.RegisterModule) then return end
+	Find.naviOn = true
+	N.RegisterModule({ OnTarget = function(_, t)
+		local ok, err = pcall(Find.naviOnTarget, t)
+		if not ok then Find.naviErr = tostring(err) end
+	end })
+	if N.GetTarget then pcall(Find.naviOnTarget, N.GetTarget()) end
+end
+
 local setup = CreateFrame("Frame")
 setup:RegisterEvent("ADDON_LOADED")
 setup:RegisterEvent("PLAYER_LOGIN")
@@ -8920,6 +9012,7 @@ setup:SetScript("OnEvent", function(_, event, name)
 		pcall(Find.ausrInit)
 		pcall(Find.recipesInit)
 		pcall(Find.beuteInit)
+		C_Timer.After(4, function() pcall(Find.naviInit) end)
 		C_Timer.After(15, startBookWatch)
 		C_Timer.After(8, Spec.notice)
 		C_Timer.After(5, function()

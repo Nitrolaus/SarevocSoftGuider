@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.25.0 - 2026-12-21
+- Navi-Protokoll: Jedes Ziel, das Polestars Pfeil bekommt, schreibt der SoftGuider still mit (die letzten 30, für alle Charaktere gemeinsam): Zeit, Charakter, Ziel, Gebiet des Ziels, Koordinate, wo du gerade stehst, und in welchem Gebiet die Koordinate wirklich liegt. Liegt sie in einem anderen Gebiet als dem eingetragenen, steht eine Zeile im Chat ("Navi: Ziel ... steht als ..., liegt aber in ..."), im Kampf nicht. Gespeichert wird beim /reload oder Ausloggen.
+- Technik: `Find.naviInit` meldet sich über `Polestar.Nav.RegisterModule` (OnTarget) an, `Find.naviOnTarget` schreibt nach `SarevocSoftGuiderDB.navlog`, `Find.naviZoneAt` prüft über die Kontinentkarte und `C_Map.GetMapInfoAtPosition`. An Polestar wird nichts geändert. Kein neues Top-Level-local, keine neuen Dateien.
+- Update: Die TOC ändert sich nur in der Versionszeile, ein /reload reicht.
+
 ## 1.24.0 - 2026-12-21
 - Beute-Fenster: Nach dem Kampf bleibt der Doppelklick auf Gegner noch eine Sekunde gesperrt, damit beim Plündern kein Fenster aufgeht. Erst danach öffnet ein Doppelklick das Fenster wieder.
 - Technik: `B.AFTER_FIGHT = 1`, `B.fightEnd` setzt das Ereignis `PLAYER_REGEN_ENABLED`, `B.click` prüft beides. Kein neues Top-Level-local, keine neuen Dateien.
