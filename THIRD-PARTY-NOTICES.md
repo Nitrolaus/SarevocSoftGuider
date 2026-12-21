@@ -53,3 +53,9 @@ SOFTWARE.
 ## Forever Leveling BiS
 
 Nichts aus dem Addon ForeverLevelingBiS ist enthalten oder kopiert. `Bewertung.lua` übernimmt nur die Namen und die Form der öffentlichen Schnittstelle `ForeverLevelingBiS_API` (Fassung 2), wie sie Polestar in `Gear/FLB.lua` beschreibt, und tritt hinter das echte Addon zurück, sobald es installiert ist.
+
+## Questie - nur die Idee, kein Code
+
+- Quelle: Questie 12.21.0 (https://github.com/Questie/Questie), Anzeige verborgener Gegner im Tooltip
+- Lizenz: uneinheitlich. Neue Beiträge stehen unter GPLv3; für ältere bitten die Autoren in ihrer LICENSE.md, Questie im Zweifel wie "all rights reserved" zu behandeln.
+- Was daraus stammt: die Idee, in Dungeons den verborgenen Namen eines Gegners vom Spiel vergleichen zu lassen und nur das Ergebnis anzuzeigen. Der Rechenweg in `Beute.lua` ist ein eigener, nach Blizzards Schnittstellenbeschreibung geschrieben. Code und Daten aus Questie oder QuestieDB sind nicht enthalten.

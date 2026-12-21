@@ -9,7 +9,8 @@ die einzige Fassung, für alle und auch für den Autor. Die frühere private Fas
 ## Grenzen, die nicht verhandelbar sind
 
 - Polestar wird nie verändert. Der SoftGuider benutzt nur Polestars öffentliche Schnittstellen
-  (`Polestar.Lookup`, `Polestar.Engine`, `Polestar.Profiles`, `Polestar.Dungeons`, `Polestar.UI.DungeonsSection`).
+  (`Polestar.Lookup`, `Polestar.Engine`, `Polestar.Profiles`, `Polestar.Dungeons`, `Polestar.UI.DungeonsSection`,
+  `Polestar.Nav`, `Polestar.Search`, `Polestar.Maps`, `Polestar.Codex`, `Polestar.Compat`, `Polestar.Names`).
 - Kein Netz, kein Spielen an Stelle des Spielers: Er führt, er handelt nicht. Quests nimmt der Spieler oder
   Polestar nach dessen eigenen Einstellungen an.
 - TomTom und OpenMap bekommen genau eine Einstellung (Meter), einmal je Charakter (`applyMetric`), nie mehr.
@@ -48,4 +49,7 @@ auf dem Forever-Client; Knopfzeile (Aufbau, Zahl der Plätze, Auswahl je Charakt
   unter diesem Namen.
 - Beutedaten (Ju, 19.12.2026: "Über Tnny"): Die Forever-Daten kommen über Tnny's Mob Loot, nicht direkt von
   Everloot. Bringt ein Update von Tnny's Mob Loot neue Daten, `tools\mobdaten.py` laufen lassen, die Tests
-  `ssg-mobdaten-test.py` und `ssg-beute-test.py` prüfen und als neue Fassung veröffentlichen.
+  `ssg-mobdaten-test.py`, `ssg-beute-test.py` und `ssg-verborgen-test.py` prüfen und als neue Fassung veröffentlichen.
+- Verborgene Werte (Dungeon): Was Addons damit dürfen, steht je Funktion in Blizzards Schnittstellenbeschreibung
+  (github.com/Gethe/wow-ui-source, Zweig `forever`, `Blizzard_APIDocumentationGenerated`): Nur `SecretArguments =
+  "AllowedWhenTainted"` nimmt sie an. Vor jeder neuen Funktion dort nachsehen, nicht raten (1.28.0 ging daran vorbei).

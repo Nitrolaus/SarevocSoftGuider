@@ -1,12 +1,14 @@
 -- Beute.lua - der Beute-Betrachter des SoftGuiders (Lua 5.1): Doppelklick auf einen Gegner in der Spielwelt (ausserhalb
 -- des Kampfes) zeigt in einem eigenen deutschen Fenster, was er fallen lassen kann.
 --
--- Geteilt ueber den privaten Namensraum des Addons (priv.Beute), keine Globals ausser dem Fenster. Drei Teile:
+-- Geteilt ueber den privaten Namensraum des Addons (priv.Beute), keine Globals ausser dem Fenster. Vier Teile:
 --   1. Logik ohne Client: npcId (Kennung aus der GUID), parse, build (Zeilen aus einem Eintrag der Mobdaten), click
 --      (Doppelklick-Zeitfenster, Kampfsperre und eine Sekunde Sperre nach dem Kampf).
 --   2. Das Fenster (BackdropTemplate, Tabelle mit Spaltenkoepfen, Filtern und Suche): gepoolte Zeilen im ScrollFrame, Tooltip,
 --      Nachladen unbekannter Gegenstaende.
---   3. init: Ereignisse anmelden. Mit dem vollen Addon Tnny's Mob Loot (Global TnnysMobLoot_Starter) bleibt alles aus,
+--   3. Dungeon: Dort verbirgt der Client Kennung und Namen der Gegner; die Beute aller Gegner des Dungeons entsteht als Text,
+--      und der Client blendet nur den Text des angeklickten Gegners ein (Abschnitt "Verborgene Gegner").
+--   4. init: Ereignisse anmelden. Mit dem vollen Addon Tnny's Mob Loot (Global TnnysMobLoot_Starter) bleibt alles aus,
 --      es werden weder Ereignisse noch Haken gesetzt.
 -- Die Daten kommen aus Find.mobData (volle Daten von Tnny's Mob Loot oder der Auszug aus MobData.lua); hier wird nur gelesen.
 -- Lizenz: GPLv3, siehe LICENSE.
@@ -20,6 +22,7 @@ B.WINDOW = 0.4 -- Sekunden zwischen zwei Linksklicks auf denselben Gegner
 B.AFTER_FIGHT = 1 -- Sekunden nach dem Kampf, in denen der Doppelklick noch gesperrt bleibt (B.fightEnd setzt PLAYER_REGEN_ENABLED)
 B.MIN_KILLS = 20 -- Forever-Raten gelten ab so vielen Kills (wie bei der Gold-Suche)
 B.NAME = "SarevocSoftGuiderBeute"
+B.DRIFT = 12 -- Dungeon: so weit darf der Mauszeiger zwischen den zwei Klicks wandern (Bildpunkte je Achse)
 
 -- Kennung des Gegners aus der GUID: nur Creature und Vehicle ("Creature-0-1-2-3-<npc>-<spawn>"), sonst nil.
 function B.npcId(guid)
@@ -309,91 +312,44 @@ function B.inCombat()
 	return false
 end
 
+-- Im Kampf und eine Sekunde danach (Pluendern) bleibt der Doppelklick aus
+function B.blocked(now)
+	if B.inCombat() then return true end
+	return B.fightEnd ~= nil and now - B.fightEnd < B.AFTER_FIGHT
+end
+
 -- Ein Linksklick auf eine Einheit: guid (oder nil), now in Sekunden, name (Name der Einheit im Client). Gibt true zurueck, wenn
 -- dieser Klick der zweite war und das Fenster geoeffnet wurde. Im Kampf und bei Nicht-Gegnern wird nichts gemerkt.
 function B.click(guid, now, name)
-	if B.inCombat() then B.last = nil; return false end
-	if B.fightEnd and now - B.fightEnd < B.AFTER_FIGHT then B.last = nil; return false end -- kurz nach dem Kampf (Pluendern)
-	local id, key = B.readable(guid) and B.npcId(guid), guid
-	if not id and not B.readable(guid) then -- Dungeon: Kennung verborgen, Gegner ueber den Namen suchen
-		name = B.readable(name) and name or nil
-		id = name and B.byName(name)
-		key = name and ("name:" .. name)
-		if name and not id then B.last = nil; B.notFound(name); return false end
-	end
-	if not id then B.last = nil; return false end
 	local last = B.last
-	if last and last.guid == key and now - last.t <= B.WINDOW then
-		B.last = nil
-		B.show(id, name)
+	B.last = nil
+	if B.blocked(now) or not B.npcId(guid) then return false end
+	if last and last.guid == guid and now - last.t <= B.WINDOW then
+		B.show(B.npcId(guid), name)
 		return true
 	end
-	B.last = { guid = key, t = now }
+	B.last = { guid = guid, t = now }
 	return false
 end
 
--- Lesbar: ein gewoehnlicher Text (im Dungeon gibt der Client verborgene Werte zurueck, die man nicht vergleichen darf)
-function B.readable(v)
-	if v == nil then return false end
+-- Ein Linksklick auf eine Einheit, deren Kennung der Client verbirgt (Dungeon). Ob es zweimal derselbe Gegner war, laesst sich
+-- dort nicht vergleichen: Es zaehlen zwei Klicks kurz nacheinander an fast derselben Stelle (x, y des Mauszeigers).
+function B.clickHidden(now, name, x, y)
+	local last = B.last
+	B.last = nil
+	if B.blocked(now) then return false end
+	if last and last.x and now - last.t <= B.WINDOW and math.abs(x - last.x) <= B.DRIFT and math.abs(y - last.y) <= B.DRIFT then
+		B.showHidden(name)
+		return true
+	end
+	B.last = { x = x, y = y, t = now }
+	return false
+end
+
+-- Eine Antwort des Clients als Bedingung: Verborgene Werte darf man nicht pruefen, sie zaehlen als nein.
+function B.yes(v)
 	if issecretvalue and issecretvalue(v) then return false end
-	return type(v) == "string" and v ~= ""
-end
-
--- Namensindex: kleingeschriebener Name (englisch aus den Mobdaten, deutsch ueber Polestar) -> Liste der Kennungen.
--- Entsteht beim ersten Bedarf, ausserhalb des Kampfes.
-function B.nameIndex()
-	if B.names then return B.names end
-	local starter = B.getData and B.getData()
-	if not (starter and starter.npc) then return nil end
-	local idx = {}
-	local function add(n, id)
-		if type(n) ~= "string" or n == "" then return end
-		n = n:lower()
-		local t = idx[n]
-		if not t then t = {}; idx[n] = t end
-		t[#t + 1] = id
-	end
-	local P = Polestar and Polestar.Names
-	local npcName = P and P.Npc
-	for id, e in pairs(starter.npc) do
-		add(e[4], id)
-		if npcName then
-			local ok, de = pcall(npcName, id)
-			if ok and de ~= e[4] then add(de, id) end
-		end
-	end
-	B.names = idx
-	return idx
-end
-
--- Kennung zu einem Namen: bei mehreren Treffern der, dessen Stufe passt, sonst der mit der laengsten Beuteliste.
-function B.byName(name)
-	local idx = B.nameIndex()
-	local list = idx and idx[name:lower()]
-	if not list then return nil end
-	if #list == 1 then return list[1] end
-	local starter = B.getData()
-	local lvl
-	if UnitLevel then
-		local ok, l = pcall(UnitLevel, "mouseover")
-		if ok and type(l) == "number" and not (issecretvalue and issecretvalue(l)) and l > 0 then lvl = l end
-	end
-	local best, bestLen, bestFit
-	for _, id in ipairs(list) do
-		local e = starter.npc[id]
-		local fit = lvl and e[5] and e[6] and lvl >= e[5] and lvl <= e[6] or false
-		local len = type(e[1]) == "string" and #e[1] or 0
-		if not best or (fit and not bestFit) or (fit == bestFit and len > bestLen) then best, bestLen, bestFit = id, len, fit end
-	end
-	return best
-end
-
--- Name ohne Daten: einmal je Name eine Zeile im Chat, damit man weiss, dass der Klick ankam
-function B.notFound(name)
-	B.missing = B.missing or {}
-	if B.missing[name] then return end
-	B.missing[name] = true
-	if print then print("|cff33ff99SoftGuider|r: Beute - zu \"" .. name .. "\" gibt es keine Beutedaten.") end
+	return v and true or false
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -527,7 +483,7 @@ function B.refreshSoon()
 			if not ok then B.fail(err) end
 		end
 	end
-	if C_Timer and C_Timer.After then C_Timer.After(0.15, go) else go() end
+	if C_Timer and C_Timer.After then C_Timer.After(B.hid and 0.4 or 0.15, go) else go() end
 end
 
 function B.fail(err)
@@ -723,11 +679,30 @@ function B.updateControls(f)
 	end
 end
 
+-- Zeilen eines Modells nach Filter und Sortierung: Zeilen, Zahl der gezeigten Gegenstaende, Zahl aller Gegenstaende
+function B.view(model, infoFn)
+	local st = B.state
+	local lines = B.lines(model, B.profsList, { sort = st.sort, desc = st.desc, minQuality = st.minQuality, typ = st.typ,
+		search = st.search, info = infoFn })
+	local total, shown = #model.rows + #model.skin, 0
+	for _, l in ipairs(lines) do if l.kind == "item" then shown = shown + 1 end end
+	if total > 0 and shown == 0 then table.insert(lines, 1, { kind = "note", text = "Keine Treffer für diese Filter." }) end
+	return lines, shown, total
+end
+
+-- Ohne Kuerschnerei zaehlen die Haeute nirgends mit (Typen, Zahl, Wert je Kill)
+function B.withoutSkin(model)
+	if #model.skin == 0 then return model end
+	local m = {}
+	for k, v in pairs(model) do m[k] = v end
+	m.skin = {}
+	return m
+end
+
 -- Zeilen neu aufbauen (Filter, Sortierung, neue Gegenstandsinfos) und zeichnen; der Bildlauf bleibt stehen
 function B.refresh()
 	local f = B.win
 	if not f then return end
-	local model, st = B.cur, B.state
 	f.infoCache = {}
 	f.infoFn = function(id)
 		local v = f.infoCache[id]
@@ -735,6 +710,8 @@ function B.refresh()
 		return v or nil
 	end
 	B.updateControls(f)
+	if B.hid then B.refreshHidden(); return end
+	local model = B.cur
 	if not model then
 		f.lines, f.types = {}, {}
 		f.info:SetText("")
@@ -743,24 +720,14 @@ function B.refresh()
 		B.fill()
 		return
 	end
-	-- Ohne Kuerschnerei zaehlen die Haeute nirgends mit (Typen, Zahl, Wert je Kill)
-	if not B.skinner(B.profsList) and #model.skin > 0 then
-		local m = {}
-		for k, v in pairs(model) do m[k] = v end
-		m.skin = {}
-		model = m
-	end
+	if not B.skinner(B.profsList) then model = B.withoutSkin(model) end
 	f.types = B.types(model, f.infoFn)
-	local lines = B.lines(model, B.profsList, { sort = st.sort, desc = st.desc, minQuality = st.minQuality, typ = st.typ,
-		search = st.search, info = f.infoFn })
-	local total, shown = #model.rows + #model.skin, 0
-	for _, l in ipairs(lines) do if l.kind == "item" then shown = shown + 1 end end
+	local lines, shown, total = B.view(model, f.infoFn)
 	if total == 0 then
 		f.empty:SetText(B.NODATA)
 		f.empty:Show()
 	else
 		f.empty:Hide()
-		if shown == 0 then table.insert(lines, 1, { kind = "note", text = "Keine Treffer für diese Filter." }) end
 	end
 	f.lines = lines
 	f.info:SetText(B.infoLine(model, shown, total, B.modelValue(model, f.infoFn)))
@@ -970,30 +937,47 @@ function B.build_window()
 		B.closePopup()
 		GameTooltip:Hide()
 	end)
-	f:SetScript("OnEvent", function() B.refreshSoon() end)
+	-- vierter Wert false: Den Gegenstand gibt es nicht. Neu zeichnen wuerde ihn nur wieder anfordern, ohne Ende.
+	f:SetScript("OnEvent", function(_, _, _, ok) if ok ~= false then B.refreshSoon() end end)
 	f:Hide()
 	B.win = f
 	return f
 end
 
--- Fenster mit einem Modell (oder nil = keine Daten) fuellen und zeigen
-function B.open(f, model, id, name)
-	B.cur = model
+-- Gemeinsamer Anfang beider Ansichten: Berufe lesen, Typfilter zuruecksetzen, Suchfeld, Bereiche umschalten
+function B.begin(f, hidden)
 	B.requested = {}
 	B.state.typ = nil
 	B.profsList = nil
-	if model and B.profs then
+	if B.profs then
 		local ok, v = pcall(B.profs)
 		if ok and type(v) == "table" then B.profsList = v end
 	end
+	f.search:SetText(B.state.search or "")
+	f.ph:SetText("Gegenstände suchen...")
+	if (B.state.search or "") == "" then f.ph:Show() else f.ph:Hide() end
+	if hidden then
+		if not f.hbox then B.buildHidden(f) end
+		f.scroll:Hide()
+		f.tBtn:Hide() -- welche Typen der Gegner hat, weiss das Addon hier nicht
+		f.hbox:Show()
+	else
+		if f.hbox then f.hbox:Hide() end
+		f.tBtn:Show()
+		f.scroll:Show()
+		f.scroll:SetVerticalScroll(0)
+	end
+	f.foot:SetText(hidden and B.HINT_HIDDEN or B.HINT)
+end
+
+-- Fenster mit einem Modell (oder nil = keine Daten) fuellen und zeigen
+function B.open(f, model, id, name)
+	B.cur, B.hid = model, nil
+	B.begin(f, false)
 	local shownName = name
 	if not shownName or shownName == "" then shownName = model and model.name or nil end
 	if not shownName or shownName == "" then shownName = id and ("Nr. " .. tostring(id)) or "?" end
 	f.mob:SetText(shownName)
-	f.search:SetText(B.state.search or "")
-	f.ph:SetText("Gegenstände suchen...")
-	if (B.state.search or "") == "" then f.ph:Show() else f.ph:Hide() end
-	f.scroll:SetVerticalScroll(0)
 	B.refresh()
 	f:Show()
 end
@@ -1014,6 +998,441 @@ function B.hide()
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
+-- Verborgene Gegner (Dungeon)
+--
+-- In Instanzen gibt der Client Kennung und Namen der Gegner nur als verborgene Werte heraus (issecretvalue). Ein Addon darf sie
+-- anzeigen und an Funktionen des Clients weiterreichen, aber nicht vergleichen, messen oder als Bedingung benutzen. Deshalb:
+--   - B.place kennt die Gegner des Dungeons (Polestar.Codex.Npc(id).instance) und baut die Beute von jedem als Text.
+--   - B.learnNames sammelt zu jedem die Namen, die der Client zeigen kann.
+--   - B.setGates laesst den Client den verborgenen Namen mit allen vergleichen. Heraus kommt je Gegner ein Schalter: ein
+--     verborgener Text, "1" beim richtigen und "" bei allen anderen.
+--   - B.piece haengt einen Text an seinen Schalter; ohne "1" bleibt er leer. Jede Zelle bekommt die Texte aller Gegner
+--     hintereinander, sichtbar ist nur der eine. Welcher das ist, erfaehrt das Addon nie.
+-- Verborgenes geht hier nur durch C_Intl, C_StringUtil, string.format und SetText (fuer Addons erlaubt: AllowedWhenTainted in
+-- Blizzards Schnittstellenbeschreibung) - nie durch ==, #, .. oder if.
+-- Die Idee, den Client vergleichen zu lassen, stammt aus Questie (siehe THIRD-PARTY-NOTICES.md); Code ist nicht uebernommen.
+
+B.HROWS = 10 -- sichtbare Zeilen, alle gleich hoch (B.H.item); geblaettert wird zeilenweise
+B.CELLS = { "icon", "name", "sub", "q", "lvl", "chance", "kills", "val", "val2", "src", "src2", "pname", "text" }
+B.HINT_HIDDEN = "Dungeon: Das Spiel verbirgt den Gegner vor Addons, deshalb gibt es hier keine Tooltips und keine Links."
+B.NODATA_HIDDEN = "Für diesen Gegner gibt es noch keine Beutedaten, oder sein deutscher Name ist noch nicht bekannt."
+B.NOPLACE = "Für diesen Ort kennt Polestar keine Gegner, deshalb lässt sich die Beute hier nicht zuordnen."
+B.NOMATCH = "Das Spiel verbirgt hier die Gegner vor Addons, deshalb lässt sich die Beute nicht zuordnen."
+
+local GREY, SOFT, GOLD, WHITE = "999999", "b2b2b2", "ffd100", "ffffff"
+
+-- Schalter eines Vergleichs: "1", wenn der (verborgene) Text text gleich known ist, sonst "".
+function B.gate(text, known)
+	local exact = Enum.CollationStrength.Identical
+	local diff = C_Intl.CompareStrings(text, known, exact) -- 0 bei gleich, sonst 1 oder -1
+	local word = C_Intl.SelectPlural(diff, Enum.PluralType.Cardinal) -- 0 zaehlt als Mehrzahl ("other"), 1 und -1 als Einzahl ("one")
+	return C_StringUtil.TruncateWhenZero(C_Intl.CompareStrings(word, "one", exact)) -- "one" ergibt 0 und damit "", "other" ergibt "1"
+end
+
+-- Rechnet der Client die Schalter richtig aus? Mit lesbaren Texten geprueft, denn dann ist auch das Ergebnis lesbar. Fehlen ihm
+-- Funktionen oder zaehlt seine Sprache anders (Franzoesisch: 0 ist Einzahl), bleibt die Anzeige aus, statt Falsches zu zeigen.
+function B.canMatch()
+	local ok, yes = pcall(function()
+		return B.gate("a", "a") == "1" and B.gate("a", "b") == "" and B.gate("b", "a") == "" and B.piece("1", "ffffff", "a") == "|cfffffff1a|r"
+			and B.piece("", "ffffff", "a") == ""
+	end)
+	return ok and yes or false
+end
+
+-- Schalter aller Gegner der Liste setzen (c.gate, an bei einem der Namen in c.names); zurueck kommt der Schalter fuer "keiner
+-- passt".
+function B.setGates(name, list)
+	local all = {}
+	for i, c in ipairs(list) do
+		local gates = {}
+		for k, known in ipairs(c.names) do gates[k] = B.gate(name, known) end
+		c.gate = B.join(gates, #c.names)
+		all[i] = c.gate
+	end
+	return B.gate(B.join(all, #list), "") -- alle Schalter zusammen leer
+end
+
+-- Name eines Gegners im Client oder nil. Kennt der Client ihn noch nicht, holt schon diese Frage ihn vom Server; die Antwort
+-- meldet kein Ereignis, man fragt spaeter noch einmal.
+function B.clientName(id)
+	local get = C_TooltipInfo and C_TooltipInfo.GetHyperlink
+	local data = get and get(string.format("unit:Creature-0-0-0-0-%d-0000000000", id))
+	local first = type(data) == "table" and type(data.lines) == "table" and data.lines[1]
+	if type(first) ~= "table" then return nil end
+	local text = first.leftText
+	if issecretvalue and issecretvalue(text) then return nil end
+	if type(text) ~= "string" or text == "" or text == UNKNOWNOBJECT or text == RETRIEVING_DATA then return nil end
+	return text
+end
+
+-- Weibliche Form eines deutschen Namens: Bandit der Defias -> Banditin der Defias, Zauberer -> Zauberin, Schurke -> Schurkin,
+-- Cenarischer Beschuetzer -> Cenarische Beschuetzerin. Der Client zeigt sie bei weiblichen Gegnern, Polestar kennt nur die
+-- maennliche. Trifft 81 der 98 Formen im Namensspeicher des Clients; eine falsche passt auf niemanden und schadet nicht.
+B.LINKS = { " der ", " des ", " von ", " vom ", " aus ", " im ", " am ", " zu " }
+function B.female(name)
+	local at
+	for _, w in ipairs(B.LINKS) do
+		local p = name:find(w, 1, true)
+		if p and (not at or p < at) then at = p end
+	end
+	local head, tail = name, ""
+	if at then head, tail = name:sub(1, at - 1), name:sub(at) end
+	local before, noun = head:match("^(.* )(%S+)$")
+	if not before then before, noun = "", head end
+	before = before:gsub("er ", "e ")
+	if noun:find("erer$") then noun = noun:sub(1, -3) elseif noun:find("e$") then noun = noun:sub(1, -2) end
+	return before .. noun .. "in" .. tail
+end
+
+-- Namen, unter denen der Client die Gegner der Liste zeigen kann (c.names): der von Polestar, der des Clients (neue Gegner kennt
+-- Polestar oft nur englisch) und auf Deutsch die weibliche Form. Jeder Name gehoert nur zu einem Gegner, sonst stuenden zwei
+-- Texte hintereinander. true, wenn der Client alle Gegner kennt; sonst kommen Namen nach.
+function B.learnNames(list)
+	local taken, all = {}, true
+	local function add(c, name)
+		if name and not taken[name] then
+			taken[name] = true
+			c.names[#c.names + 1] = name
+		end
+	end
+	for _, c in ipairs(list) do
+		if not c.client then
+			local ok, name = pcall(B.clientName, c.id)
+			c.client = ok and name or nil
+			if not c.client then all = false end
+		end
+		c.names = {}
+		add(c, c.name)
+	end
+	for _, c in ipairs(list) do add(c, c.client) end
+	if GetLocale and GetLocale() == "deDE" then
+		for _, c in ipairs(list) do
+			add(c, B.female(c.name))
+			if c.client then add(c, B.female(c.client)) end
+		end
+	end
+	return all
+end
+
+-- Text in der Farbe hex ("rrggbb") am Schalter gate. Die "1" des Schalters wird zur letzten Ziffer der Farbe.
+function B.piece(gate, hex, text)
+	return C_StringUtil.WrapString(gate, "|cff" .. hex:sub(1, 5), text .. "|r")
+end
+
+-- n Texte (auch verborgene) aus list aneinanderhaengen; list wird dabei hinten mit "" aufgefuellt
+function B.join(list, n)
+	for i = n + 1, n + 7 do list[i] = "" end
+	local out = ""
+	for i = 1, n, 8 do
+		out = string.format("%s%s%s%s%s%s%s%s%s", out, list[i], list[i + 1], list[i + 2], list[i + 3], list[i + 4], list[i + 5],
+			list[i + 6], list[i + 7])
+	end
+	return out
+end
+
+local function hexOf(quality)
+	local r, g, b = colorOf(quality)
+	return string.format("%02x%02x%02x", math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
+end
+
+local function inlineIcon(tex, size)
+	return "|T" .. (tex or "Interface\\Icons\\INV_Misc_QuestionMark") .. ":" .. size .. ":" .. size .. ":0:0:64:64:5:59:5:59|t"
+end
+
+-- Eine Zeile aus B.lines als Zellen { [Zelle] = { farbe, text } }, gleicher Inhalt wie in B.fill; nil fuer die duenne Linie
+function B.cells(l, infoFn)
+	if l.kind == "line" then return nil end
+	if l.kind == "prof" then return { pname = { l.own and GOLD or GREY, inlineIcon(l.icon, 24) .. "  " .. l.text } } end
+	if l.kind ~= "item" then return { text = { l.kind == "head" and GOLD or GREY, l.text } } end
+	local inf = infoFn(l.id)
+	local c = {
+		icon = { WHITE, inlineIcon((inf and inf.icon) or B.iconOf(l.id), 32) },
+		chance = { WHITE, B.chanceText(l.pct) },
+		kills = { WHITE, B.killsText(l.pct) },
+		src = { WHITE, l.drops and "Forever" or "Schätzung" },
+		src2 = { SOFT, l.drops and (l.drops .. "/" .. (l.kills or 0)) or "Classic" },
+	}
+	if inf then
+		local hex = hexOf(inf.quality)
+		c.name = { hex, inf.name .. (l.quest and " (Quest)" or "") }
+		c.sub = { hex, inf.subType or "" }
+		c.q = { hex, _G["ITEM_QUALITY" .. (inf.quality or 1) .. "_DESC"] or "" }
+		c.lvl = { WHITE, (inf.minLevel or 0) > 0 and tostring(inf.minLevel) or "-" }
+		c.val = { WHITE, B.money(inf.price) }
+		c.val2 = { SOFT, B.perKill(inf.price, l.pct) }
+	else
+		c.name = { GREY, "Lade ..." }
+		c.lvl = { WHITE, "-" }
+		B.request(l.id)
+	end
+	return c
+end
+
+-- Alle Gegner der Beutedaten ihrem Dungeon zuordnen (B.scanned.by[Schluessel] = { Kennungen }). Mit n hoechstens so viele je
+-- Aufruf. true, wenn alles zugeordnet ist; false, wenn noch etwas fehlt oder Polestars Codex (noch) nicht zu laden ist.
+function B.scan(n)
+	local C = Polestar and Polestar.Codex
+	if not (C and C.Npc and C.Load and C.Load()) then return false end
+	local s = B.scanned
+	if not s then
+		s = { ids = {}, at = 0, by = {} }
+		local starter, forever
+		if B.getData then starter, forever = B.getData() end
+		local first = starter and starter.npc or {}
+		for id in pairs(first) do s.ids[#s.ids + 1] = id end
+		for id in pairs(forever and forever.npc or {}) do if not first[id] then s.ids[#s.ids + 1] = id end end
+		B.scanned = s
+	end
+	local stop = n and math.min(s.at + n, #s.ids) or #s.ids
+	while s.at < stop do
+		s.at = s.at + 1
+		local id = s.ids[s.at]
+		local rec = C.Npc(id)
+		local key = rec and rec.instance
+		if type(key) == "string" and key ~= "" then
+			s.by[key] = s.by[key] or {}
+			table.insert(s.by[key], id)
+		end
+	end
+	return s.at >= #s.ids
+end
+
+-- Bessere Beutedaten: gemessene Forever-Raten vor Schaetzung, dann die laengere Liste
+local function better(a, b)
+	local fa = a.source == "forever" and (a.kills or 0) >= B.MIN_KILLS
+	local fb = b.source == "forever" and (b.kills or 0) >= B.MIN_KILLS
+	if fa ~= fb then return fa end
+	return #a.rows > #b.rows
+end
+
+-- Der Dungeon, in dem der Spieler steht: { map, list = { { id, name, model }, ... } }, je Name ein Gegner mit Beutedaten.
+-- nil ausserhalb von Dungeons, ohne Polestars Codex und in Dungeons, die er nicht kennt.
+function B.place()
+	local P = Polestar
+	local map = P and P.Compat and P.Compat.GetInstanceMapID and P.Compat.GetInstanceMapID()
+	if not map then return nil end
+	if B.here and B.here.map == map then return B.here end
+	if not B.scan() then return nil end
+	local ids
+	for key, list in pairs(B.scanned.by) do
+		local inst = P.Codex.Instance and P.Codex.Instance(key)
+		if inst and inst.map == map then ids = list; break end
+	end
+	if not ids then return nil end
+	local starter, forever = B.getData()
+	local list, byName = {}, {}
+	for _, id in ipairs(ids) do
+		local rec = P.Codex.Npc(id)
+		local name = rec and rec.name -- in der Sprache des Spiels, sonst englisch
+		local model = B.build(id, starter, forever)
+		if type(name) == "string" and name ~= "" and model and #model.rows + #model.skin > 0 then
+			local old = byName[name]
+			if not old then
+				byName[name] = { id = id, name = name, model = model }
+				list[#list + 1] = byName[name]
+			elseif better(model, old.model) then
+				old.id, old.model = id, model
+			end
+		end
+	end
+	local here = { map = map, list = list }
+	local N = P.Names
+	if not (N and N.Ready) or N.Ready() then B.here = here end -- ohne geladene Namen beim naechsten Mal neu
+	return here
+end
+
+-- Kurz nach dem Betreten eines Dungeons: Zuordnung in kleinen Schritten, dann Gegner und Gegenstaende beim Client anfordern,
+-- damit beim ersten Doppelklick alle Namen da sind. Kommt ein Kampf dazwischen, holt der Doppelklick den Rest nach.
+function B.prepare()
+	local P = Polestar
+	local map = P and P.Compat and P.Compat.GetInstanceMapID and P.Compat.GetInstanceMapID()
+	if not map or B.inCombat() then return end
+	if not B.scan(400) then
+		if B.scanned then C_Timer.After(0.05, function() pcall(B.prepare) end) end
+		return
+	end
+	local here = B.place()
+	if not here or here.asked then return end
+	here.asked = true
+	B.learnNames(here.list)
+	local ids, seen = {}, {}
+	for _, c in ipairs(here.list) do
+		for _, set in ipairs({ c.model.rows, c.model.skin }) do
+			for _, r in ipairs(set) do
+				if r.pct >= B.RARE and not seen[r.id] then seen[r.id] = true; ids[#ids + 1] = r.id end
+			end
+		end
+	end
+	local at = 0
+	local function ask()
+		for _ = 1, 25 do
+			at = at + 1
+			if not ids[at] then return end
+			if not B.itemInfo(ids[at]) and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, ids[at]) end
+		end
+		C_Timer.After(0.1, ask)
+	end
+	ask()
+end
+
+-- Zeile nur aus Texten. Alle Texte haben eine feste Groesse, denn die Laenge eines verborgenen Textes ist selbst verborgen.
+function B.makeHiddenRow(parent, i)
+	local c, h = B.COLBY, B.H.item
+	local r = CreateFrame("Frame", nil, parent)
+	r:SetSize(800, h)
+	r:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(i - 1) * h)
+	if i % 2 == 0 then
+		r.bg = r:CreateTexture(nil, "BACKGROUND")
+		r.bg:SetAllPoints(r)
+		r.bg:SetColorTexture(1, 1, 1, 0.04)
+	end
+	local function mk(key, font, x, w, top, height, justify)
+		local t = r:CreateFontString(nil, "OVERLAY", font)
+		t:SetPoint("TOPLEFT", r, "TOPLEFT", x, top)
+		t:SetSize(w, height)
+		t:SetJustifyH(justify or "CENTER")
+		if t.SetJustifyV then t:SetJustifyV("MIDDLE") end
+		if t.SetWordWrap then t:SetWordWrap(false) end
+		r[key] = t
+	end
+	mk("icon", "GameFontNormal", 1, 40, 0, h)
+	mk("name", "GameFontNormal", c.name.x, c.name.w, -4, 16, "LEFT")
+	mk("sub", "GameFontNormalSmall", c.name.x, c.name.w, -19, 14, "LEFT")
+	mk("q", "GameFontNormal", c.quality.x, c.quality.w, 0, h)
+	mk("lvl", "GameFontHighlight", c.level.x, c.level.w, 0, h)
+	mk("chance", "GameFontHighlight", c.chance.x, c.chance.w, 0, h)
+	mk("kills", "GameFontHighlight", c.kills.x, c.kills.w, 0, h)
+	mk("val", "GameFontHighlight", c.value.x, c.value.w, -4, 16)
+	mk("val2", "GameFontNormalSmall", c.value.x, c.value.w, -19, 14)
+	r.val2:SetTextColor(0.7, 0.7, 0.7) -- fuer "/Kill" hinter den Farben des Geldes
+	mk("src", "GameFontHighlight", c.source.x, c.source.w, -4, 16)
+	mk("src2", "GameFontNormalSmall", c.source.x, c.source.w, -19, 14)
+	mk("pname", "GameFontNormalLarge", 4, 640, 0, h, "LEFT")
+	mk("text", "GameFontNormal", 8, 780, 0, h, "LEFT")
+	return r
+end
+
+-- Zeilenbereich fuer verborgene Gegner genau ueber dem normalen (f.scroll), mit eigenem Regler (beim ersten Bedarf)
+function B.buildHidden(f)
+	local box = CreateFrame("Frame", nil, f)
+	box:SetAllPoints(f.scroll)
+	box:EnableMouseWheel(true)
+	box:SetScript("OnMouseWheel", function(_, d) if B.hid then B.scrollHidden(B.hid.at - 3 * d) end end)
+	f.hrows = {}
+	for i = 1, B.HROWS do f.hrows[i] = B.makeHiddenRow(box, i) end
+	local bar = CreateFrame("Slider", B.NAME .. "HiddenBar", box, "UIPanelScrollBarTemplate")
+	-- zuerst das eigene Skript: Das der Vorlage erwartet einen ScrollFrame darueber
+	bar:SetScript("OnValueChanged", function(_, v) B.scrollHidden(math.floor((v or 0) + 0.5)) end)
+	bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 6, -16)
+	bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 6, 16)
+	bar:SetWidth(16)
+	bar.scrollStep = 1 -- Pfeilknoepfe: eine Zeile
+	bar:SetValueStep(1)
+	if bar.SetObeyStepOnDrag then bar:SetObeyStepOnDrag(true) end
+	bar:SetMinMaxValues(0, 0)
+	bar:SetValue(0)
+	f.hbar, f.hbox = bar, box
+end
+
+-- Die sichtbaren Zeilen ab h.at + 1 zeichnen
+function B.drawHidden()
+	local f, h = B.win, B.hid
+	local parts = {}
+	for i, r in ipairs(f.hrows) do
+		for _, key in ipairs(B.CELLS) do
+			local n = 0
+			for _, c in ipairs(h.list) do
+				local row = c.cells[h.at + i]
+				local cell = row and row[key]
+				if cell then
+					n = n + 1
+					parts[n] = B.piece(c.gate, cell[1], cell[2])
+				end
+			end
+			r[key]:SetText(B.join(parts, n))
+		end
+	end
+end
+
+-- Zur Zeile at blaettern (0 = oben)
+function B.scrollHidden(at)
+	local f, h = B.win, B.hid
+	if not (f and h) or h.busy then return end
+	at = math.max(0, math.min(at, h.rows - B.HROWS))
+	if at == h.at then return end
+	h.at = at
+	f.hbar:SetValue(at)
+	local ok, err = pcall(B.drawHidden)
+	if not ok then B.fail(err) end
+end
+
+-- Texte aller Gegner neu aufbauen (Filter, Sortierung, neue Gegenstandsinfos) und zeichnen
+function B.refreshHidden()
+	local f, h = B.win, B.hid
+	local skinner = B.skinner(B.profsList)
+	local info, n = {}, 0
+	h.rows = 0
+	for _, c in ipairs(h.list) do
+		local model = skinner and c.model or B.withoutSkin(c.model)
+		local lines, shown, total = B.view(model, f.infoFn)
+		c.cells = {}
+		for _, l in ipairs(lines) do c.cells[#c.cells + 1] = B.cells(l, f.infoFn) end
+		h.rows = math.max(h.rows, #c.cells)
+		n = n + 1
+		info[n] = B.piece(c.gate, GREY, B.infoLine(model, shown, total, B.modelValue(model, f.infoFn)))
+	end
+	f.info:SetText(B.join(info, n))
+	f.empty:SetText(h.note or B.piece(h.none, GOLD, B.NODATA_HIDDEN))
+	f.empty:Show()
+	local most = math.max(0, h.rows - B.HROWS)
+	h.at = math.min(h.at, most)
+	h.busy = true -- der Regler meldet auch, was hier gesetzt wird; sonst bliebe ein neues Fenster an der alten Stelle stehen
+	f.hbar:SetMinMaxValues(0, most)
+	f.hbar:SetValue(h.at)
+	h.busy = nil
+	if most > 0 then f.hbar:Show() else f.hbar:Hide() end
+	B.drawHidden()
+end
+
+-- Fenster fuer den verborgenen Namen fuellen und zeigen
+function B.openHidden(f, name)
+	local h = { at = 0, rows = 0, list = {} }
+	local here, all = B.place(), true
+	if not B.canMatch() then
+		h.note = B.NOMATCH
+	elseif not here then
+		h.note = B.NOPLACE
+	else
+		h.list = here.list
+		all = B.learnNames(h.list)
+		h.none = B.setGates(name, h.list)
+	end
+	B.cur, B.hid = nil, h
+	B.begin(f, true)
+	f.mob:SetText(name)
+	B.refresh()
+	f:Show()
+	if all then return end
+	-- Fehlende Namen holt der Client gerade vom Server: gleich noch einmal vergleichen
+	C_Timer.After(1, function()
+		if B.hid ~= h or not f:IsShown() then return end
+		local ok, err = pcall(function()
+			B.learnNames(h.list)
+			h.none = B.setGates(name, h.list)
+			B.refresh()
+		end)
+		if not ok then B.fail(err) end
+	end)
+end
+
+function B.showHidden(name)
+	local ok, f = pcall(B.build_window)
+	if not ok or not f then B.fail(f); return end
+	local ok2, err = pcall(B.openHidden, f, name)
+	if not ok2 then f:Hide(); B.fail(err) end
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
 -- Ereignisse
 
 -- Linksklick: nur auf die Spielwelt (Mausfokus WorldFrame, nicht auf Oberflaeche), Einheit unter der Maus.
@@ -1027,28 +1446,41 @@ function B.mouseDown(button)
 		focus = GetMouseFocus()
 	end
 	if focus and focus ~= WorldFrame then B.last = nil; return end
-	if UnitIsFriend and UnitIsFriend("player", "mouseover") then B.last = nil; return end -- Freundliche (Haendler, Wachen) nicht
-	if UnitExists and not UnitExists("mouseover") then B.last = nil; return end
+	if B.yes(UnitIsFriend and UnitIsFriend("player", "mouseover")) then B.last = nil; return end -- Freundliche (Haendler, Wachen) nicht
 	local guid = UnitGUID and UnitGUID("mouseover")
-	B.click(guid, GetTime(), UnitName and UnitName("mouseover") or nil)
+	local name
+	if UnitName then name = UnitName("mouseover") end
+	if issecretvalue and issecretvalue(guid) then
+		if B.yes(UnitIsPlayer and UnitIsPlayer("mouseover")) then B.last = nil; return end
+		local x, y = GetCursorPosition()
+		B.clickHidden(GetTime(), name, x, y)
+		return
+	end
+	B.click(guid, GetTime(), name)
 end
 
 -- getData: Find.mobData. Gibt false zurueck, wenn der Betrachter aus bleibt (volles Addon da, oder schon angemeldet).
 function B.init(getData)
 	if TnnysMobLoot_Starter ~= nil or B.ev then return false end
 	B.getData = getData
+	local function click(button)
+		local ok, err = pcall(B.mouseDown, button)
+		if not ok and err ~= B.lastError then B.fail(err) end -- denselben Fehler nur einmal melden
+	end
 	local ev = CreateFrame("Frame")
 	B.ev = ev
 	ev:RegisterEvent("PLAYER_REGEN_DISABLED")
 	ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+	ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 	local okMouse = pcall(ev.RegisterEvent, ev, "GLOBAL_MOUSE_DOWN")
 	ev:SetScript("OnEvent", function(_, event, ...)
 		if event == "PLAYER_REGEN_DISABLED" then B.hide()
 		elseif event == "PLAYER_REGEN_ENABLED" then B.fightEnd = GetTime()
-		elseif event == "GLOBAL_MOUSE_DOWN" then pcall(B.mouseDown, ...) end
+		elseif event == "PLAYER_ENTERING_WORLD" then C_Timer.After(4, function() pcall(B.prepare) end)
+		elseif event == "GLOBAL_MOUSE_DOWN" then click(...) end
 	end)
 	if not okMouse and WorldFrame and WorldFrame.HookScript then
-		WorldFrame:HookScript("OnMouseDown", function(_, button) pcall(B.mouseDown, button) end)
+		WorldFrame:HookScript("OnMouseDown", function(_, button) click(button) end)
 	end
 	return true
 end
