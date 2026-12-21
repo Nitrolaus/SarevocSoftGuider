@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.26.0 - 2026-12-21
+- Suchfeld mit Vorschlägen: Ab 3 Buchstaben erscheint unter dem Suchfeld eine Liste (nach Orte, Flugpunkte, Questgeber, Quests, Berufsmaterial, Gebiete, Dungeons, NPCs geordnet, je Gruppe höchstens 4, insgesamt höchstens 12). Orte sind die nächste Bank, das nächste Gasthaus, der nächste Flugmeister und so weiter mit Gehzeit. Flugpunkte zeigen bekannte grün, nicht entdeckte als "noch nicht entdeckt"; es zählen nur deine Seite und deine Klasse. Questgeber und NPCs ohne Seltene, Elite und Bosse, Quests ohne bereits erledigte, Berufsmaterial mit der besten bekannten Fundstelle. Pfeiltasten wählen, Enter oder Klick führt über Polestar hin, Esc schließt. Im Kampf bleibt die Liste zu.
+- Technik: `Find.sugCollect` (reine Logik), `Find.sugGo` (Weg je Art), `Find.sugAttach` (Skripte am Suchfeld), `Find.sugUpdate`, `Find.sugRender`, `Find.sugGivers` (Questgeber-Menge, einmal gebaut), `Find.sugFold` (Kleinschreibung mit Umlauten) und `Find.SUG_SERVICES`. Jede Polestar-Quelle läuft im pcall, fehlt sie, wird sie übersprungen. Kein neues Top-Level-local, keine neuen Dateien.
+- Update: Die TOC ändert sich nur in der Versionszeile, ein /reload reicht.
+
 ## 1.25.0 - 2026-12-21
 - Navi-Protokoll: Jedes Ziel, das Polestars Pfeil bekommt, schreibt der SoftGuider still mit (die letzten 30, für alle Charaktere gemeinsam): Zeit, Charakter, Ziel, Gebiet des Ziels, Koordinate, wo du gerade stehst, und in welchem Gebiet die Koordinate wirklich liegt. Liegt sie in einem anderen Gebiet als dem eingetragenen, steht eine Zeile im Chat ("Navi: Ziel ... steht als ..., liegt aber in ..."), im Kampf nicht. Gespeichert wird beim /reload oder Ausloggen.
 - Technik: `Find.naviInit` meldet sich über `Polestar.Nav.RegisterModule` (OnTarget) an, `Find.naviOnTarget` schreibt nach `SarevocSoftGuiderDB.navlog`, `Find.naviZoneAt` prüft über die Kontinentkarte und `C_Map.GetMapInfoAtPosition`. An Polestar wird nichts geändert. Kein neues Top-Level-local, keine neuen Dateien.

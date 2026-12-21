@@ -8002,6 +8002,416 @@ function Find.tame()
 	say("important", text)
 end
 
+-- SUG-BEGIN
+-- Vorschlagsliste unter dem Suchfeld (1.26.0): ab 3 Buchstaben Orte, Flugpunkte, Questgeber, Quests, Berufsmaterial, Gebiete,
+-- Dungeons und NPCs aus Polestar. Alles Felder von Find (200-Locals-Grenze). Jede Quelle einzeln im pcall, fehlt sie, wird sie uebersprungen.
+Find.SUG_GROUPS = { "Orte", "Flugpunkte", "Questgeber", "Quests", "Berufsmaterial", "Gebiete", "Dungeons", "NPCs" }
+Find.SUG_PER_GROUP, Find.SUG_TOTAL = 4, 12
+Find.SUG_SERVICES = {
+	{ key = "bank", words = { "bank", "bankier" }, label = "Bank" },
+	{ key = "innkeeper", words = { "gasthaus", "gastwirt", "wirt" }, label = "Gasthaus" },
+	{ key = "flight", words = { "flug", "flugmeister", "greif", "windreiter" }, label = "Flugmeister" },
+	{ key = "repair", words = { "reparatur", "reparieren", "schmied" }, label = "Reparatur" },
+	{ key = "class", words = { "klassenlehrer", "lehrer" }, label = "Klassenlehrer" },
+	{ key = "trainer", words = { "berufslehrer" }, label = "Berufslehrer" },
+	{ key = "auction", words = { "auktion", "auktionshaus" }, label = "Auktionshaus" },
+	{ key = "mailbox", words = { "post", "briefkasten" }, label = "Briefkasten" },
+	{ key = "stable", words = { "stall", "stallmeister" }, label = "Stallmeister" },
+	{ key = "vendor", words = { "händler", "haendler" }, label = "Händler" },
+	{ key = "reagents", words = { "reagenzien" }, label = "Reagenzien" },
+	{ key = "food", words = { "essen", "trinken", "proviant" }, label = "Essen und Trinken" },
+	{ key = "riding", words = { "reiten", "reitlehrer" }, label = "Reitlehrer" },
+}
+Find.sugGen = 0
+
+-- Kleinschreibung mit deutschen Umlauten (string.lower laesst Ae Oe Ue stehen), getrimmt
+function Find.sugFold(s)
+	s = tostring(s or "")
+	-- nur ASCII-Grossbuchstaben von Hand: lower() kann je nach Gebietsschema UTF-8-Bytes zerstoeren
+	s = s:gsub("[A-Z]", function(c) return string.char(c:byte() + 32) end)
+	s = s:gsub("Ä", "ä"):gsub("Ö", "ö"):gsub("Ü", "ü")
+	return (s:match("^%s*(.-)%s*$"))
+end
+
+-- Alle Questgeber-IDs, einmal gebaut und gemerkt
+function Find.sugGivers()
+	if Find.sugGiverSet then return Find.sugGiverSet end
+	local set = {}
+	pcall(function()
+		if not (Polestar and Polestar.Codex and Polestar.Codex.Each and Polestar.Codex.Quest) then return end
+		local ids = {}
+		Polestar.Codex.Each("quest", function(id) ids[#ids + 1] = id end)
+		for i = 1, #ids do
+			local q = Polestar.Codex.Quest(ids[i])
+			local npcs = q and q.start and q.start.npc
+			if type(npcs) == "table" then
+				for _, n in pairs(npcs) do set[n] = true end
+			elseif npcs then
+				set[npcs] = true
+			end
+		end
+	end)
+	Find.sugGiverSet = set
+	return set
+end
+
+function Find.sugInCombat()
+	return (InCombatLockdown and InCombatLockdown()) or (UnitAffectingCombat and UnitAffectingCombat("player")) or false
+end
+
+-- Reine Logik: Text -> Liste { group, kind, id, title, sub, known, node, key }, gruppiert und begrenzt
+function Find.sugCollect(text)
+	local q = Find.sugFold(text)
+	local out = {}
+	if #q < 3 or Find.sugInCombat() then return out end
+	local by = {}
+	for _, g in ipairs(Find.SUG_GROUPS) do by[g] = {} end
+	local function add(g, e)
+		local list = by[g]
+		if #list < Find.SUG_PER_GROUP then
+			e.group = g
+			list[#list + 1] = e
+		end
+	end
+	-- 1. Dienste
+	pcall(function()
+		if not (Polestar and Polestar.Nav and Polestar.Nav.nearby and Polestar.Nav.nearby.Find) then return end
+		for _, sv in ipairs(Find.SUG_SERVICES) do
+			local hit = false
+			for _, w in ipairs(sv.words) do
+				local fw = Find.sugFold(w)
+				if fw:sub(1, #q) == q or q:sub(1, #fw) == fw then hit = true break end
+			end
+			if hit then
+				local ok, place, seconds = pcall(Polestar.Nav.nearby.Find, sv.key)
+				if ok and place then
+					local zone = (Polestar.Compat and Polestar.Compat.GetMapName and Polestar.Compat.GetMapName(place.map)) or ""
+					local sub = tostring(place.name or "") .. ", " .. tostring(zone)
+					if seconds then sub = sub .. ", etwa " .. math.max(1, math.floor(seconds / 60 + 0.5)) .. " min" end
+					add("Orte", { kind = "service", key = sv.key, title = "Nächste Stelle: " .. sv.label, sub = sub })
+				end
+			end
+		end
+	end)
+	-- 2. Flugpunkte
+	pcall(function()
+		if not (Polestar and Polestar.Nav and Polestar.Nav.GetTravelData) then return end
+		local data = Polestar.Nav.GetTravelData()
+		local taxi = data and data.taxi
+		if type(taxi) ~= "table" then return end
+		local pf = UnitFactionGroup and UnitFactionGroup("player")
+		local mask = pf == "Alliance" and 1 or pf == "Horde" and 2 or 3
+		local pclass = UnitClass and select(2, UnitClass("player"))
+		local known = {}
+		pcall(function() known = Polestar.Nav.GetKnownTaxiNodes() or {} end)
+		local first, rest = {}, {}
+		for _, node in ipairs(taxi) do
+			local f = node.faction or 3
+			if (f == 3 or f == mask) and (node.class == nil or node.class == pclass) then
+				local disp = node.name
+				pcall(function()
+					if Polestar.Nav.travel and Polestar.Nav.travel.TaxiName then disp = Polestar.Nav.travel.TaxiName(node) or disp end
+				end)
+				local fd, fe = Find.sugFold(disp), Find.sugFold(node.name)
+				if fd:find(q, 1, true) or fe:find(q, 1, true) then
+					local isKnown = known[node.id] and true or false
+					local e = { kind = "flight", id = node.id, node = node, known = isKnown, title = tostring(disp or node.name),
+						sub = isKnown and "bekannt" or "noch nicht entdeckt" }
+					if fd:sub(1, #q) == q or fe:sub(1, #q) == q then first[#first + 1] = e else rest[#rest + 1] = e end
+				end
+			end
+		end
+		for _, e in ipairs(first) do add("Flugpunkte", e) end
+		for _, e in ipairs(rest) do add("Flugpunkte", e) end
+	end)
+	-- 3. Codex-Suche
+	pcall(function()
+		if not (Polestar and Polestar.Search and Polestar.Search.Status and Polestar.Search.Query) then return end
+		if not Polestar.Search.Status() then return end
+		local res = Polestar.Search.Query(tostring(text), { kinds = { npc = true, quest = true, zone = true, instance = true, item = true }, limit = 40, perKind = 10 })
+		if type(res) ~= "table" then return end
+		local pinfo
+		for _, r in ipairs(res) do
+			pcall(function()
+				local sub = r.subtitle
+				if sub == nil and Polestar.Search.Subtitle then sub = Polestar.Search.Subtitle(r) end
+				local title = tostring(r.title or "")
+				if r.kind == "npc" then
+					local rec = Polestar.Codex.Npc(r.id)
+					if not rec or type(rec.spawns) ~= "table" or #rec.spawns == 0 then return end
+					if rec.rare or rec.elite or rec.boss then return end
+					if Polestar.Lookup and Polestar.Lookup.SideOK then
+						pinfo = pinfo or (Polestar.Lookup.PlayerInfo and Polestar.Lookup.PlayerInfo())
+						if not Polestar.Lookup.SideOK(rec.faction, pinfo) then return end
+					end
+					local giver = Find.sugGivers()[r.id] and true or false
+					if not (giver or (type(rec.roles) == "table" and #rec.roles > 0)) then return end
+					local zone = Polestar.Compat.GetMapName(rec.spawns[1].map) or ""
+					if rec.subName and rec.subName ~= "" then zone = zone .. " <" .. rec.subName .. ">" end
+					add(giver and "Questgeber" or "NPCs", { kind = "npc", id = r.id, title = title, sub = zone })
+				elseif r.kind == "quest" then
+					if Polestar.Compat.IsQuestCompleted(r.id) then return end
+					add("Quests", { kind = "quest", id = r.id, title = title, sub = sub or "" })
+				elseif r.kind == "zone" then
+					add("Gebiete", { kind = "zone", id = r.id, title = title, sub = sub or "" })
+				elseif r.kind == "instance" then
+					add("Dungeons", { kind = "instance", id = r.id, title = title, sub = sub or "" })
+				elseif r.kind == "item" then
+					local class = GetItemInfoInstant and select(6, GetItemInfoInstant(r.id))
+					if class == nil and GetItemInfo then class = select(12, GetItemInfo(r.id)) end
+					if class == 7 then
+						add("Berufsmaterial", { kind = "item", id = r.id, title = title, sub = "beste bekannte Fundstelle" })
+					end
+				end
+			end)
+		end
+	end)
+	for _, g in ipairs(Find.SUG_GROUPS) do
+		for _, e in ipairs(by[g]) do
+			if #out < Find.SUG_TOTAL then out[#out + 1] = e end
+		end
+	end
+	return out
+end
+
+-- Anspringen: je Art der richtige Weg ueber Polestar
+function Find.sugGo(e)
+	if not e then return end
+	local ok, err = pcall(function()
+		Find.lockClear("search")
+		local k = e.kind
+		if k == "service" then
+			Polestar.Nav.nearby.Go(e.key)
+		elseif k == "flight" then
+			local n = e.node
+			Polestar.Nav.SetTarget(n.map, n.x, n.y, e.title, n.f, "flightmaster", n.z)
+			say("important", "Flugpunkt: " .. e.title .. ".")
+		elseif k == "zone" then
+			openZone(e.id)
+		else
+			local ns = Find.ready()
+			if not ns then return end
+			if k == "npc" then
+				local gid, ferr = Find.open(ns, "npc", e.id)
+				if gid then return end
+				local rec = Polestar.Codex.Npc(e.id)
+				local spawns = rec and rec.spawns
+				local best
+				if type(spawns) == "table" and #spawns > 0 then
+					best = spawns[1]
+					local pc, px, py = Polestar.Compat.GetPlayerWorldPosition()
+					if pc then
+						local bd
+						for _, s in ipairs(spawns) do
+							local c, wx, wy = Polestar.Compat.MapToWorld(s.map, s.x, s.y, s.f)
+							if c == pc and wx and wy then
+								local d = (wx - px) ^ 2 + (wy - py) ^ 2
+								if not bd or d < bd then bd, best = d, s end
+							end
+						end
+					end
+				end
+				if best then
+					Polestar.Nav.SetTarget(best.map, best.x, best.y, e.title, best.f == "e" and "e" or nil, nil, best.z)
+				else
+					Find.fail(ferr, "NPC-Suche")
+				end
+			elseif k == "quest" then
+				local gid, ferr = Find.open(ns, "quest", e.id)
+				if not gid then Find.fail(ferr, "Quest-Suche") end
+			elseif k == "item" then
+				local gid, ferr = Find.open(ns, "item", e.id)
+				if not gid then Find.fail(ferr, "Material-Suche") end
+			elseif k == "instance" then
+				local gid, ferr = Find.open(ns, "instance", e.id)
+				if not gid then Find.fail(ferr, "Dungeon-Suche") end
+			end
+		end
+	end)
+	if not ok then say("error", "Suche ging nicht: " .. tostring(err)) end
+end
+
+function Find.sugHide()
+	Find.sugGen = Find.sugGen + 1
+	Find.sugSel = nil
+	if Find.sugFrame then Find.sugFrame:Hide() end
+end
+
+-- Zeilen aus dem Pool nehmen
+function Find.sugRow(i)
+	local f = Find.sugFrame
+	f.rows = f.rows or {}
+	local r = f.rows[i]
+	if r then return r end
+	r = CreateFrame("Button", nil, f)
+	r:SetHeight(20)
+	r:RegisterForClicks("LeftButtonUp")
+	r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+	r.hl:SetAllPoints()
+	r.hl:SetColorTexture(1, 1, 1, 0.12)
+	r.sel = r:CreateTexture(nil, "BACKGROUND")
+	r.sel:SetAllPoints()
+	r.sel:SetColorTexture(0.9, 0.75, 0.2, 0.25)
+	r.sel:Hide()
+	r.title = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	r.title:SetPoint("LEFT", 6, 0)
+	r.title:SetJustifyH("LEFT")
+	r.title:SetWordWrap(false)
+	r.sub = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	r.sub:SetPoint("RIGHT", -6, 0)
+	r.sub:SetJustifyH("RIGHT")
+	r.sub:SetWordWrap(false)
+	r:SetScript("OnClick", function(self, button)
+		if button == "LeftButton" and self.entry then
+			local e = self.entry
+			Find.sugHide()
+			if Find.searchBox then Find.searchBox:ClearFocus() end
+			Find.sugGo(e)
+		end
+	end)
+	f.rows[i] = r
+	return r
+end
+
+function Find.sugEnsure()
+	if Find.sugFrame then return Find.sugFrame end
+	local f = CreateFrame("Frame", "SarevocSoftGuiderSuggest", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	f:SetFrameStrata("DIALOG")
+	f:SetWidth(300)
+	f:SetPoint("TOPLEFT", Find.searchBox, "BOTTOMLEFT", -5, -2)
+	if f.SetBackdrop then
+		f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+			tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+		f:SetBackdropColor(0.04, 0.04, 0.07, 0.96)
+	end
+	f:EnableMouse(true)
+	f:Hide()
+	f:RegisterEvent("PLAYER_REGEN_DISABLED")
+	f:SetScript("OnEvent", function(self) Find.sugHide() end)
+	Find.sugFrame = f
+	return f
+end
+
+-- Liste zeichnen: Kopfzeilen 16 px, Eintraege 20 px
+function Find.sugRender(list)
+	local f = Find.sugEnsure()
+	for _, r in ipairs(f.rows or {}) do r:Hide(); r.entry = nil; r.sel:Hide() end
+	f.hdrs = f.hdrs or {}
+	for _, h in ipairs(f.hdrs) do h:Hide() end
+	Find.sugEntries = {}
+	local y, ri, hi, last = -4, 0, 0, nil
+	for _, e in ipairs(list) do
+		if e.group ~= last then
+			last = e.group
+			hi = hi + 1
+			local h = f.hdrs[hi]
+			if not h then
+				h = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+				h:SetJustifyH("LEFT")
+				f.hdrs[hi] = h
+			end
+			h:ClearAllPoints()
+			h:SetPoint("TOPLEFT", 8, y)
+			h:SetText(e.group)
+			h:Show()
+			y = y - 16
+		end
+		ri = ri + 1
+		local r = Find.sugRow(ri)
+		r:ClearAllPoints()
+		r:SetPoint("TOPLEFT", 4, y)
+		r:SetPoint("TOPRIGHT", -4, y)
+		r.entry = e
+		r.title:SetText(e.title)
+		if e.kind == "flight" and e.known then r.title:SetTextColor(0.2, 1, 0.2) else r.title:SetTextColor(1, 1, 1) end
+		r.sub:SetText(e.sub or "")
+		r.title:SetWidth(0)
+		local avail = 284
+		local subw = math.min(r.sub:GetStringWidth() or 0, avail * 0.45)
+		r.sub:SetWidth(subw)
+		r.title:SetWidth(math.max(40, avail - subw - 6))
+		r:Show()
+		Find.sugEntries[ri] = r
+		y = y - 20
+	end
+	f:SetHeight(-y + 4)
+	Find.sugSel = nil
+	f:Show()
+end
+
+function Find.sugSelect(i)
+	local rows = Find.sugEntries or {}
+	for n, r in ipairs(rows) do if r.sel then if n == i then r.sel:Show() else r.sel:Hide() end end end
+	Find.sugSel = i
+end
+
+function Find.sugUpdate(text)
+	local ok, err = pcall(function()
+		local list = Find.sugCollect(text)
+		if #list == 0 then Find.sugHide() return end
+		Find.sugRender(list)
+	end)
+	if not ok then
+		Find.sugHide()
+		say("error", "Suche ging nicht: " .. tostring(err))
+	end
+end
+
+function Find.sugAttach(box)
+	local oldEnter = box:GetScript("OnEnterPressed")
+	local oldEsc = box:GetScript("OnEscapePressed")
+	box:SetAltArrowKeyMode(false)
+	box:SetScript("OnEnterPressed", function(self)
+		local sel = Find.sugSel and Find.sugEntries and Find.sugEntries[Find.sugSel]
+		if sel and sel.entry and Find.sugFrame and Find.sugFrame:IsShown() then
+			local e = sel.entry
+			Find.sugHide()
+			self:ClearFocus()
+			Find.sugGo(e)
+		else
+			Find.sugHide()
+			if oldEnter then oldEnter(self) end
+		end
+	end)
+	box:SetScript("OnEscapePressed", function(self)
+		Find.sugHide()
+		if oldEsc then oldEsc(self) else self:ClearFocus() end
+	end)
+	box:HookScript("OnTextChanged", function(self, userInput)
+		if not userInput then return end
+		local t = Find.sugFold(self:GetText())
+		Find.sugGen = Find.sugGen + 1
+		local gen = Find.sugGen
+		if #t < 3 then
+			if Find.sugFrame then Find.sugFrame:Hide() end
+			Find.sugSel = nil
+			return
+		end
+		C_Timer.After(0.25, function()
+			if gen ~= Find.sugGen then return end
+			local ok, err = pcall(Find.sugUpdate, self:GetText())
+			if not ok then say("error", "Suche ging nicht: " .. tostring(err)) end
+		end)
+	end)
+	box:SetScript("OnArrowPressed", function(self, key)
+		local n = Find.sugEntries and #Find.sugEntries or 0
+		if n == 0 or not (Find.sugFrame and Find.sugFrame:IsShown()) then return end
+		local i = Find.sugSel
+		if key == "DOWN" then i = (i or 0) + 1; if i > n then i = 1 end
+		elseif key == "UP" then i = (i or 2) - 1; if i < 1 then i = n end
+		else return end
+		Find.sugSelect(i)
+	end)
+	box:HookScript("OnEditFocusLost", function()
+		local gen = Find.sugGen + 1
+		Find.sugGen = gen
+		C_Timer.After(0.2, function()
+			if gen == Find.sugGen and Find.sugFrame then Find.sugFrame:Hide(); Find.sugSel = nil end
+		end)
+	end)
+end
+-- SUG-END
+
 -- Das Suchfeld: Stichwort oder freier Text. Jeder Fehler bleibt im pcall und kommt als deutsche Zeile in den Chat.
 local function runSearch(text)
 	local orig = tostring(text or ""):match("^%s*(.-)%s*$")
@@ -8230,6 +8640,7 @@ local function makeBar()
 		self:ClearFocus()
 	end)
 	box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+	do local okA, errA = pcall(Find.sugAttach, box); if not okA then say("error", "Suche ging nicht: " .. tostring(errA)) end end
 	box:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine("Suchen: Wort eingeben und Enter drücken")
@@ -8255,6 +8666,7 @@ local function makeBar()
 		GameTooltip:AddLine("stoff - Mobs mit Stoffdrops", 1, 1, 1)
 		GameTooltip:AddLine("gruppe - zu einem Gruppenmitglied", 1, 1, 1)
 		GameTooltip:AddLine("munition, futter, zähmen - für Jäger", 1, 1, 1)
+		GameTooltip:AddLine("ab 3 Buchstaben - Vorschläge: Orte, Flugpunkte, Questgeber, Quests, Berufsmaterial, Gebiete, Dungeons", 1, 1, 1, true)
 		GameTooltip:AddLine("alles andere - Polestar-Suche", 1, 1, 1)
 		GameTooltip:AddLine("Ein gewählter Weg bleibt fest, bis du dort bist oder einen anderen Knopf drückst.", 0.7, 0.7, 0.7, true)
 		GameTooltip:Show()
