@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.31.0 - 2026-12-22
+- Knopfzeile: Das rote X ("Auswahl aus") schaltet jetzt jede Route aus, damit du frei neu wählen kannst: alle Reiter in Polestar (auch dort selbst gestartete und die Route deines Gebiets), feste Wege, Abgeben, Vorquests, Dungeon, den Questie-Fokus, die verfolgte Quest, das Ziel auf der Karte und den Pfeil von TomTom. Bisher führte es danach wieder durch dein Gebiet; dafür drückst du jetzt "Gebiet prüfen".
+- Die geschlossenen Reiter stehen in Polestar unter "Zuletzt geschlossen". Es bleiben die Haken im Dungeon-Fenster, der Weg zur Leiche und weitere Wegpunkte von TomTom (als Marken auf der Karte).
+- Im Kampf gehen Reiter, Ziel und Pfeil sofort aus, Questie-Fokus, verfolgte Quest und Kartenziel erst nach dem Kampf. Was du bis dahin neu wählst, bleibt.
+- Technik: `Find.reset` öffnet nichts mehr. Neu sind `Find.offTabs` (Reiter, der aktive zuletzt, damit die Führung nicht durch die Nachbarn springt), `Find.offTarget` (`Polestar.Nav.ReleaseTarget` und TomToms Pfeil samt seinem Wegpunkt), `Find.mapPin` (Nadel des Spiels oder OpenMaps eigene), `Find.tracked` (`C_SuperTrack`) und `Find.offMarks` (Fokus, Nadel und Verfolgung; im Kampf alle 2 Sekunden ein neuer Versuch, weil die Questliste des Spiels sonst abbricht).
+- Update: Die TOC ändert sich nur in der Versionszeile, ein /reload reicht.
+
 ## 1.30.0 - 2026-12-21
 - Beute-Fenster: Das Fenster hat jetzt den goldenen Rahmen des Spiels, dunklen Marmor als Hintergrund und oben ein Schild mit der Überschrift "Sarevoc's und Sirefan's Mob Loot Inspector". Das Addon heißt weiter SoftGuider.
 - Technik: `B.frameArt(f)` zeichnet Rahmen, Marmor und Schild nur aus Bildern, die das Spiel selbst mitbringt. Fehlt der Marmor, bleibt der dunkle Grund. Die Überschrift steht in `B.TITLE`.

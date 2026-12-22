@@ -5254,9 +5254,10 @@ Find.BTN = {
 			return (ok and t) or "Interface\\Icons\\Spell_Arcane_Blink"
 		end,
 		run = function(owner) Find.partyTarget(owner) end },
-	-- Rotes X ganz hinten (1.22.0, Ju fuer Ingo): immer da, auch bei angehakter Auswahl, nicht in der Liste "Erweitert:".
+	-- Rotes X ganz hinten (1.22.0, Ju fuer Ingo; seit 1.31.0 fuer alle Routen): immer da, auch bei angehakter Auswahl,
+	-- nicht in der Liste "Erweitert:".
 	{ key = "reset", title = "Auswahl aus", last = true, always = true,
-		tip = "Schaltet aus, was ein Knopf gestartet hat (etwa Flugmeister, Gasthaus, Abgeben oder ein fester Weg), und kehrt zur normalen Führung für dein Gebiet zurück.",
+		tip = "Schaltet jede Route aus: alle Reiter in Polestar, feste Wege, Abgeben, Vorquests und Dungeon, den Questie-Fokus, die verfolgte Quest, das Ziel auf der Karte und den Pfeil von TomTom. Danach wählst du frei neu. Für dein Gebiet drück Gebiet prüfen. Die Reiter holst du in Polestar unter Zuletzt geschlossen zurück.",
 		auto = Find.yes,
 		-- Rotes X der Bereitschaftsabfrage (Spielbild im Client), ganz, ohne Zuschnitt.
 		icon = function() return "Interface\\RaidFrame\\ReadyCheck-NotReady", true end,
@@ -5347,17 +5348,124 @@ function Find.countOn()
 	return n
 end
 
--- Rotes X: festen Weg und Abgaberunde beenden, zurueck zur Route des gespielten Gebiets (openZone schliesst die
--- Reiter der Knoepfe und beendet Vorquest- und Dungeon-Modus); ohne gespieltes Gebiet wie "Gebiet pruefen".
+---------------------------------------------------------------------------
+-- Rotes X (seit 1.31.0, Ju: "auch alle anderen Routen, also freie Neuwahl"): danach fuehrt nichts mehr, und der
+-- SoftGuider oeffnet nichts von sich aus. Zurueck zum Gebiet geht es mit "Gebiet prüfen". Alles Fremde (Polestar,
+-- TomTom, OpenMap, Questie) nur ueber oeffentliche Funktionen und in pcall.
+---------------------------------------------------------------------------
+
+-- Alle Reiter in Polestar zu, auch Routen, die der Spieler dort selbst gestartet hat; die Einstellungen fuers
+-- Schliessen gelten hier nicht. Der aktive geht zuletzt, sonst spraenge die Fuehrung bei jedem Schliessen auf den
+-- Nachbarn. Nicht leise, damit sie unter "Zuletzt geschlossen" stehen. Gibt zurueck, wie viele offen blieben.
+function Find.offTabs()
+	local E = Polestar and Polestar.Engine
+	if not (E and E.GetTabs and E.CloseTab) then return 0 end
+	local function count()
+		local ok, tabs, active = pcall(E.GetTabs)
+		return ok and type(tabs) == "table" and #tabs or 0, active
+	end
+	for _ = 1, 3 do -- noch einmal, falls beim Schliessen jemand einen Reiter oeffnet
+		local n, active = count()
+		if n == 0 then return 0 end
+		for i = n, 1, -1 do
+			if i ~= active then pcall(E.CloseTab, i, false) end
+		end
+		pcall(E.CloseTab, 1, false)
+	end
+	return (count())
+end
+
+-- Ziele neben den Reitern: Polestars von Hand gesetztes Ziel (Suche, Klick auf die Karte, Flugpunkt, Gruppenmitglied)
+-- und TomToms Pfeil samt seinem Wegpunkt; andere Wegpunkte von TomTom bleiben als Marken auf der Karte. Der Weg zur
+-- Leiche bleibt: Polestar haelt ihn getrennt fest (Nav.Hold), TomTom wird im Tod nicht angefasst.
+function Find.offTarget()
+	local N = Polestar and Polestar.Nav
+	if N and N.ReleaseTarget then pcall(N.ReleaseTarget) end
+	local T = _G.TomTom
+	if type(T) ~= "table" or not (T.ClearCrazyArrowPoint and T.SetCrazyArrow) then return end
+	if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
+	pcall(function()
+		if T.IsCrazyArrowEmpty and T:IsCrazyArrowEmpty() then return end
+		T:ClearCrazyArrowPoint(true) -- mit Wegpunkt, sonst zeigte der Pfeil nach /reload wieder hin
+		T:SetCrazyArrow(nil) -- sonst spraenge er im naechsten Bild auf den naechstgelegenen Wegpunkt
+	end)
+end
+
+-- Der Wegpunkt auf der Karte (Nadel des Spiels oder OpenMaps eigener): Text zum Vergleichen und die Funktion, die ihn
+-- loescht; nil, wenn keiner da ist oder er Polestar gehoert (den raeumt Polestar selbst weg, der zur Leiche bleibt).
+function Find.mapPin()
+	local B = Polestar and Polestar.Nav and Polestar.Nav.bridges
+	if B and B.OwnsPin and B.OwnsPin() then return nil end
+	local function text(m, x, y) return tostring(m) .. ":" .. tostring(x) .. ":" .. tostring(y) end
+	local om = _G.OpenMap
+	local okM, mod = pcall(function() return om:GetModule("worldmap") end)
+	if okM and type(mod) == "table" and mod.WaypointPoint and mod.ClearPin then
+		local ok, m, x, y = pcall(mod.WaypointPoint)
+		if ok then
+			if m then return text(m, x, y), mod.ClearPin end
+			return nil
+		end
+	end
+	if not (C_Map and C_Map.GetUserWaypoint and C_Map.ClearUserWaypoint) then return nil end
+	local p = C_Map.GetUserWaypoint()
+	if not (p and p.position) then return nil end
+	return text(p.uiMapID, p.position.x, p.position.y), C_Map.ClearUserWaypoint
+end
+
+-- Was das Spiel selbst verfolgt (eine Quest, ein Punkt auf der Karte; mit eigenem Pfeil), als Text zum Vergleichen; nil,
+-- wenn nichts. Im Tod verfolgt es die Leiche, die zaehlt nicht.
+function Find.tracked()
+	local ST = C_SuperTrack
+	if not (ST and ST.IsSuperTrackingAnything and ST.ClearAllSuperTracked) or not ST.IsSuperTrackingAnything() then return nil end
+	if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return nil end
+	return tostring(ST.GetHighestPrioritySuperTrackingType and ST.GetHighestPrioritySuperTrackingType())
+		.. ":" .. tostring(ST.GetSuperTrackedQuestID and ST.GetSuperTrackedQuestID())
+end
+
+-- Questie-Fokus, Wegpunkt auf der Karte und Verfolgung des Spiels loesen (Questie merkt sich den Fokus und oeffnete ihn
+-- nach /reload wieder). Alle drei ruehren an die Verfolgung: im Kampf braeche danach die Questliste des Spiels ab, weil
+-- sie im Namen des Addons neu gezeichnet wird und Auren liest. Dann erst nach dem Kampf, und nur, was beim Klick schon
+-- da war (was).
+function Find.offMarks(was)
+	local c = Questie and Questie.db and Questie.db.char
+	local quest = c and c.TrackerFocus or nil
+	local okP, pin, clear = pcall(Find.mapPin)
+	if not okP then pin = nil end
+	local okT, track = pcall(Find.tracked)
+	if not okT then track = nil end
+	if InCombatLockdown and InCombatLockdown() then
+		was = was or { quest = quest, pin = pin, track = track }
+		if was.quest or was.pin or was.track then C_Timer.After(2, function() pcall(Find.offMarks, was) end) end
+		return
+	end
+	if quest and (not was or was.quest == quest) then
+		local api = Questie.API
+		local ok, done = pcall(function() return api.ClearFocusQuest() end)
+		if not (ok and done) then pcall(function() QuestieLoader:ImportModule("TrackerUtils"):UnFocus() end) end
+	end
+	if pin and (not was or was.pin == pin) then pcall(clear) end
+	if track and (not was or was.track == track) then pcall(C_SuperTrack.ClearAllSuperTracked) end
+end
+
 function Find.reset()
 	Find.lockClear("button")
-	Hand.stop(true)
-	local map = db().playing
-	if map then
-		openZone(map)
-		say("important", "Auswahl aus: zurück zu " .. zoneName(map) .. ".")
+	Hand.stop(false) -- der Reiter geht unten mit allen anderen zu
+	local d = db()
+	d.prequest, d.recheck, d.playing = nil, nil, nil
+	setDungeonOn(false) -- die Haken im Dungeon-Fenster bleiben, sie sind nur eine Auswahl
+	-- Offene Fragen zum Gebiet gehoeren zu dem, was gerade zugeht.
+	for _, name in ipairs({ "SAREVOCSOFTGUIDER_ZONE", "SAREVOCSOFTGUIDER_ZONE_TASK", "SAREVOCSOFTGUIDER_ZONE_KEEP" }) do
+		if StaticPopup_Hide then pcall(StaticPopup_Hide, name) end
+	end
+	-- Vor Questie: mit Merker holte endFocus beim Loesen den Reiter von vor dem Fokus zurueck.
+	focus.gid, focus.quest, focus.own, focus.back = nil, nil, nil, nil
+	local left = Find.offTabs()
+	Find.offTarget()
+	pcall(Find.offMarks)
+	if left > 0 then
+		say("error", ("Auswahl aus, aber Polestar ließ %d Reiter offen - schließ sie dort von Hand."):format(left))
 	else
-		checkZone()
+		say("important", "Auswahl aus: keine Route mehr, du wählst frei neu. Für dein Gebiet drück Gebiet prüfen.")
 	end
 end
 

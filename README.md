@@ -48,7 +48,7 @@ danach umgeschaltet.
 - **Bestand und Bank:** Bei jedem Bankabruf merkt sich der SoftGuider, was auf der Bank liegt (gilt bis zum nächsten Abruf). Leder, Kräuter, Erz, Stoff, Freitext und Ausrüstung nennen den Bestand in Taschen, Bank und bei deinen anderen Charakteren.
 - **Knopf Gruppe:** Führt zu einem Gruppenmitglied. Im selben Gebiet folgt Polestars Pfeil ihm, sonst führt Polestar zu der Stelle, an der es beim Klick war. Bei mehreren Mitgliedern erscheint eine Liste.
 - **Knopf "Zum Gruppenmitglied im Ziel":** Steht immer ganz hinten in der Reihe und führt zu dem Mitglied, das du als Ziel angewählt hast, sonst wie der Knopf Gruppe. Ohne Gruppe meldet der Klick das im Chat.
-- **Rotes X "Auswahl aus":** Steht immer als letzter Knopf in der Reihe, auch bei eigener Auswahl. Ein Klick schaltet aus, was ein Knopf gestartet hat (etwa Flugmeister, Gasthaus, Abgeben oder einen festen Weg), und führt wieder durch dein Gebiet.
+- **Rotes X "Auswahl aus":** Steht immer als letzter Knopf in der Reihe, auch bei eigener Auswahl. Ein Klick schaltet jede Route aus, damit du frei neu wählen kannst: alle Reiter in Polestar, feste Wege, Abgeben, Vorquests und Dungeon, den Questie-Fokus, die verfolgte Quest, das Ziel auf der Karte und den Pfeil von TomTom. Durch dein Gebiet führt danach wieder "Gebiet prüfen", die geschlossenen Reiter stehen in Polestar unter "Zuletzt geschlossen". Mitten im Kampf gehen Questie-Fokus, verfolgte Quest und Kartenziel erst nach dem Kampf aus. Der Weg zur Leiche und weitere Wegpunkte von TomTom bleiben.
 - **Jäger:** Nur bei Jägern drei weitere Knöpfe: **Munition** (die beste zu Waffe und Stufe), **Tierfutter** (zu Diät und Stufe des Tiers) und **Zähmen** (Ziel ansehen: Familie, Fähigkeiten, Einschätzung).
 
 ### Minimap-Knopf und Menü
