@@ -1,5 +1,14 @@
 # Änderungen
 
+## 1.32.0 - 2026-12-23
+- Reiter: Fertige Guides gehen jetzt von selbst zu, etwa vier Sekunden nach dem letzten Schritt und nie im Kampf. Im Chat steht dann "Fertig: ...". Das gilt für alle Reiter in Polestar: selbst gestartete Guides, erledigte Quests, Ziele der Knöpfe, sobald du dort bist, und ein Gebiet, in dem nichts mehr zu tun ist.
+- Reiter: Es bleiben höchstens zwei offen, der aktive und einer daneben: der feste Weg, die Abgaberunde, die Vorquests oder das gespielte Gebiet, sonst der zuletzt benutzte.
+- Ein fertiger Guide bleibt offen, solange Polestar nach dem nächsten Guide fragt, solange sein Dungeon-Reiter noch Quests zum Abgeben hat, und wenn du ihn zum Ansehen öffnest. Alles Geschlossene steht in Polestar unter "Zuletzt geschlossen".
+- Questie-Fokus: Sein Reiter geht am Ende des Fokus auch dann zu, wenn du zwischendurch neu geladen hast.
+- Einstellungen: "Beim Gebietswechsel Reiter schließen" heißt jetzt "Reiter automatisch schließen" und gilt für all das. Hattest du es abgeschaltet, bleibt es aus.
+- Technik: `Find.tabStart` meldet sich nach dem Einloggen bei Polestars Meldungen `TABS_CHANGED`, `GUIDE_END` und `ROUTE_CHOICE` an, `Find.tabPass` räumt kurz danach auf (fertig heißt: kein offener Schritt und `Engine.GetGuideState` sagt "done" oder "passed"). Der Zustand liegt nur für die Sitzung in `Find.tabs`; neu gespeichert wird je Charakter `focusTab`, der eigene Reiter des Questie-Fokus.
+- Update: Die TOC ändert sich nur in der Versionszeile, ein /reload reicht.
+
 ## 1.31.0 - 2026-12-22
 - Knopfzeile: Das rote X ("Auswahl aus") schaltet jetzt jede Route aus, damit du frei neu wählen kannst: alle Reiter in Polestar (auch dort selbst gestartete und die Route deines Gebiets), feste Wege, Abgeben, Vorquests, Dungeon, den Questie-Fokus, die verfolgte Quest, das Ziel auf der Karte und den Pfeil von TomTom. Bisher führte es danach wieder durch dein Gebiet; dafür drückst du jetzt "Gebiet prüfen".
 - Die geschlossenen Reiter stehen in Polestar unter "Zuletzt geschlossen". Es bleiben die Haken im Dungeon-Fenster, der Weg zur Leiche und weitere Wegpunkte von TomTom (als Marken auf der Karte).

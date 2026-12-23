@@ -10,7 +10,7 @@ die einzige Fassung, für alle und auch für den Autor. Die frühere private Fas
 
 - Polestar wird nie verändert. Der SoftGuider benutzt nur Polestars öffentliche Schnittstellen
   (`Polestar.Lookup`, `Polestar.Engine`, `Polestar.Profiles`, `Polestar.Dungeons`, `Polestar.UI.DungeonsSection`,
-  `Polestar.Nav`, `Polestar.Search`, `Polestar.Maps`, `Polestar.Codex`, `Polestar.Compat`, `Polestar.Names`).
+  `Polestar.Nav`, `Polestar.On`, `Polestar.Free`, `Polestar.Search`, `Polestar.Maps`, `Polestar.Codex`, `Polestar.Compat`, `Polestar.Names`).
 - Kein Netz, kein Spielen an Stelle des Spielers: Er führt, er handelt nicht. Quests nimmt der Spieler oder
   Polestar nach dessen eigenen Einstellungen an.
 - TomTom und OpenMap bekommen genau eine Einstellung (Meter), einmal je Charakter (`applyMetric`), nie mehr.
@@ -25,7 +25,7 @@ die einzige Fassung, für alle und auch für den Autor. Die frühere private Fas
 ## Was gebaut ist (1.2.0)
 
 Knöpfe "Neu laden", "Einstellungen" (Zahnrad), "Gebiet prüfen", "Nächstes Gebiet", "Solo spielen", "Gruppe", "Dungeon"; Profilumschaltung
-nach Lage oder fest; Merkliste; Questie-Fokus; ein Reiter je Gebiet, andere schließen, sobald ein Gebiet läuft;
+nach Lage oder fest; Merkliste; Questie-Fokus; ein Reiter je Gebiet, andere schließen, sobald ein Gebiet läuft; fertige Guides gehen von selbst zu, höchstens zwei Reiter bleiben offen (ab 1.32.0, `Find.tabPass`, Zustand nur je Sitzung in `Find.tabs`);
 einmalige Ansicht; Gruppenspiel mit Stufe für alle und Gebietsvorgabe des Gruppenführers; Einstellungsseite mit
 Spalten Solo, Gruppe, Gildengruppe; Quests im Questlog als Schritt im Gebiet-Reiter und in der Gebietszählung;
 Buchquests nur mit dem Buch in den Taschen, Bibliotheksbücher in der Nähe (Wächter und erster Schritt);

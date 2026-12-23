@@ -2946,6 +2946,7 @@ function Find.lockTick()
 	end
 	if Find.lockArrived(lk) then
 		Find.lockClear("arrived", true)
+		Find.tabArrived(lk.gid)
 		say("important", "Am Ziel: " .. tostring(lk.title) .. ". Der feste Weg ist aufgehoben.")
 	end
 end
@@ -5451,7 +5452,7 @@ function Find.reset()
 	Find.lockClear("button")
 	Hand.stop(false) -- der Reiter geht unten mit allen anderen zu
 	local d = db()
-	d.prequest, d.recheck, d.playing = nil, nil, nil
+	d.prequest, d.recheck, d.playing, d.focusTab = nil, nil, nil, nil
 	setDungeonOn(false) -- die Haken im Dungeon-Fenster bleiben, sie sind nur eine Auswahl
 	-- Offene Fragen zum Gebiet gehoeren zu dem, was gerade zugeht.
 	for _, name in ipairs({ "SAREVOCSOFTGUIDER_ZONE", "SAREVOCSOFTGUIDER_ZONE_TASK", "SAREVOCSOFTGUIDER_ZONE_KEEP" }) do
@@ -8854,6 +8855,7 @@ local function waitForWindow()
 		else
 			closeForPlayed()
 		end
+		Find.tabStart()
 	end
 	C_Timer.After(3, tidy)
 end
@@ -8880,6 +8882,7 @@ local function endFocus()
 	local b = focus.back and tabIndexOf(focus.back)
 	if b and not Find.locked() then E.SelectTab(b) end -- fester Weg: nicht zurueckspringen
 	focus.gid, focus.quest, focus.back = nil, nil, nil
+	db().focusTab = nil
 end
 
 local function focusQuest(questId)
@@ -8896,12 +8899,13 @@ local function focusQuest(questId)
 		if i then ns.Engine.CloseTab(i, true) end
 		focus.gid, focus.quest = nil, nil
 	end
-	-- Ein Reiter, der schon offen war, bleibt nach dem Fokus offen.
+	-- Ein Reiter, der schon offen war, bleibt nach dem Fokus offen. Ausser dem eigenen von vor dem /reload (focusTab).
 	local had = {}
 	for _, t in ipairs(ns.Engine.GetTabs()) do had[t.guideId] = true end
 	local gid, err = ns.Lookup.Guide("quest", questId)
 	if gid then
-		focus.gid, focus.quest, focus.own = gid, questId, not had[gid]
+		focus.gid, focus.quest, focus.own = gid, questId, not had[gid] or db().focusTab == gid
+		db().focusTab = focus.own and gid or nil
 	elseif err == "tabs" then
 		say("error", "Alle sechs Polestar-Reiter sind belegt - schließ einen, dann führt Polestar zur Questie-Quest.")
 	else
@@ -9028,11 +9032,11 @@ local ROWS = {
 
 -- Allgemein: eine Einstellung fuer alle Spalten.
 local GENERAL = {
-	{ key = "closeTabs", label = "Beim Gebietswechsel Reiter schließen",
-		tip = "Beim Wechsel in ein neues Gebiet schließt SoftGuider die anderen Polestar-Reiter (unter Zuletzt geschlossen wieder zu holen). Dasselbe, wenn du einen Dungeon wählst.",
+	{ key = "closeTabs", label = "Reiter automatisch schließen",
+		tip = "Fertige Guides gehen von selbst zu, und neben dem aktiven Reiter bleibt höchstens einer offen. Bei einem neuen Gebiet oder Dungeon gehen die anderen Reiter gleich zu. In Polestar stehen sie unter Zuletzt geschlossen.",
 		rec = "an" },
 	{ key = "keepRoute", label = "Levelroute dabei behalten",
-		tip = "Beim Schließen der Reiter bleibt die Levelroute offen.", rec = "aus" },
+		tip = "Beim Schließen der Reiter bleibt die Levelroute zusätzlich offen.", rec = "aus" },
 	{ key = "tidyLogin", label = "Doppelte Reiter beim Einloggen schließen",
 		tip = "Schließt beim Einloggen doppelte Gebiet-Reiter.", rec = "an" },
 	{ key = "rememberDropped", label = "Abgebrochene Quests merken",
@@ -9415,6 +9419,227 @@ local function refreshZoneTab()
 	end
 	C_Timer.After(2, run)
 end
+
+---------------------------------------------------------------------------
+-- REITER AUFRAEUMEN (seit 1.32.0, Ju: "abgeschlossene Guides auch schliessen", "maximal ein Reiter und ein weiterer"):
+-- Nennt Polestar einen Guide fertig, geht sein Reiter nach Find.TAB_WAIT Sekunden zu; danach bleiben hoechstens
+-- Find.TAB_MAX Reiter offen. Haengt an S().closeTabs. Gearbeitet wird nie in einer Meldung von Polestar, sondern kurz
+-- danach (Find.tabPass) und nicht im Kampf. Geschlossen wird nicht leise: Zuletzt geschlossen holt jeden zurueck.
+---------------------------------------------------------------------------
+Find.TAB_MAX = 2
+Find.TAB_WAIT = 4 -- vorher endet der Questie-Fokus (1 s), plant die Abgaberunde neu (1,5 s), baut refreshZoneTab neu (2 s)
+-- Nur fuer diese Sitzung, je Reiter-Kennung: since = seit wann fertig, live = war noch etwas zu tun, used = Reihenfolge
+-- des Anwaehlens (hoeher = spaeter), asked = Polestar hat schon nach dem naechsten Guide gefragt, said = wann "Am Ziel"
+-- im Chat stand (Find.tabArrived).
+Find.tabs = { since = {}, live = {}, used = {}, asked = {}, said = {}, n = 0 }
+
+-- Stand aus Polestars Reiterliste merken. true, wenn es etwas aufzuraeumen geben kann.
+function Find.tabNote(list, active)
+	local T, open, work = Find.tabs, {}, #list > Find.TAB_MAX
+	for _, t in ipairs(list) do
+		local gid = t.guideId
+		open[gid] = true
+		if not T.used[gid] then T.n = T.n + 1; T.used[gid] = T.n end
+		if t.complete then
+			T.since[gid] = T.since[gid] or GetTime()
+			work = true
+		else
+			T.since[gid], T.asked[gid], T.live[gid] = nil, nil, true
+		end
+	end
+	if list[active] then T.n = T.n + 1; T.used[list[active].guideId] = T.n end
+	for gid in pairs(T.used) do
+		if not open[gid] then T.used[gid], T.since[gid], T.asked[gid], T.live[gid], T.said[gid] = nil, nil, nil, nil, nil end
+	end
+	return work
+end
+
+-- Bietet Polestar nach diesem Guide einen weiteren an (Levelroute), der noch nicht offen ist?
+function Find.tabNext(gid)
+	local E = Polestar.Engine
+	local ok, id = pcall(E.NextGuide, gid)
+	if ok and id then
+		local okS, state = pcall(E.GetGuideState, id)
+		return okS and state ~= nil and not Find.lockTab(id)
+	end
+	local okC, choice = pcall(E.GetRouteChoice, gid)
+	return okC and type(choice) == "table"
+end
+
+-- Darf dieser fertige Reiter zu? front: er ist gerade der aktive.
+function Find.tabDone(t, front)
+	local ns, T, gid = Polestar, Find.tabs, t.guideId
+	if not t.complete then return false end
+	-- War er beim Oeffnen schon fertig, sieht der Spieler ihn sich an - ausser bei einem Ziel, an dem er schon steht.
+	if front and not (T.live[gid] or T.said[gid]) then return false end
+	if gid == Hand.GID and Hand.job then return false end -- die Abgaberunde rechnet gerade ihre naechste Strecke
+	if ns.Free and ns.Free.IsGuide and ns.Free.IsGuide(gid) then return false end -- freier Modus: ein Modus, kein Guide
+	-- "started" heisst hier: nur durch weggeklickte Schritte leer, Polestar bietet das Zurueckholen an.
+	local ok, state = pcall(ns.Engine.GetGuideState, gid)
+	if not (ok and (state == "done" or state == "passed")) then return false end
+	if not T.asked[gid] and Find.tabNext(gid) then return false end -- sonst kaeme die Frage nach dem naechsten Guide nie
+	-- Polestars Einsammel-Reiter eines Dungeons traegt nach dem Lauf den Knopf zum Abgeben.
+	local keys = gid:match("^lookup/pickups?/(.+)$")
+	if keys then
+		local okP, open = pcall(function()
+			for key in keys:gmatch("[^,]+") do
+				local p = ns.Dungeons.HandinPlan(key)
+				if p and #p.hand + #p.unfinished + #p.inside + #p.unplaced > 0 then return true end
+			end
+		end)
+		if okP and open then return false end
+	end
+	return true
+end
+
+-- Vorrang beim Offenbleiben: was der SoftGuider gerade fuehrt, vor allem anderen.
+function Find.tabRank(gid)
+	local d = db()
+	if type(d.lock) == "table" and d.lock.gid == gid then return 4 end
+	if gid == Hand.GID and Hand.state() then return 3 end
+	if gid == focus.prequestGid() then return 2 end
+	local z = zoneOfGuide(gid)
+	return z and z == d.playing and 1 or 0
+end
+
+-- Nummer des Reiters, der neben dem aktiven bleibt: nach Vorrang, sonst der zuletzt benutzte. only: nur solche.
+function Find.tabBest(tabs, active, only)
+	local best, top
+	for i, t in ipairs(tabs) do
+		if i ~= active and (not only or only(t.guideId)) then
+			local v = Find.tabRank(t.guideId) * 1e6 + (Find.tabs.used[t.guideId] or 0)
+			if not top or v > top then best, top = i, v end
+		end
+	end
+	return best
+end
+
+-- Der Reiter geht gleich zu: was im SoftGuider an ihm haengt, endet mit ihm. done: fertig, nicht nur verdraengt.
+function Find.tabEnded(gid, done)
+	local d = db()
+	if type(d.lock) == "table" and d.lock.gid == gid then Find.lockClear("tab", true) end
+	if gid == Hand.GID then Hand.stop(false) end
+	if done and gid == focus.prequestGid() then d.prequest = nil end -- sonst gilt der Modus wieder, wenn du ihn zurueckholst
+	if gid == focus.gid then focus.gid, focus.quest, focus.own, focus.back = nil, nil, nil, nil end
+	if gid == d.focusTab then d.focusTab = nil end
+	if done and d.playing and gid == "lookup/sgzone/" .. d.playing then d.playing = nil end
+end
+
+-- Ein Durchgang. Gibt zurueck, in wie vielen Sekunden noch einmal nachzusehen ist, sonst nil.
+function Find.tabPass()
+	local ns, T = Polestar, Find.tabs
+	local E, UI = ns and ns.Engine, ns and ns.UI
+	if not (S().closeTabs and E and E.GetTabs and E.CloseTab and E.SelectTab) then return nil end
+	if InCombatLockdown and InCombatLockdown() then return 2 end
+	if refreshDue then return 1 end -- der Gebiet-Reiter wird gleich neu gebaut und ist dann vielleicht nicht mehr fertig
+	local tabs, active = E.GetTabs()
+	if not Find.tabNote(tabs, active) then return nil end
+	-- Fragt Polestar gerade nach dem naechsten Guide, bleibt alles, wie es ist, bis das Fenster zu ist.
+	local GE, RC = UI and UI.GuideEnd, UI and UI.RouteChoice
+	if GE and GE.IsShown and GE.IsShown() or RC and RC.IsShown and RC.IsShown() then
+		if tabs[active] then T.asked[tabs[active].guideId] = true end
+		return 2
+	end
+	-- 1. Fertige zu, der aktive zuletzt.
+	local names, zone, again = {}, false, nil
+	for _ = 1, 6 do
+		local pick
+		for i, t in ipairs(tabs) do
+			if Find.tabDone(t, i == active) then
+				local left = Find.TAB_WAIT - (GetTime() - T.since[t.guideId])
+				if left > 0 then again = math.min(again or left, left)
+				elseif not pick or pick == active then pick = i end
+			end
+		end
+		if not pick then break end
+		local gid, title = tabs[pick].guideId, tabs[pick].title
+		local said = T.said[gid] and GetTime() - T.said[gid] < 60 -- "Am Ziel" steht gerade erst im Chat, das genuegt
+		Find.tabEnded(gid, true)
+		if pick == active then -- erst den bleibenden nach vorn, dann springt die Fuehrung nur einmal
+			local i = Find.tabBest(tabs, active)
+			if i then pcall(E.SelectTab, i) end -- (ein fester Weg geht in tabBest vor, sein Haken greift also nicht)
+		end
+		E.CloseTab(Find.lockTab(gid) or pick, false)
+		if Find.lockTab(gid) then break end
+		if not said then
+			names[#names + 1] = title or gid
+			zone = zone or gid:sub(1, 14) == "lookup/sgzone/"
+		end
+		tabs, active = E.GetTabs()
+		Find.tabNote(tabs, active)
+	end
+	if #names > 0 then
+		say("important", "Fertig: " .. table.concat(names, ", ") .. (#names == 1 and ". Der Reiter ist zu." or ". Die Reiter sind zu.")
+			.. (zone and " Für das nächste Gebiet drück Gebiet prüfen." or ""))
+	end
+	if again then return again end -- gleich geht noch einer zu: erst dann zaehlen
+	-- 2. Hoechstens zwei: der aktive und einer daneben.
+	if #tabs <= Find.TAB_MAX or not tabs[active] then return nil end
+	local keep = { [active] = true }
+	local best = Find.tabBest(tabs, active)
+	keep[best] = true
+	if S().keepRoute then -- Levelroute dabei behalten: sie bleibt zusaetzlich
+		local function route(gid) return gid:sub(1, 7) ~= "lookup/" end
+		if not (route(tabs[active].guideId) or route(tabs[best].guideId)) then
+			local r = Find.tabBest(tabs, active, route)
+			if r then keep[r] = true end
+		end
+	end
+	for i = #tabs, 1, -1 do
+		if not keep[i] then
+			Find.tabEnded(tabs[i].guideId, false)
+			E.CloseTab(i, false)
+			say("all", "Höchstens zwei Reiter: " .. tostring(tabs[i].title) .. " geschlossen (Polestar: Zuletzt geschlossen).")
+		end
+	end
+	return nil
+end
+
+-- Einen Durchgang bestellen; steht schon einer an, genuegt der.
+function Find.tabSoon(sec)
+	local T = Find.tabs
+	if T.due then return end
+	T.due = true
+	C_Timer.After(sec, function()
+		T.due = false
+		local ok, again = pcall(Find.tabPass)
+		if ok then
+			if again then Find.tabSoon(again) end
+		elseif not T.failed then
+			T.failed = true -- einmal je Sitzung genuegt
+			say("error", "Reiter aufräumen: " .. tostring(again))
+		end
+	end)
+end
+
+-- Der feste Weg meldet "Am Ziel": sein Reiter darf zu, sobald Polestar ihn fertig nennt.
+function Find.tabArrived(gid)
+	Find.tabs.said[gid] = GetTime()
+	Find.tabSoon(Find.TAB_WAIT)
+end
+
+-- Nach dem Einloggen, sobald Polestar seine Reiter zurueckgeholt hat: zuhoeren und einmal aufraeumen.
+function Find.tabStart()
+	local ns, T = Polestar, Find.tabs
+	if T.on or not (ns and ns.On and ns.Engine and ns.Engine.GetTabs) then return end
+	T.on = true
+	ns.On("TABS_CHANGED", function(list, active)
+		if type(list) == "table" and Find.tabNote(list, active) then Find.tabSoon(1) end
+	end)
+	ns.On("GUIDE_END", function(gid) -- im Hintergrund fertig: Polestar fragt erst, wenn der Reiter vorn ist
+		local i, active = Find.lockTab(gid)
+		if i and i == active then T.asked[gid] = true end
+	end)
+	ns.On("ROUTE_CHOICE", function(gid) if gid then T.asked[gid] = true end end)
+	local tabs, active = ns.Engine.GetTabs()
+	for _, t in ipairs(tabs) do -- von vorher liegen geblieben: auch der aktive darf zu
+		T.live[t.guideId] = true
+		-- Nach einer Levelroute fragt Polestar nur einmal je Charakter; das war dann schon.
+		if ns.Engine.GuideEnded and ns.Engine.GuideEnded(t.guideId) then T.asked[t.guideId] = true end
+	end
+	if Find.tabNote(tabs, active) then Find.tabSoon(5) end
+end
+-- REITER AUFRAEUMEN END
 
 -- Entfernungen in Metern auch ausserhalb von Polestar: TomToms Pfeil in km und m, und OpenMaps Schalter fuer die
 -- Entfernung unter dem Wegpunktpfeil des Spiels. Gesetzt werden nur deren eigene Einstellungen, einmal je
