@@ -35,7 +35,7 @@ Entfernungen in Metern (Polestar, TomTom, OpenMap); Dungeon-Vorquests (Knopf, Ha
 
 Eigene Leiste für die acht Zielmarkierungen und die vier Pings (ab 1.33.0, `Zeichen.lua`): nur die Symbole des Spiels, gesicherte Knöpfe, frei verschiebbar, Platz in `SarevocSoftGuiderDB.zeichen`, Schalter `settings.markBar`.
 
-Im Spiel noch nicht geprüft: Leiste für Zeichen und Pings (Test gegen den echten Klick- und Ping-Code des Clients läuft); Ausrüstungstabelle, Rüstungsfigur im Knopf (Lesen der DurabilityFrame-Teile) und Hintergrundrechnung; Breite der Einstellungsseite und der Auswahlfelder, `C_QuestLog.IsUnitOnQuest`
+Im Spiel noch nicht geprüft: Ping ohne Ziel in der Leiste für Zeichen und Pings (die Leiste selbst ist seit 24.12.2026 abgenommen); Ausrüstungstabelle, Rüstungsfigur im Knopf (Lesen der DurabilityFrame-Teile) und Hintergrundrechnung; Breite der Einstellungsseite und der Auswahlfelder, `C_QuestLog.IsUnitOnQuest`
 auf dem Forever-Client; Knopfzeile (Aufbau, Zahl der Plätze, Auswahl je Charakter), Fundpunkt-Markierungen auf der Karte, Bankmerker (Abruf und Bestandszeilen), Gruppen-Knopf (Reise zum Mitglied, Liste), Jäger-Knöpfe (Munition, Tierfutter, Zähmen); Minimap-Knopf und Menü (Lage am Rand rund und eckig, Ziehen, Haken, Aufklapprichtung; Ladetest und Mock-Test laufen, im Spiel nicht gesehen).
 
 ## Offen
