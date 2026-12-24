@@ -61,7 +61,9 @@ danach umgeschaltet.
 - **Leiste:** Eine kleine Leiste zeigt oben die acht Zielmarkierungen (Totenschädel bis Stern) und "Alle Zeichen entfernen", darunter die vier Pings Warnung, Angriff, Unterstützung und Unterwegs. Zu sehen sind nur die Symbole, ohne Kästchen und ohne Hintergrund.
 - **Zeichen:** Ziel wählen und klicken, auch im Kampf. Noch ein Klick auf dasselbe Symbol nimmt das Zeichen wieder weg. Im Schlachtzug markieren nur Leiter und Assistenten.
 - **Pings:** Ein Klick pingt dein Ziel an, auch im Kampf. Ohne Ziel klickst du danach in die Welt, auf eine Stelle oder einen Gegner; Esc bricht das ab. Im Kampf braucht ein Ping ein Ziel.
-- **Verschieben und ausschalten:** Ist die Maus auf der Leiste, erscheint links ein kleiner Griff, an dem du sie ziehst, nur nicht im Kampf. Der Platz gilt für das ganze Konto. Der Haken "Zeichen und Pings anzeigen" im Menü am Minimap-Knopf und in den Einstellungen blendet sie aus und wieder ein.
+- **Verschieben:** Ist die Maus auf der Leiste, erscheint links ein kleiner Griff, an dem du sie ziehst, nur nicht im Kampf. Der Platz gilt für das ganze Konto.
+- **Einstellen:** Ein Rechtsklick auf den Griff öffnet ein kleines Fenster, auch im Kampf. Dort stellst du ein, wie transparent die Symbole sind (0 bis 80 %), und kommst zu allen Einstellungen.
+- **Ausschalten:** Der Haken "Zeichen und Pings anzeigen" im Menü am Minimap-Knopf und in den Einstellungen blendet sie aus und wieder ein.
 
 ### Spezialisierung automatisch
 

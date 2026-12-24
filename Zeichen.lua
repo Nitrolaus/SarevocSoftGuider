@@ -13,8 +13,9 @@ ns = ns or {}
 ns.Menu = ns.Menu or {}
 
 local X = ns.Menu
--- CELL: Klickflaeche je Knopf, ICON: Symbol darin, GRIP: Breite des Griffs, AIM: Sekunden fuer den Klick in die Welt.
-local Z = { CELL = 28, ICON = 22, GRIP = 12, AIM = 8 }
+-- CELL: Klickflaeche je Knopf, ICON: Symbol darin, GRIP: Breite des Griffs, AIM: Sekunden fuer den Klick in die Welt,
+-- FADE: hoechste Transparenz in Prozent (ein Rest bleibt immer zu sehen).
+local Z = { CELL = 28, ICON = 22, GRIP = 12, AIM = 8, FADE = 80 }
 X.zeichen = Z
 
 -- Nummern des Spiels von links nach rechts: 8 = Totenschaedel bis 1 = Stern.
@@ -31,7 +32,8 @@ Z.PINGS = {
 local ev = CreateFrame("Frame")
 Z.ev = ev
 
--- Platz der Leiste, fuer das Konto: SarevocSoftGuiderDB.zeichen = { x, y }, linke obere Ecke ab links unten.
+-- Merker der Leiste, fuer das Konto: SarevocSoftGuiderDB.zeichen = { x, y, fade }; x und y sind die linke obere Ecke ab
+-- links unten, fade ist die Transparenz der Symbole in Prozent (fehlt = 0).
 local function db()
 	SarevocSoftGuiderDB = type(SarevocSoftGuiderDB) == "table" and SarevocSoftGuiderDB or {}
 	local d = SarevocSoftGuiderDB.zeichen
@@ -120,13 +122,118 @@ function Z.dragStop()
 	Z.place()
 end
 
--- Der Griff ist nur zu sehen, solange die Maus auf der Leiste ist.
+-- Der Griff ist nur zu sehen, solange die Maus auf der Leiste ist oder ihr Fenster offen steht.
 function Z.hover(on)
 	Z.over = on
 	if on then Z.grip:SetAlpha(1); return end
 	C_Timer.After(0.6, function()
-		if not Z.over and not Z.dragging then Z.grip:SetAlpha(0) end
+		if not Z.over and not Z.dragging and not (Z.win and Z.win:IsShown()) then Z.grip:SetAlpha(0) end
 	end)
+end
+
+---------------------------------------------------------------- Transparenz und Fenster am Griff
+
+function Z.fade()
+	local v = db().fade
+	return type(v) == "number" and math.max(0, math.min(Z.FADE, v)) or 0
+end
+
+-- Helligkeit und Transparenz eines Symbols. Beides steht in einem Aufruf, weil SetVertexColor auch die Durchsicht setzt.
+-- Betroffen ist nur das Bild, deshalb geht das auch im Kampf. Das Leuchten unter der Maus bleibt, wie es ist.
+function Z.tint(b, pressed)
+	local c = pressed and 0.65 or 1
+	b.icon:SetVertexColor(c, c, c, 1 - Z.fade() / 100)
+end
+
+function Z.setFade(v)
+	v = math.floor(v / 5 + 0.5) * 5
+	db().fade = v > 0 and v or nil
+	for _, b in ipairs(Z.buttons) do Z.tint(b) end
+	Z.win.value:SetText(v .. " %")
+end
+
+-- Das Fenster zum Rechtsklick auf den Griff, im Stil des Menues am Minimap-Knopf. Es haengt an der Leiste, nicht
+-- umgekehrt, und ist deshalb nicht gesichert: Es laesst sich auch im Kampf oeffnen und schliessen.
+function Z.buildWin()
+	local w = CreateFrame("Frame", "SarevocSoftGuiderZeichenFenster", UIParent)
+	Z.win = w
+	w:SetSize(230, 116)
+	w:SetFrameStrata("DIALOG")
+	w:SetClampedToScreen(true)
+	w:EnableMouse(true)
+	local bg = w:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0, 0, 0, 0.9)
+	local edge = X.minimap.edge
+	edge(w, "TOPLEFT", "TOPRIGHT", nil, 1)
+	edge(w, "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1)
+	edge(w, "TOPLEFT", "BOTTOMLEFT", 1, nil)
+	edge(w, "TOPRIGHT", "BOTTOMRIGHT", 1, nil)
+
+	local function text(font, p, x, y, str)
+		local fs = w:CreateFontString(nil, "OVERLAY", font)
+		fs:SetPoint(p, w, p, x, y)
+		fs:SetText(str)
+		return fs
+	end
+	text("GameFontNormal", "TOPLEFT", 10, -8, "Zeichen und Pings")
+	text("GameFontHighlight", "TOPLEFT", 10, -28, "Transparenz der Symbole")
+	w.value = text("GameFontHighlight", "TOPRIGHT", -10, -28, "")
+
+	local s = CreateFrame("Slider", nil, w)
+	w.slider = s
+	s:SetOrientation("HORIZONTAL")
+	s:SetSize(210, 16)
+	s:SetPoint("TOPLEFT", w, "TOPLEFT", 10, -46)
+	local rail = s:CreateTexture(nil, "BACKGROUND")
+	rail:SetColorTexture(0.35, 0.35, 0.35, 1)
+	rail:SetSize(210, 4)
+	rail:SetPoint("CENTER", s, "CENTER", 0, 0)
+	s:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+	local thumb = s:GetThumbTexture()
+	thumb:SetSize(8, 16)
+	thumb:SetVertexColor(0.94, 0.78, 0.27, 1)
+	s:SetMinMaxValues(0, Z.FADE)
+	s:SetValueStep(5)
+	s:SetObeyStepOnDrag(true)
+	s:SetScript("OnValueChanged", function(_, v) Z.setFade(v) end)
+	s:EnableMouseWheel(true)
+	s:SetScript("OnMouseWheel", function(self, delta) self:SetValue(self:GetValue() + delta * 5) end)
+
+	local function row(y, str, fn)
+		local b = CreateFrame("Button", nil, w)
+		b:SetSize(222, 20)
+		b:SetPoint("TOPLEFT", w, "TOPLEFT", 4, y)
+		local hl = b:CreateTexture(nil, "HIGHLIGHT")
+		hl:SetAllPoints()
+		hl:SetColorTexture(1, 1, 1, 0.12)
+		local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		fs:SetPoint("LEFT", b, "LEFT", 6, 0)
+		fs:SetText(str)
+		b:SetScript("OnClick", fn)
+		return b
+	end
+	w.more = row(-70, "Alle Einstellungen ...", function() w:Hide(); X.openSettings() end)
+	w.close = row(-91, "Schließen", function() w:Hide() end)
+	w:SetScript("OnHide", function() Z.hover(Z.over) end)
+	if UISpecialFrames then table.insert(UISpecialFrames, "SarevocSoftGuiderZeichenFenster") end -- Esc schliesst
+	w:Hide()
+end
+
+function Z.toggleWin()
+	if not Z.win then Z.buildWin() end
+	local w = Z.win
+	if w:IsShown() then w:Hide(); return end
+	GameTooltip:Hide()
+	w:ClearAllPoints()
+	if (Z.bar:GetTop() or 0) > UIParent:GetHeight() / 2 then
+		w:SetPoint("TOPLEFT", Z.bar, "BOTTOMLEFT", 0, -18) -- dazwischen bleibt Platz fuer die Hinweiszeile
+	else
+		w:SetPoint("BOTTOMLEFT", Z.bar, "TOPLEFT", 0, 4)
+	end
+	w.slider:SetValue(Z.fade())
+	w.value:SetText(Z.fade() .. " %")
+	w:Show()
 end
 
 ---------------------------------------------------------------- Knoepfe
@@ -171,8 +278,9 @@ local function button(col, row, size, paint, attrs)
 	local glow = texture("HIGHLIGHT")
 	glow:SetBlendMode("ADD")
 	glow:SetAlpha(0.45)
-	b:SetScript("OnMouseDown", function(self) self.icon:SetVertexColor(0.65, 0.65, 0.65) end)
-	b:SetScript("OnMouseUp", function(self) self.icon:SetVertexColor(1, 1, 1) end)
+	b:SetScript("OnMouseDown", function(self) Z.tint(self, true) end)
+	b:SetScript("OnMouseUp", function(self) Z.tint(self) end)
+	Z.tint(b)
 	Z.buttons[#Z.buttons + 1] = b
 	return b
 end
@@ -220,8 +328,11 @@ function Z.build()
 		bar:StartMoving()
 	end)
 	grip:SetScript("OnDragStop", Z.dragStop)
+	grip:SetScript("OnMouseUp", function(_, which)
+		if which == "RightButton" then Z.toggleWin() end
+	end)
 	tip(grip, "Leiste verschieben",
-		"Mit der linken Maustaste ziehen, nicht im Kampf. Ein- und ausschalten: im Menü am Minimap-Knopf oder in den Einstellungen.")
+		"Linke Maustaste: ziehen, nicht im Kampf. Rechtsklick: Einstellungen der Leiste, etwa die Transparenz der Symbole.")
 
 	for col, i in ipairs(Z.MARKS) do
 		local b = button(col, 1, Z.ICON, function(t) t:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. i) end,
@@ -256,7 +367,11 @@ function Z.refresh()
 	local on = X.showMarks and X.showMarks() and not (X.originalActive and X.originalActive()) and true or false
 	if on then Z.build() end
 	if not Z.bar then return end
-	if not on then Z.dragStop(); Z.aimStop() end
+	if not on then
+		Z.dragStop()
+		Z.aimStop()
+		if Z.win then Z.win:Hide() end
+	end
 	Z.bar:SetShown(on)
 end
 X.marksRefresh = Z.refresh

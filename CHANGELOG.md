@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.34.0 - 2026-12-24
+- Leiste für Zeichen und Pings: Ein Rechtsklick auf den Griff öffnet jetzt ein kleines Fenster mit ihren Einstellungen, auch im Kampf. Noch ein Rechtsklick, "Schließen" oder Esc schließt es.
+- Neu darin: "Transparenz der Symbole", von 0 bis 80 % mit dem Regler oder dem Mausrad. Die Wirkung siehst du sofort, sie gilt für das ganze Konto. Unter der Maus leuchtet ein Symbol weiterhin auf.
+- "Alle Einstellungen ..." führt von dort zur Einstellungsseite des SoftGuiders, nur nicht im Kampf.
+- Technik: `Z.toggleWin` und `Z.buildWin` in `Zeichen.lua` (Rahmen `SarevocSoftGuiderZeichenFenster`, hängt an der Leiste und ist nicht gesichert). `Z.setFade` und `Z.tint` setzen nur die Farbe der Symbolbilder. Gespeichert wird `SarevocSoftGuiderDB.zeichen.fade`; bei 0 % steht dort nichts.
+- Update: Von 1.33.0 reicht ein /reload, die TOC ändert sich nur in der Versionszeile. Von einer älteren Fassung: WoW einmal ganz beenden und neu starten.
+
 ## 1.33.0 - 2026-12-24
 - Neu: eine eigene Leiste für Zeichen und Pings. Oben stehen die acht Zielmarkierungen und "Alle Zeichen entfernen", darunter die vier Pings (Warnung, Angriff, Unterstützung, Unterwegs). Zu sehen sind nur die Symbole, ohne Kästchen und ohne Hintergrund.
 - Zeichen: Ziel wählen und klicken, auch im Kampf. Noch ein Klick auf dasselbe Symbol nimmt das Zeichen wieder weg. Im Schlachtzug markieren nur Leiter und Assistenten.
