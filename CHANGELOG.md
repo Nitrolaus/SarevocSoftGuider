@@ -1,5 +1,14 @@
 # Änderungen
 
+## 1.33.0 - 2026-12-24
+- Neu: eine eigene Leiste für Zeichen und Pings. Oben stehen die acht Zielmarkierungen und "Alle Zeichen entfernen", darunter die vier Pings (Warnung, Angriff, Unterstützung, Unterwegs). Zu sehen sind nur die Symbole, ohne Kästchen und ohne Hintergrund.
+- Zeichen: Ziel wählen und klicken, auch im Kampf. Noch ein Klick auf dasselbe Symbol nimmt das Zeichen wieder weg. Im Schlachtzug markieren nur Leiter und Assistenten.
+- Pings: Ein Klick pingt dein Ziel an, auch im Kampf. Ohne Ziel klickst du danach in die Welt, auf eine Stelle oder einen Gegner. Esc bricht das ab, nach 8 Sekunden ist es von selbst vorbei. Im Kampf braucht ein Ping ein Ziel.
+- Verschieben: Ist die Maus auf der Leiste, erscheint links ein kleiner Griff. Daran ziehst du sie, nur nicht im Kampf. Der Platz gilt für das ganze Konto.
+- Einstellungen und Menü am Minimap-Knopf: Der Haken "Zeichen und Pings anzeigen" schaltet die Leiste aus und wieder ein. Ab Werk ist sie an.
+- Technik: neue Datei `Zeichen.lua` (Tabelle `ns.Menu.zeichen`, Rahmen `SarevocSoftGuiderZeichen`). Jeder Knopf ist ein `SecureActionButtonTemplate`, Zeichen über `raidtarget`, Pings über die Makrozeile `/ping`, denn beides darf im Client nur ein eigener Klick auslösen. Beim Ping ohne Ziel liegt die linke Maustaste für diesen einen Klick auf dem Ping-Befehl des Spiels (`SetOverrideBinding`), die Tastaturbelegung bleibt unberührt. Bauen, Zeigen und Verschieben geht nur außerhalb des Kampfes, Ein- und Ausschalten wird sonst danach nachgeholt. Alle Symbole kommen vom Client. Neu gespeichert werden `settings.markBar` und der Platz in `SarevocSoftGuiderDB.zeichen`.
+- Update: Es kommt eine neue Datei dazu. Beende WoW einmal ganz und starte es neu, ein /reload reicht nicht.
+
 ## 1.32.0 - 2026-12-23
 - Reiter: Fertige Guides gehen jetzt von selbst zu, etwa vier Sekunden nach dem letzten Schritt und nie im Kampf. Im Chat steht dann "Fertig: ...". Das gilt für alle Reiter in Polestar: selbst gestartete Guides, erledigte Quests, Ziele der Knöpfe, sobald du dort bist, und ein Gebiet, in dem nichts mehr zu tun ist.
 - Reiter: Es bleiben höchstens zwei offen, der aktive und einer daneben: der feste Weg, die Abgaberunde, die Vorquests oder das gespielte Gebiet, sonst der zuletzt benutzte.

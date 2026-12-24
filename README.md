@@ -54,7 +54,14 @@ danach umgeschaltet.
 ### Minimap-Knopf und Menü
 
 - **Knopf:** Am Rand der Minimap sitzt ein Knopf mit dem Symbol einer Landkarte. Mit der linken Maustaste ziehst du ihn am Rand entlang an eine andere Stelle; sie gilt für das ganze Konto. `/softguider minimap` blendet ihn aus und wieder ein.
-- **Menü:** Ein Klick öffnet es, ein zweiter Klick oder Esc schließt es. Es hat die Aktionen der Knopfleiste: Gebiet prüfen, Nächstes Gebiet, Abgeben, Flugmeister, Neu laden und Gebiet prüfen, die Spielweise (Automatik, Solo spielen, Gruppe, Dungeon), die Schnellsuche (Leveln, Ausrüstungs-Upgrade, Klassenquests, Gasthaus, Gruppenmitglied), den Haken "Knopfleiste anzeigen" und die Einstellungen. Ist JuPolestar aktiv, steht dort nur ein Hinweis.
+- **Menü:** Ein Klick öffnet es, ein zweiter Klick oder Esc schließt es. Es hat die Aktionen der Knopfleiste: Gebiet prüfen, Nächstes Gebiet, Abgeben, Flugmeister, Neu laden und Gebiet prüfen, die Spielweise (Automatik, Solo spielen, Gruppe, Dungeon), die Schnellsuche (Leveln, Ausrüstungs-Upgrade, Klassenquests, Gasthaus, Gruppenmitglied), die Haken "Knopfleiste anzeigen" und "Zeichen und Pings anzeigen" und die Einstellungen. Ist JuPolestar aktiv, steht dort nur ein Hinweis.
+
+### Zeichen und Pings
+
+- **Leiste:** Eine kleine Leiste zeigt oben die acht Zielmarkierungen (Totenschädel bis Stern) und "Alle Zeichen entfernen", darunter die vier Pings Warnung, Angriff, Unterstützung und Unterwegs. Zu sehen sind nur die Symbole, ohne Kästchen und ohne Hintergrund.
+- **Zeichen:** Ziel wählen und klicken, auch im Kampf. Noch ein Klick auf dasselbe Symbol nimmt das Zeichen wieder weg. Im Schlachtzug markieren nur Leiter und Assistenten.
+- **Pings:** Ein Klick pingt dein Ziel an, auch im Kampf. Ohne Ziel klickst du danach in die Welt, auf eine Stelle oder einen Gegner; Esc bricht das ab. Im Kampf braucht ein Ping ein Ziel.
+- **Verschieben und ausschalten:** Ist die Maus auf der Leiste, erscheint links ein kleiner Griff, an dem du sie ziehst, nur nicht im Kampf. Der Platz gilt für das ganze Konto. Der Haken "Zeichen und Pings anzeigen" im Menü am Minimap-Knopf und in den Einstellungen blendet sie aus und wieder ein.
 
 ### Spezialisierung automatisch
 
@@ -115,7 +122,7 @@ Die meisten Zeilen gibt es je Spielweise einzeln, in drei Spalten **Solo**, **Gr
 | Polestar | Profil je Spielweise; was Polestar mit Gruppenquests und abgebrochenen Quests tut |
 
 Je Charakter: die Knopfzeile (automatisch oder von Hand gewählt). Für alle gemeinsam: Dungeon-Vorquests im Gebiet zeigen, Reiter automatisch schließen (fertige Guides, höchstens zwei Reiter, Gebietswechsel), dabei die Levelroute behalten, doppelte Reiter beim
-Einloggen schließen, Merkliste, Questie-Fokus, Knopfleiste anzeigen und wie viele Meldungen im Chat erscheinen.
+Einloggen schließen, Merkliste, Questie-Fokus, Knopfleiste anzeigen, Zeichen und Pings anzeigen und wie viele Meldungen im Chat erscheinen.
 
 ## Voraussetzungen
 

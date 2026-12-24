@@ -58,7 +58,7 @@ local DEFAULTS = {
 			profile = "Gilde", psGroup = "do", psLost = "skip" },
 	},
 	closeTabs = true, keepRoute = false, tidyLogin = true, rememberDropped = true, rememberRepeat = true,
-	questieFocus = true, showBar = true, chat = "important", prequestZone = true, specAuto = true,
+	questieFocus = true, showBar = true, markBar = true, chat = "important", prequestZone = true, specAuto = true,
 }
 
 local function acct()
@@ -8969,6 +8969,7 @@ local function settingsChanged()
 	apply()
 	refreshBar()
 	Find.iconsRefresh()
+	if Find.Menu.marksRefresh then Find.Menu.marksRefresh() end -- Zeichen.lua
 end
 
 -- Ein Polestar-Wert einer Spalte wurde geaendert: Merkzeichen ihres Profils loeschen, bei aktivem Profil gleich setzen.
@@ -9047,6 +9048,8 @@ local GENERAL = {
 		tip = "Fokussierst du eine Quest in Questie, führt Polestar zu genau dieser Quest.", rec = "an" },
 	{ key = "showBar", label = "Knopfleiste anzeigen",
 		tip = "Zeigt die Knopfleiste unter dem Polestar-Fenster (samt Neu-laden-Knopf).", rec = "an" },
+	{ key = "markBar", label = "Zeichen und Pings anzeigen",
+		tip = "Zeigt eine eigene Leiste mit den acht Zielmarkierungen und den vier Pings, nur die Symbole ohne Hintergrund. Zum Verschieben erscheint links ein Griff, sobald die Maus auf der Leiste ist.", rec = "an" },
 	{ key = "prequestZone", label = "Dungeon-Vorquests im Gebiet zeigen",
 		tip = "Der Gebiet-Reiter nimmt offene Vorquests für Dungeons deiner Stufe mit, deren Geber hier steht - auch über der üblichen Stufengrenze. Erledigt markierte Dungeons zählen nicht.",
 		rec = "an" },
@@ -9244,9 +9247,9 @@ local function buildSettings()
 	label("Allgemein", 8, y, 260, "GameFontNormal")
 	y = y - 24
 	for i, g in ipairs(GENERAL) do
-		local right = i > 4
+		local right = i > 5
 		local x = right and 350 or 8
-		local gy = y - ((right and i - 5 or i - 1) * ROWH)
+		local gy = y - ((right and i - 6 or i - 1) * ROWH)
 		local tip = { title = g.label, text = g.tip, rec = g.rec }
 		local hit = hitFrame(x, gy, 330, tip)
 		label(g.label, x + 28, gy - 8, 295)
@@ -9810,7 +9813,8 @@ setup:SetScript("OnEvent", function(_, event, name)
 	end
 end)
 
--- Ausfuhr fuer SarevocSoftGuider_Minimap.lua (Knopf am Minimap-Rand mit Menue): eine Tabelle im Addon-Namespace, kein
+-- Ausfuhr fuer Zeichen.lua (haengt marksRefresh an) und SarevocSoftGuider_Minimap.lua (Knopf am Minimap-Rand mit
+-- Menue): eine Tabelle im Addon-Namespace, kein
 -- neues Top-Level-local (die Hauptfunktion ist nahe an der 200-local-Grenze). Die Funktionen tun, was die Knoepfe der
 -- Knopfleiste tun; die Minimap-Datei haengt toggleButton an.
 Find.Menu = {
@@ -9835,6 +9839,8 @@ Find.Menu = {
 	openSettings = openSettings,
 	showBar = function() return S().showBar and true or false end,
 	toggleBar = function() S().showBar = not S().showBar; settingsChanged() end,
+	showMarks = function() return S().markBar and true or false end, -- Leiste fuer Zeichen und Pings (Zeichen.lua)
+	toggleMarks = function() S().markBar = not S().markBar; settingsChanged() end,
 }
 if select(2, ...) then select(2, ...).Menu = Find.Menu end
 

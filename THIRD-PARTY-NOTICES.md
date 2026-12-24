@@ -59,3 +59,10 @@ Nichts aus dem Addon ForeverLevelingBiS ist enthalten oder kopiert. `Bewertung.l
 - Quelle: Questie 12.21.0 (https://github.com/Questie/Questie), Anzeige verborgener Gegner im Tooltip
 - Lizenz: uneinheitlich. Neue Beiträge stehen unter GPLv3; für ältere bitten die Autoren in ihrer LICENSE.md, Questie im Zweifel wie "all rights reserved" zu behandeln.
 - Was daraus stammt: die Idee, in Dungeons den verborgenen Namen eines Gegners vom Spiel vergleichen zu lassen und nur das Ergebnis anzuzeigen. Der Rechenweg in `Beute.lua` ist ein eigener, nach Blizzards Schnittstellenbeschreibung geschrieben. Code und Daten aus Questie oder QuestieDB sind nicht enthalten.
+
+## NKMarks - nur das Vorbild, kein Code
+
+- Quelle: NKMarks 0.1.2 von Tyrnix (CurseForge, Projekt 1884150), Leiste für Zielmarkierungen und Pings
+- Lizenz: All Rights Reserved
+- Was daraus stammt: die Idee einer Leiste mit den Zeichen in der ersten und den Pings in der zweiten Reihe. `Zeichen.lua` ist selbst geschrieben, nach der Oberfläche des Spiels (github.com/Gethe/wow-ui-source, Zweig `forever`). Code, Texte und Grafiken aus NKMarks sind nicht enthalten.
+- Die Symbole zeigt das Spiel selbst an; es liegt keine Grafikdatei bei.
