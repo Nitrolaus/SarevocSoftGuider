@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.35.1 - 2026-12-24
+- Zeichen am Gegner: Über Gegnern, deren Namen das Spiel gerade nicht anzeigt, konnte das Zeichen fehlen, etwa über gelben, die nicht dein Ziel sind. Jetzt steht es auch dort, auf derselben Höhe.
+- Nach einem /reload mitten im Kampf stehen die Zeichen sofort über den Gegnern, nicht erst nach dem Kampf.
+- Technik: Die Zauberzeile der Namensplakette hängt am Namen; ein leeres Textfeld hat keine Fläche und trägt nichts. `Z.row` in `Zeichen.lua` prüft das, ohne Namen verankert `Z.lift` das Bild am Lebensbalken. Ein Haken auf `CompactUnitFrame_UpdateName` wechselt den Halt mit, sobald das Spiel den Namen zeigt oder verbirgt.
+- Update: Von 1.33.0 oder neuer reicht ein /reload, die TOC ändert sich nur in der Versionszeile. Von einer älteren Fassung: WoW einmal ganz beenden und neu starten.
+
 ## 1.35.0 - 2026-12-24
 - Zeichen am Gegner: Ein gesetztes Zeichen steht jetzt groß und mittig über dem Gegner. Bisher hing es klein links am Lebensbalken, denn dort setzt das Spiel es hin, sobald die Lebensbalken über Gegnern an sind. Liegen deine Schwächungszauber auf dem Gegner, rückt es über sie.
 - Fenster am Griff der Leiste: Der neue Haken "Zeichen groß über dem Gegner" schaltet das aus und wieder ein, auch im Kampf. Ist die Leiste für Zeichen und Pings aus, bleibt alles wie im Spiel.

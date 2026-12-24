@@ -15,8 +15,9 @@ ns.Menu = ns.Menu or {}
 
 local X = ns.Menu
 -- CELL: Klickflaeche je Knopf, ICON: Symbol darin, GRIP: Breite des Griffs, AIM: Sekunden fuer den Klick in die Welt,
--- FADE: hoechste Transparenz in Prozent (ein Rest bleibt immer zu sehen), HEAD: Groesse des Zeichens ueber dem Gegner.
-local Z = { CELL = 28, ICON = 22, GRIP = 12, AIM = 8, FADE = 80, HEAD = 36 }
+-- FADE: hoechste Transparenz in Prozent (ein Rest bleibt immer zu sehen), HEAD: Groesse des Zeichens ueber dem Gegner,
+-- GAP: sein Abstand zum Balken, wenn das Spiel keinen Namen zeigt (so hoch, als stuende er da).
+local Z = { CELL = 28, ICON = 22, GRIP = 12, AIM = 8, FADE = 80, HEAD = 36, GAP = 19 }
 X.zeichen = Z
 
 -- Nummern des Spiels von links nach rechts: 8 = Totenschaedel bis 1 = Stern.
@@ -139,26 +140,43 @@ end
 -- nur dieses Bild: mittig ueber den Balken und ueber die Zeile mit den eigenen Schwaechungszaubern (leer ist sie 1 hoch,
 -- dann steht es direkt ueber dem Namen). Welches Zeichen es ist und ob es zu sehen ist, regelt weiter der Client, davon
 -- wird nichts gelesen. Die Rahmen der Plaketten kommen aus einem Vorrat und werden wiederverwendet; Z.plates merkt sich
--- je Rahmen, ob sein Bild gerade versetzt ist. Das gilt nur, solange die Leiste an ist, und ist im Fenster abschaltbar.
+-- je Rahmen, woran sein Bild haengt. Das gilt nur, solange die Leiste an ist, und ist im Fenster abschaltbar.
 Z.plates = setmetatable({}, { __mode = "k" })
 
 function Z.headOn() return Z.on and db().head ~= false or false end
 
+-- Die Zauberzeile haengt am Namen. Den zeigt das Spiel nicht ueber jedem Gegner, etwa nicht ueber gelben, die gerade
+-- nicht das Ziel sind; ein leeres Textfeld hat keine Flaeche, und was daran haengt, wird nicht gezeichnet. Ohne Namen
+-- haengt das Zeichen deshalb am Balken selbst. In den Stilen mit dem Namen im Balken haengt die Zeile schon dort.
+function Z.row(uf)
+	local o, c = NamePlateSetupOptions, NamePlateConstants
+	if o and c and c.NAME_ANCHOR_STYLES and o.unitNameAnchorStyle == c.NAME_ANCHOR_STYLES.InsideHealthBar then return true end
+	return uf.name and uf.name:IsShown()
+end
+
 function Z.lift(uf)
 	local rt, auras, bars = uf.RaidTargetFrame, uf.AurasFrame, uf.HealthBarsContainer
 	local icon, list = rt and rt.RaidTargetIcon, auras and auras.DebuffListFrame
-	if not (icon and list and bars) then return end -- anderer Aufbau nach einem Update des Spiels: nichts anfassen
-	local on, was = Z.headOn(), Z.plates[uf] or false
-	Z.plates[uf] = on
-	if on == was then return end
+	if not (icon and bars) then return end -- anderer Aufbau nach einem Update des Spiels: nichts anfassen
+	local at, was = Z.headOn() and (list and Z.row(uf) and "row" or "bar"), Z.plates[uf] or false
+	Z.plates[uf] = at
+	if at == was then return end
 	icon:ClearAllPoints()
-	if on then
-		icon:SetSize(Z.HEAD, Z.HEAD)
+	if not at then icon:SetAllPoints(rt); return end
+	icon:SetSize(Z.HEAD, Z.HEAD)
+	icon:SetPoint("LEFT", bars, "CENTER", -Z.HEAD / 2, 0)
+	if at == "row" then
 		icon:SetPoint("BOTTOM", list, "TOP", 0, 2)
-		icon:SetPoint("LEFT", bars, "CENTER", -Z.HEAD / 2, 0)
 	else
-		icon:SetAllPoints(rt)
+		icon:SetPoint("BOTTOM", bars, "TOP", 0, Z.GAP)
 	end
+end
+
+-- Zeigt oder verbirgt der Client einen Namen (neues Ziel, Kampf, Einstellungen), wechselt der Halt gleich mit.
+if CompactUnitFrame_UpdateName then
+	hooksecurefunc("CompactUnitFrame_UpdateName", function(uf)
+		if Z.plates[uf] then Z.lift(uf) end
+	end)
 end
 
 function Z.liftAll()
@@ -422,11 +440,11 @@ end
 
 -- Zeigt oder verbirgt die Leiste nach der Einstellung; im Kampf erst danach.
 function Z.refresh()
-	if inFight() then Z.due = true; return end
-	Z.due = nil
 	local on = X.showMarks and X.showMarks() and not (X.originalActive and X.originalActive()) and true or false
 	Z.on = on
-	Z.liftAll()
+	Z.liftAll() -- die Zeichen ueber den Gegnern sind nicht gesperrt, sie warten nicht auf das Ende des Kampfes
+	if inFight() then Z.due = true; return end
+	Z.due = nil
 	if on then Z.build() end
 	if not Z.bar then return end
 	if not on then

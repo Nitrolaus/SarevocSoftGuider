@@ -60,8 +60,8 @@ danach umgeschaltet.
 
 - **Leiste:** Eine kleine Leiste zeigt oben die acht Zielmarkierungen (Totenschädel bis Stern) und "Alle Zeichen entfernen", darunter die vier Pings Warnung, Angriff, Unterstützung und Unterwegs. Zu sehen sind nur die Symbole, ohne Kästchen und ohne Hintergrund.
 - **Zeichen:** Ziel wählen und klicken, auch im Kampf. Noch ein Klick auf dasselbe Symbol nimmt das Zeichen wieder weg. Im Schlachtzug markieren nur Leiter und Assistenten.
-- **Am Gegner:** Sind die Lebensbalken über Gegnern an, steht ein gesetztes Zeichen groß und mittig über dem Gegner, über seinem Namen und deinen Schwächungszaubern. Das Spiel selbst hängt es klein links an den Balken.
-- **Pings:** Ein Klick pingt dein Ziel an, auch im Kampf. Ohne Ziel klickst du danach in die Welt, auf eine Stelle oder einen Gegner; Esc bricht das ab. Im Kampf braucht ein Ping ein Ziel.
+- **Am Gegner:** Sind die Lebensbalken über Gegnern an, steht ein gesetztes Zeichen groß und mittig über dem Gegner, über seinem Namen und deinen Schwächungszaubern, auch wenn das Spiel den Namen gerade nicht zeigt. Das Spiel selbst hängt es klein links an den Balken. Über feindlichen Spielern mit Lebensbalken zeigt das Spiel kein Zeichen.
+- **Pings:** Ein Klick pingt dein Ziel an, auch im Kampf. Ohne Ziel klickst du danach in die Welt, auf eine Stelle oder einen Gegner; Esc bricht das ab. Im Kampf braucht ein Ping ein Ziel. Wo der Ping am Gegner steht, legt das Spiel fest, ein Addon kann ihn nicht versetzen.
 - **Verschieben:** Ist die Maus auf der Leiste, erscheint links ein kleiner Griff, an dem du sie ziehst, nur nicht im Kampf. Der Platz gilt für das ganze Konto.
 - **Einstellen:** Ein Rechtsklick auf den Griff öffnet ein kleines Fenster, auch im Kampf. Dort stellst du ein, wie transparent die Symbole der Leiste sind (0 bis 80 %) und ob das Zeichen groß über dem Gegner steht, und kommst zu allen Einstellungen.
 - **Ausschalten:** Der Haken "Zeichen und Pings anzeigen" im Menü am Minimap-Knopf und in den Einstellungen blendet sie aus und wieder ein.
