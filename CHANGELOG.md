@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.35.0 - 2026-12-24
+- Zeichen am Gegner: Ein gesetztes Zeichen steht jetzt groß und mittig über dem Gegner. Bisher hing es klein links am Lebensbalken, denn dort setzt das Spiel es hin, sobald die Lebensbalken über Gegnern an sind. Liegen deine Schwächungszauber auf dem Gegner, rückt es über sie.
+- Fenster am Griff der Leiste: Der neue Haken "Zeichen groß über dem Gegner" schaltet das aus und wieder ein, auch im Kampf. Ist die Leiste für Zeichen und Pings aus, bleibt alles wie im Spiel.
+- Technik: `Z.lift` in `Zeichen.lua` verankert bei `NAME_PLATE_UNIT_ADDED` nur das Bild `RaidTargetFrame.RaidTargetIcon` neu (36 statt 22, über `AurasFrame.DebuffListFrame`). Welches Zeichen es ist und ob es zu sehen ist, regelt weiter der Client. Gespeichert wird `SarevocSoftGuiderDB.zeichen.head = false`, wenn der Haken aus ist.
+- Update: Von 1.33.0 oder 1.34.0 reicht ein /reload, die TOC ändert sich nur in der Versionszeile. Von einer älteren Fassung: WoW einmal ganz beenden und neu starten.
+
 ## 1.34.0 - 2026-12-24
 - Leiste für Zeichen und Pings: Ein Rechtsklick auf den Griff öffnet jetzt ein kleines Fenster mit ihren Einstellungen, auch im Kampf. Noch ein Rechtsklick, "Schließen" oder Esc schließt es.
 - Neu darin: "Transparenz der Symbole", von 0 bis 80 % mit dem Regler oder dem Mausrad. Die Wirkung siehst du sofort, sie gilt für das ganze Konto. Unter der Maus leuchtet ein Symbol weiterhin auf.

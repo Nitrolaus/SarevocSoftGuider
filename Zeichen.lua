@@ -4,6 +4,7 @@
 -- Zeichen und Pings darf im Client nur ein eigener Klick ausloesen (SetRaidTarget und C_Ping.SendMacroPing sind fuer
 -- Addons gesperrt). Jeder Knopf ist deshalb ein SecureActionButton: Zeichen ueber type "raidtarget", Pings ueber die
 -- Makrozeile /ping. Das geht auch im Kampf; bauen, zeigen, verbergen und verschieben geht nur ausserhalb.
+-- Ausserdem steht ein gesetztes Zeichen gross ueber dem Gegner statt klein an seinem Lebensbalken (Z.lift).
 -- Alle Symbole kommen zur Laufzeit vom Client, es liegt keine Grafikdatei bei. Ein- und ausgeschaltet wird ueber
 -- ns.Menu.showMarks (Hauptdatei, S().markBar); aller Zustand liegt in der Tabelle Z.
 -- Lizenz: GPLv3, siehe LICENSE.
@@ -14,8 +15,8 @@ ns.Menu = ns.Menu or {}
 
 local X = ns.Menu
 -- CELL: Klickflaeche je Knopf, ICON: Symbol darin, GRIP: Breite des Griffs, AIM: Sekunden fuer den Klick in die Welt,
--- FADE: hoechste Transparenz in Prozent (ein Rest bleibt immer zu sehen).
-local Z = { CELL = 28, ICON = 22, GRIP = 12, AIM = 8, FADE = 80 }
+-- FADE: hoechste Transparenz in Prozent (ein Rest bleibt immer zu sehen), HEAD: Groesse des Zeichens ueber dem Gegner.
+local Z = { CELL = 28, ICON = 22, GRIP = 12, AIM = 8, FADE = 80, HEAD = 36 }
 X.zeichen = Z
 
 -- Nummern des Spiels von links nach rechts: 8 = Totenschaedel bis 1 = Stern.
@@ -32,8 +33,9 @@ Z.PINGS = {
 local ev = CreateFrame("Frame")
 Z.ev = ev
 
--- Merker der Leiste, fuer das Konto: SarevocSoftGuiderDB.zeichen = { x, y, fade }; x und y sind die linke obere Ecke ab
--- links unten, fade ist die Transparenz der Symbole in Prozent (fehlt = 0).
+-- Merker der Leiste, fuer das Konto: SarevocSoftGuiderDB.zeichen = { x, y, fade, head }; x und y sind die linke obere Ecke
+-- ab links unten, fade ist die Transparenz der Symbole in Prozent (fehlt = 0), head = false laesst das Zeichen am
+-- Lebensbalken des Gegners.
 local function db()
 	SarevocSoftGuiderDB = type(SarevocSoftGuiderDB) == "table" and SarevocSoftGuiderDB or {}
 	local d = SarevocSoftGuiderDB.zeichen
@@ -131,6 +133,48 @@ function Z.hover(on)
 	end)
 end
 
+---------------------------------------------------------------- Zeichen ueber dem Gegner
+
+-- Sind die Lebensbalken ueber Gegnern an, haengt der Client das Zeichen klein links an den Balken. Versetzt wird hier
+-- nur dieses Bild: mittig ueber den Balken und ueber die Zeile mit den eigenen Schwaechungszaubern (leer ist sie 1 hoch,
+-- dann steht es direkt ueber dem Namen). Welches Zeichen es ist und ob es zu sehen ist, regelt weiter der Client, davon
+-- wird nichts gelesen. Die Rahmen der Plaketten kommen aus einem Vorrat und werden wiederverwendet; Z.plates merkt sich
+-- je Rahmen, ob sein Bild gerade versetzt ist. Das gilt nur, solange die Leiste an ist, und ist im Fenster abschaltbar.
+Z.plates = setmetatable({}, { __mode = "k" })
+
+function Z.headOn() return Z.on and db().head ~= false or false end
+
+function Z.lift(uf)
+	local rt, auras, bars = uf.RaidTargetFrame, uf.AurasFrame, uf.HealthBarsContainer
+	local icon, list = rt and rt.RaidTargetIcon, auras and auras.DebuffListFrame
+	if not (icon and list and bars) then return end -- anderer Aufbau nach einem Update des Spiels: nichts anfassen
+	local on, was = Z.headOn(), Z.plates[uf] or false
+	Z.plates[uf] = on
+	if on == was then return end
+	icon:ClearAllPoints()
+	if on then
+		icon:SetSize(Z.HEAD, Z.HEAD)
+		icon:SetPoint("BOTTOM", list, "TOP", 0, 2)
+		icon:SetPoint("LEFT", bars, "CENTER", -Z.HEAD / 2, 0)
+	else
+		icon:SetAllPoints(rt)
+	end
+end
+
+function Z.liftAll()
+	for uf in pairs(Z.plates) do Z.lift(uf) end
+end
+
+-- Eine Plakette ist da. Ihren Inhalt haengt der Client beim selben Ereignis ein; fehlt er noch, einen Augenblick spaeter.
+function Z.plate(unit, again)
+	local p = C_NamePlate.GetNamePlateForUnit(unit)
+	if p and p.UnitFrame then
+		Z.lift(p.UnitFrame)
+	elseif p and not again then
+		C_Timer.After(0, function() Z.plate(unit, true) end)
+	end
+end
+
 ---------------------------------------------------------------- Transparenz und Fenster am Griff
 
 function Z.fade()
@@ -152,12 +196,18 @@ function Z.setFade(v)
 	Z.win.value:SetText(v .. " %")
 end
 
+-- Der Haken im Fenster: golden an, grau aus, wie im Menue am Minimap-Knopf.
+function Z.paintHead()
+	if Z.headOn() then Z.win.box:SetColorTexture(0.94, 0.78, 0.27, 1)
+	else Z.win.box:SetColorTexture(0.3, 0.3, 0.3, 1) end
+end
+
 -- Das Fenster zum Rechtsklick auf den Griff, im Stil des Menues am Minimap-Knopf. Es haengt an der Leiste, nicht
 -- umgekehrt, und ist deshalb nicht gesichert: Es laesst sich auch im Kampf oeffnen und schliessen.
 function Z.buildWin()
 	local w = CreateFrame("Frame", "SarevocSoftGuiderZeichenFenster", UIParent)
 	Z.win = w
-	w:SetSize(230, 116)
+	w:SetSize(230, 137)
 	w:SetFrameStrata("DIALOG")
 	w:SetClampedToScreen(true)
 	w:EnableMouse(true)
@@ -200,7 +250,7 @@ function Z.buildWin()
 	s:EnableMouseWheel(true)
 	s:SetScript("OnMouseWheel", function(self, delta) self:SetValue(self:GetValue() + delta * 5) end)
 
-	local function row(y, str, fn)
+	local function row(y, str, fn, x)
 		local b = CreateFrame("Button", nil, w)
 		b:SetSize(222, 20)
 		b:SetPoint("TOPLEFT", w, "TOPLEFT", 4, y)
@@ -208,13 +258,22 @@ function Z.buildWin()
 		hl:SetAllPoints()
 		hl:SetColorTexture(1, 1, 1, 0.12)
 		local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		fs:SetPoint("LEFT", b, "LEFT", 6, 0)
+		fs:SetPoint("LEFT", b, "LEFT", x or 6, 0)
 		fs:SetText(str)
 		b:SetScript("OnClick", fn)
 		return b
 	end
-	w.more = row(-70, "Alle Einstellungen ...", function() w:Hide(); X.openSettings() end)
-	w.close = row(-91, "Schließen", function() w:Hide() end)
+	w.head = row(-70, "Zeichen groß über dem Gegner", function()
+		local d = db()
+		if d.head == false then d.head = nil else d.head = false end
+		Z.liftAll()
+		Z.paintHead()
+	end, 26)
+	w.box = w.head:CreateTexture(nil, "ARTWORK")
+	w.box:SetSize(12, 12)
+	w.box:SetPoint("LEFT", w.head, "LEFT", 6, 0)
+	w.more = row(-91, "Alle Einstellungen ...", function() w:Hide(); X.openSettings() end)
+	w.close = row(-112, "Schließen", function() w:Hide() end)
 	w:SetScript("OnHide", function() Z.hover(Z.over) end)
 	if UISpecialFrames then table.insert(UISpecialFrames, "SarevocSoftGuiderZeichenFenster") end -- Esc schliesst
 	w:Hide()
@@ -233,6 +292,7 @@ function Z.toggleWin()
 	end
 	w.slider:SetValue(Z.fade())
 	w.value:SetText(Z.fade() .. " %")
+	Z.paintHead()
 	w:Show()
 end
 
@@ -365,6 +425,8 @@ function Z.refresh()
 	if inFight() then Z.due = true; return end
 	Z.due = nil
 	local on = X.showMarks and X.showMarks() and not (X.originalActive and X.originalActive()) and true or false
+	Z.on = on
+	Z.liftAll()
 	if on then Z.build() end
 	if not Z.bar then return end
 	if not on then
@@ -379,6 +441,7 @@ X.marksRefresh = Z.refresh
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("PLAYER_REGEN_DISABLED")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+if C_NamePlate and C_NamePlate.GetNamePlateForUnit then ev:RegisterEvent("NAME_PLATE_UNIT_ADDED") end
 ev:SetScript("OnEvent", function(_, event, which)
 	if event == "PLAYER_LOGIN" then
 		Z.refresh()
@@ -388,6 +451,8 @@ ev:SetScript("OnEvent", function(_, event, which)
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		Z.aimStop()
 		if Z.due then Z.refresh() end
+	elseif event == "NAME_PLATE_UNIT_ADDED" then
+		Z.plate(which)
 	else
 		mouse(event, which)
 	end
