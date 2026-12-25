@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.38.1 - 2026-12-25
+- Knopfzeile: Das grüne Kästchen unten rechts am Ritter ist weg. Es meldete ein besseres Teil für Plätze, die die Figur nicht hat, lag aber halb auf dem Bogen und sah wie ein Bildfehler aus. Jetzt wird die Figur selbst grün, und zwar dort, wo man das Teil trägt: Hals und Schmuck an der Brust, der Umhang an den Schultern, Ringe und Waffen an den Händen. Welcher Platz es genau ist, steht weiter unter der Maus.
+- Das Grün an der Figur ist kräftiger, damit es auch an kleinen Teilen wie den Händen auffällt.
+- Technik: In `Ausruestung.lua` gehören zu einem Figurenteil jetzt mehrere Plätze, neu ist die Farbe `A.LIT`. `A.dotNeeded` und `A.covered` entfallen.
+- Update: Von 1.38.0 aus reicht ein /reload. Von einer älteren Fassung aus beendest du WoW einmal ganz und startest es neu.
+
 ## 1.38.0 - 2026-12-25
 - Neu: Emote- und Textknöpfe am Chatfenster. Oben rechts neben den Reitern stehen zwölf kleine Bilder, etwa eine winkende Hand, ein Herz und ein Haken. Ein Klick sendet das Emote oder den Text dahinter. Unter der Maus steht, was gesendet wird und wohin.
 - Selbst festlegen: Ein Rechtsklick auf ein Bild öffnet ein kleines Fenster. Dort schreibst du den Text und suchst dir eines von 32 Bildern aus. Dasselbe Fenster öffnet der Knopf "Bilder und Texte festlegen ..." in den Einstellungen. Es gilt sofort und für alle deine Charaktere.

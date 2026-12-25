@@ -2,7 +2,7 @@
 -- ausser dem Lesen der Teile von DurabilityFrame in readDoll).
 --
 -- Drei Dinge, geteilt ueber den privaten Namensraum des Addons (priv.Ausruestung), keine Globals:
---   1. merge/lit/litLabels/dotNeeded: je Platz getragenes Teil, bestes Teil im Besitz und beste Questbelohnung
+--   1. merge/lit/litLabels: je Platz getragenes Teil, bestes Teil im Besitz und beste Questbelohnung
 --      zusammenfuehren; welche Plaetze leuchten.
 --   2. readDoll/scale: die Figur des Spiels (DurabilityFrame) Teil fuer Teil lesen, ohne sie anzufassen, und auf
 --      eine kleine Flaeche umrechnen. Es wird keine Grafikdatei mitgeliefert; alles kommt zur Laufzeit vom Client.
@@ -27,8 +27,10 @@ A.SLOTS = {
 }
 for _, s in ipairs(A.SLOTS) do NAMES[s[1]] = s[2] end
 
--- Farben der Figur: ab Werk wie im Spielbild, gruen bei einem Fund.
+-- Farben der Figur: ab Werk wie im Spielbild, kraeftig gruen bei einem Fund. GREEN ist das Gruen der Texte, auf den kleinen
+-- grauen Teilen waere es zu blass.
 A.PLAIN = { 1, 1, 1 }
+A.LIT = { 0.25, 1, 0.35 }
 A.GREEN = { 0.42, 0.85, 0.60 }
 
 local function num(v) return tonumber(v) or 0 end
@@ -119,16 +121,6 @@ function A.litLabels(rows)
 		end
 	end
 	return out
-end
-
--- Leuchtet ein Plaetzchen ohne Figurenteil? Dann gibt es den gruenen Punkt. covered = { [platz] = true } der
--- Plaetze, die ein gelesenes Figurenteil haben (leer oder nil, wenn die Figur nicht gelesen werden konnte).
-function A.dotNeeded(lit, covered)
-	covered = covered or {}
-	for s in pairs(lit or {}) do
-		if not covered[s] then return true end
-	end
-	return false
 end
 
 -- Gewinn eines Vorschlags: "+12 %", "freier Platz", "nicht vergleichbar" (Schmuck, der ueber einen Effekt wirkt) oder "Upgrade".
@@ -467,13 +459,14 @@ end
 -- Die Figur des Spiels lesen
 ---------------------------------------------------------------------------
 
--- Teilname (klein) -> Plaetze, die das Teil darstellt.
+-- Teilname (klein) -> Plaetze, fuer die das Teil gruen wird: der eigene zuerst, danach Plaetze ohne eigenes Teil dort, wo man
+-- sie traegt: Hals und Schmuck an der Brust, Umhang an den Schultern, Ringe und Waffen an den Haenden (bis 1.38.0 ein gruenes
+-- Kaestchen daneben). Schwert und Schild des Spiels (Weapon, Shield) fehlen absichtlich: Mit ihnen wuerde der Ritter kleiner.
 local PARTS = {
-	head = { 1 }, shoulder = { 3 }, shoulders = { 3 }, chest = { 5 }, waist = { 6 }, legs = { 7 }, feet = { 8 },
-	wrist = { 9 }, wrists = { 9 }, hands = { 10 }, mainhand = { 16 }, secondaryhand = { 17 }, offhand = { 17 },
-	ranged = { 18 },
+	head = { 1 }, shoulders = { 3, 15 }, chest = { 5, 2, 13, 14 }, waist = { 6 }, legs = { 7 }, feet = { 8 }, wrists = { 9 },
+	hands = { 10, 11, 12, 16, 17 }, ranged = { 18 },
 }
-local DEFAULT_PARTS = { "Head", "Shoulder", "Chest", "Waist", "Legs", "Feet", "Wrists", "Hands", "MainHand", "SecondaryHand", "Ranged" }
+local DEFAULT_PARTS = { "Head", "Shoulders", "Chest", "Waist", "Legs", "Feet", "Wrists", "Hands", "Ranged" }
 
 -- Ort von Punkt `p` in einem Rechteck w x h, von links oben aus gezaehlt (y nach unten).
 local function anchorXY(p, w, h)
@@ -570,17 +563,6 @@ function A.scale(doll, aw, ah)
 		out[#out + 1] = { part = p, x = ox + p.x * k, y = oy + p.y * k, w = p.w * k, h = p.h * k }
 	end
 	return out
-end
-
--- Plaetze, die die gelesene Figur abdeckt.
-function A.covered(doll)
-	local set = {}
-	if doll and doll.ok then
-		for _, p in ipairs(doll.parts) do
-			for _, s in ipairs(p.slots) do set[s] = true end
-		end
-	end
-	return set
 end
 
 -- Ist an einem der Plaetze des Teils ein Fund?

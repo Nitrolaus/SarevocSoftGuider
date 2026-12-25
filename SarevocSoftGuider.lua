@@ -5229,7 +5229,7 @@ Find.BTN = {
 		icon = function() return Find.itemIcon(6948) end, auto = Find.yes, run = function() Find.service("inn") end },
 	-- side = true: steht gross links neben den Reihen, unter Neu laden und Zahnrad (seit 1.37.0; in der Reihe war die Figur kaum zu sehen).
 	{ key = "gear", title = "Ausrüstung", side = true,
-		tip = "Öffnet die Tabelle: je Platz das Getragene, ein besseres Teil im Besitz und die beste Questbelohnung in Reichweite. Die Figur zeigt grün, wo es ein Upgrade gibt; der Punkt unten rechts steht für Plätze ohne Figurenteil (Hals, Rücken, Ringe, Schmuck).",
+		tip = "Öffnet die Tabelle: je Platz das Getragene, ein besseres Teil im Besitz und die beste Questbelohnung in Reichweite. Die Figur wird dort grün, wo es ein Upgrade gibt: Hals und Schmuck an der Brust, der Umhang an den Schultern, Ringe und Waffen an den Händen.",
 		doll = function(btn) return Find.dollDraw(btn) end, tipExtra = function() return Find.ausrTip() end,
 		icon = function()
 			local ok, t = pcall(GetInventoryItemTexture, "player", 5)
@@ -5531,7 +5531,7 @@ function Find.iconsRefresh()
 				local okU, u = pcall(b.portrait)
 				if okU and u and pcall(SetPortraitTexture, s.icon, u) then s.icon:SetTexCoord(0.12, 0.88, 0.12, 0.88) end
 			end
-			-- Haken `doll`: der Knopf zeichnet sich selbst (Figur, Punkt); gelingt das nicht, bleibt das Symbol.
+			-- Haken `doll`: der Knopf zeichnet sich selbst (Figur); gelingt das nicht, bleibt das Symbol.
 			if b.doll then
 				local okD, drawn = pcall(b.doll, s)
 				s.icon:SetAlpha((okD and drawn) and 0 or 1)
@@ -6794,7 +6794,6 @@ function Find.dollDraw(btn)
 		st.doll = d
 	end
 	btn.dollTex = btn.dollTex or {}
-	local drawn = false
 	local list = d and d.ok and A.scale(d, 48, 56) or nil
 	if list then
 		for i, e in ipairs(list) do
@@ -6817,30 +6816,15 @@ function Find.dollDraw(btn)
 			end)
 			t:SetSize(e.w, e.h)
 			if t.SetDesaturated then t:SetDesaturated(true) end
-			local c = A.partLit(p, st.lit) and A.GREEN or A.PLAIN
+			local c = A.partLit(p, st.lit) and A.LIT or A.PLAIN
 			t:SetVertexColor(c[1], c[2], c[3])
 			t:Show()
 		end
 		for i = #list + 1, #btn.dollTex do btn.dollTex[i]:Hide() end
-		drawn = true
 	else
 		for _, t in ipairs(btn.dollTex) do t:Hide() end
 	end
-	-- Gruener Punkt rechts unten: Fund auf einem Platz ohne Figurenteil (ohne lesbare Figur: jeder Fund).
-	if not btn.dot then
-		btn.dotBg = btn:CreateTexture(nil, "OVERLAY", nil, 1)
-		btn.dotBg:SetSize(12, 12)
-		btn.dotBg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0)
-		btn.dotBg:SetColorTexture(0, 0, 0, 1)
-		btn.dot = btn:CreateTexture(nil, "OVERLAY", nil, 2)
-		btn.dot:SetSize(10, 10)
-		btn.dot:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
-		btn.dot:SetColorTexture(Find.A.GREEN[1], Find.A.GREEN[2], Find.A.GREEN[3], 1)
-	end
-	local on = A.dotNeeded(st.lit, A.covered(d))
-	btn.dot:SetShown(on)
-	btn.dotBg:SetShown(on)
-	return drawn
+	return list ~= nil
 end
 
 -- Zusatzzeile im Tooltip des Knopfs.
