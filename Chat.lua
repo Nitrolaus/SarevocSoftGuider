@@ -52,6 +52,7 @@ local function plain(v)
 	if issecretvalue and issecretvalue(v) then return nil end
 	return v
 end
+K.plain = plain
 
 ---------------------------------------------------------------- Welche Knoepfe
 
@@ -393,7 +394,7 @@ function K.covered()
 end
 
 -- Rechter Rand der Reiter ueber dem Chat.
-local function tabsEnd()
+function K.tabsEnd()
 	local x = 0
 	for _, f in ipairs(FCFDock_GetChatFrames(GENERAL_CHAT_DOCK)) do
 		local tab = _G[f:GetName() .. "Tab"]
@@ -403,8 +404,9 @@ local function tabsEnd()
 end
 
 -- Unten links unter dem Eingabefeld oder oben rechts neben den Reitern. Ist unten kein Platz (Bildschirmrand oder eine
--- Aktionsleiste), steht die Leiste oben; reichen die Reiter bis zu ihr, eine Zeile hoeher. Manche Addons setzen das Feld
--- ueber den Chat, dann zaehlt der Rand des Chatfensters.
+-- Aktionsleiste), steht die Leiste oben; reichen die Reiter bis zu ihr, eine Zeile hoeher. Neben den Reitern haben die
+-- Emote- und Textknoepfe Vorrang (Texte.lua), dann steht sie ueber ihnen. Manche Addons setzen das Feld ueber den Chat,
+-- dann zaehlt der Rand des Chatfensters.
 function K.place()
 	local bar, box, bg = K.bar, ChatFrame1EditBox, ChatFrame1Background
 	local up = db().place == "up"
@@ -417,9 +419,10 @@ function K.place()
 	K.up = up
 	if up then
 		local high = (box:GetTop() or 0) > (bg:GetTop() or 0) and box or bg
+		local taken = X.texte and X.texte.high
 		bar:ClearAllPoints()
-		bar:SetPoint("BOTTOMRIGHT", high, "TOPRIGHT", 0, 2)
-		if tabsEnd() > (bar:GetLeft() or 0) then
+		bar:SetPoint("BOTTOMRIGHT", high, "TOPRIGHT", 0, taken and taken + K.GAP or 2)
+		if not taken and K.tabsEnd() > (bar:GetLeft() or 0) then
 			bar:ClearAllPoints()
 			bar:SetPoint("BOTTOMRIGHT", high, "TOPRIGHT", 0, 2 + K.TABS)
 		end
@@ -552,28 +555,34 @@ function K.placeWin()
 	end
 end
 
+-- Schwarzes Fenster mit goldenem Rand, noch leer und verborgen; auch fuer Texte.lua.
+function K.window(name, width)
+	local w = CreateFrame("Frame", name, UIParent)
+	w:SetWidth(width)
+	w:SetFrameStrata("FULLSCREEN_DIALOG") -- auch ueber dem offenen Eingabefeld
+	w:SetClampedToScreen(true)
+	w:EnableMouse(true)
+	local bg = w:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0, 0, 0, 0.9)
+	local edge = X.minimap.edge
+	edge(w, "TOPLEFT", "TOPRIGHT", nil, 1)
+	edge(w, "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1)
+	edge(w, "TOPLEFT", "BOTTOMLEFT", 1, nil)
+	edge(w, "TOPRIGHT", "BOTTOMRIGHT", 1, nil)
+	if UISpecialFrames then table.insert(UISpecialFrames, name) end -- Esc schliesst
+	w:Hide()
+	return w
+end
+
 function K.toggleWin()
 	if not K.win then
-		local w = CreateFrame("Frame", "SarevocSoftGuiderKanalFenster", UIParent)
-		K.win = w
-		w.rows = {}
-		w:SetWidth(250)
-		w:SetFrameStrata("FULLSCREEN_DIALOG") -- auch ueber dem offenen Eingabefeld
-		w:SetClampedToScreen(true)
-		w:EnableMouse(true)
-		local bg = w:CreateTexture(nil, "BACKGROUND")
-		bg:SetAllPoints()
-		bg:SetColorTexture(0, 0, 0, 0.9)
-		local edge = X.minimap.edge
-		edge(w, "TOPLEFT", "TOPRIGHT", nil, 1)
-		edge(w, "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1)
-		edge(w, "TOPLEFT", "BOTTOMLEFT", 1, nil)
-		edge(w, "TOPRIGHT", "BOTTOMRIGHT", 1, nil)
-		if UISpecialFrames then table.insert(UISpecialFrames, "SarevocSoftGuiderKanalFenster") end -- Esc schliesst
-		slider(w)
-		w:Hide()
+		K.win = K.window("SarevocSoftGuiderKanalFenster", 250)
+		K.win.rows = {}
+		slider(K.win)
 	end
 	if K.win:IsShown() then K.win:Hide(); return end
+	if X.texte and X.texte.win then X.texte.win:Hide() end
 	GameTooltip:Hide()
 	K.fillWin()
 	K.placeWin()

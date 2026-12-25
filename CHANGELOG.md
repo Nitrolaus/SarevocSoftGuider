@@ -1,5 +1,15 @@
 # Änderungen
 
+## 1.38.0 - 2026-12-25
+- Neu: Emote- und Textknöpfe am Chatfenster. Oben rechts neben den Reitern stehen zwölf kleine Bilder, etwa eine winkende Hand, ein Herz und ein Haken. Ein Klick sendet das Emote oder den Text dahinter. Unter der Maus steht, was gesendet wird und wohin.
+- Selbst festlegen: Ein Rechtsklick auf ein Bild öffnet ein kleines Fenster. Dort schreibst du den Text und suchst dir eines von 32 Bildern aus. Dasselbe Fenster öffnet der Knopf "Bilder und Texte festlegen ..." in den Einstellungen. Es gilt sofort und für alle deine Charaktere.
+- Was hineindarf: ein Emote wie `/winken`, ein Text, ein Text mit festem Kanal wie `/p Bin bereit.` oder ein anderer Befehl des Spiels. Ein Text ohne Schrägstrich geht in den Kanal, den die Kanalknöpfe gerade hervorheben. Kennt das Spiel einen Befehl nicht, steht das im Fenster, mit ähnlichen Emotes als Vorschlag. Ein leerer Text nimmt das Bild aus der Reihe.
+- Platz: Reichen die Reiter bis zu den Bildern, stehen sie eine Zeile höher, und in einem schmalen Chat werden es zwei Reihen. Kanalknöpfe, die auch oben stehen, rücken darüber.
+- Im Kampf senden die Bilder auch. Im Bosskampf lässt das Spiel Texte von Knöpfen nur in Kanälen zu, die Außenstehende nicht mitlesen, also in Gruppe und Schlachtzug. Was du im Kampf an Bild oder Text änderst, gilt gleich danach.
+- Einstellungen und Menü am Minimap-Knopf: Der Haken "Emote- und Textknöpfe" schaltet sie aus und wieder ein. Ab Werk sind sie an.
+- Technik: neue Dateien `Texte.lua` (Tabelle `ns.Menu.texte`, Rahmen `SarevocSoftGuiderTexte`) und `Bilder.tga` (selbst gezeichnet, erzeugt mit `tools/bilder.py`). Jeder Knopf ist ein `SecureActionButton` mit einer Makrozeile, gesendet wird also vom Spiel selbst; ein Addon darf im Bosskampf nichts senden. Das Spiel nimmt den Kanal dabei aus dem Eingabefeld des ersten Chatfensters; schreibst du in einem anderen, bekommt jenes ihn für den einen Klick geliehen. Weil der Client im Kampf auch alles sperrt, woran gesicherte Knöpfe hängen, hängt die Leiste nur an `UIParent` und wird an die ausgemessene Stelle gesetzt. Geprüft ist das im Nachbau mit dem echten Klick-, Makro- und Chatcode des Clients, im Spiel noch nicht. Neu gespeichert werden `settings.textBar` und `SarevocSoftGuiderDB.texte` (je Platz nur die Abweichung von ab Werk).
+- Update: Es kommen zwei neue Dateien dazu. Beende WoW einmal ganz und starte es neu, ein /reload reicht nicht.
+
 ## 1.37.0 - 2026-12-25
 - Ausrüstung: Das Fenster rechnet jetzt mit den Verzauberungen und nennt die Talentlinie, für die es rechnet, etwa "Magier (Arkan)". Bisher zählte die Verzauberung des getragenen Teils nicht mit. Deshalb stand ein unverzaubertes Teil aus dem Rucksack als besser da, obwohl es das nicht war.
 - Ausrüstung: Ein eigenes Teil steht mit beiden Urteilen da: wie es jetzt ist, und "wenn verzaubert", falls es erst mit deiner Verzauberung besser wäre. Ist im Besitz nichts besser, steht das nächstbeste Teil grau da, damit du siehst, dass es verglichen wurde. Vorschläge zählen, als wären sie verzaubert wie dein Teil.

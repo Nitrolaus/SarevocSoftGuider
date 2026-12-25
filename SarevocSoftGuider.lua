@@ -58,7 +58,7 @@ local DEFAULTS = {
 			profile = "Gilde", psGroup = "do", psLost = "skip" },
 	},
 	closeTabs = true, keepRoute = false, tidyLogin = true, rememberDropped = true, rememberRepeat = true,
-	questieFocus = true, showBar = true, markBar = true, chanBar = true, chat = "important", prequestZone = true, specAuto = true,
+	questieFocus = true, showBar = true, markBar = true, chanBar = true, textBar = true, chat = "important", prequestZone = true, specAuto = true,
 }
 
 local function acct()
@@ -9194,6 +9194,7 @@ local function settingsChanged()
 	Find.iconsRefresh()
 	if Find.Menu.marksRefresh then Find.Menu.marksRefresh() end -- Zeichen.lua
 	if Find.Menu.chanRefresh then Find.Menu.chanRefresh() end -- Chat.lua
+	if Find.Menu.textRefresh then Find.Menu.textRefresh() end -- Texte.lua
 end
 
 -- Ein Polestar-Wert einer Spalte wurde geaendert: Merkzeichen ihres Profils loeschen, bei aktivem Profil gleich setzen.
@@ -9276,6 +9277,9 @@ local GENERAL = {
 		tip = "Zeigt eine eigene Leiste mit den acht Zielmarkierungen und den vier Pings, nur die Symbole ohne Hintergrund. Zum Verschieben erscheint links ein Griff, sobald die Maus auf der Leiste ist; ein Rechtsklick darauf öffnet ihre Einstellungen. Gesetzte Zeichen stehen groß über dem Gegner.", rec = "an" },
 	{ key = "chanBar", label = "Kanalknöpfe am Chatfenster",
 		tip = "Zeigt am Chatfenster kleine Knöpfe für Sagen, Gruppe, Schlachtzug, Gilde, Flüstern und deine nummerierten Kanäle, jeden in der Farbe seines Kanals. Ein Klick stellt das Eingabefeld um und öffnet es. Betrittst du eine Gruppe, geht deine nächste Nachricht dorthin, nach dem Verlassen wieder ins Sagen. Mit Rechtsklick auf einen Knopf wählst du aus, welche Knöpfe da sind, ob sie unten links oder oben rechts stehen, wie durchsichtig ihr Hintergrund ist und ob der Kanal mit der Gruppe wechselt.",
+		rec = "an" },
+	{ key = "textBar", label = "Emote- und Textknöpfe am Chatfenster",
+		tip = "Zeigt oben am Chatfenster rechts neben den Reitern bis zu 12 kleine Bilder. Ein Klick sendet das Emote oder den Text dahinter; unter der Maus steht, was und wohin. Rechtsklick auf ein Bild oder \"Bilder und Texte festlegen\" weiter unten: Bild und Text selbst wählen.",
 		rec = "an" },
 	{ key = "prequestZone", label = "Dungeon-Vorquests im Gebiet zeigen",
 		tip = "Der Gebiet-Reiter nimmt offene Vorquests für Dungeons deiner Stufe mit, deren Geber hier steht - auch über der üblichen Stufengrenze. Erledigt markierte Dungeons zählen nicht.",
@@ -9494,6 +9498,13 @@ local function buildSettings()
 		S().chat = v
 		settingsChanged()
 	end, chatTip)
+	y = y - ROWH
+	label("Emote- und Textknöpfe", 8, y - 8, 260)
+	local texts = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+	texts:SetSize(230, 24)
+	texts:SetPoint("TOPLEFT", content, "TOPLEFT", COLX[1], y - 2)
+	texts:SetText("Bilder und Texte festlegen ...")
+	texts:SetScript("OnClick", function() Find.Menu.openTexts() end)
 	y = y - ROWH - 12
 
 	-- Knopfzeile: gilt je Charakter (SarevocSoftGuiderCharDB.iconBar), nicht fuer das Konto.
@@ -10041,9 +10052,10 @@ setup:SetScript("OnEvent", function(_, event, name)
 	end
 end)
 
--- Ausfuhr fuer Zeichen.lua (haengt marksRefresh an), Chat.lua (haengt chanRefresh an) und SarevocSoftGuider_Minimap.lua
--- (Knopf am Minimap-Rand mit Menue; haengt toggleButton an): eine Tabelle im Addon-Namespace, kein neues Top-Level-local,
--- weil die Hauptfunktion nahe an der 200-local-Grenze ist. Die Funktionen tun, was die Knoepfe der Knopfleiste tun.
+-- Ausfuhr fuer Zeichen.lua (haengt marksRefresh an), Chat.lua (haengt chanRefresh an), Texte.lua (haengt textRefresh und
+-- openTexts an) und SarevocSoftGuider_Minimap.lua (Knopf am Minimap-Rand mit Menue; haengt toggleButton an): eine Tabelle im
+-- Addon-Namespace, kein neues Top-Level-local, weil die Hauptfunktion nahe an der 200-local-Grenze ist. Die Funktionen tun,
+-- was die Knoepfe der Knopfleiste tun.
 Find.Menu = {
 	originalActive = originalActive,
 	checkZone = checkZone,
@@ -10070,6 +10082,8 @@ Find.Menu = {
 	toggleMarks = function() S().markBar = not S().markBar; settingsChanged() end,
 	showChan = function() return S().chanBar and true or false end, -- Kanalknoepfe am Chatfenster (Chat.lua)
 	toggleChan = function() S().chanBar = not S().chanBar; settingsChanged() end,
+	showText = function() return S().textBar and true or false end, -- Emote- und Textknoepfe am Chatfenster (Texte.lua)
+	toggleText = function() S().textBar = not S().textBar; settingsChanged() end,
 }
 if select(2, ...) then select(2, ...).Menu = Find.Menu end
 

@@ -62,7 +62,7 @@ danach umgeschaltet.
 ### Minimap-Knopf und Menü
 
 - **Knopf:** Am Rand der Minimap sitzt ein Knopf mit dem Symbol einer Landkarte. Mit der linken Maustaste ziehst du ihn am Rand entlang an eine andere Stelle; sie gilt für das ganze Konto. `/softguider minimap` blendet ihn aus und wieder ein.
-- **Menü:** Ein Klick öffnet es, ein zweiter Klick oder Esc schließt es. Es hat die Aktionen der Knopfleiste: Gebiet prüfen, Nächstes Gebiet, Abgeben, Flugmeister, Neu laden und Gebiet prüfen, die Spielweise (Automatik, Solo spielen, Gruppe, Dungeon), die Schnellsuche (Leveln, Ausrüstungs-Upgrade, Klassenquests, Gasthaus, Gruppenmitglied), die Haken "Knopfleiste anzeigen", "Zeichen und Pings anzeigen" und "Kanalknöpfe am Chatfenster" und die Einstellungen. Ist JuPolestar aktiv, steht dort nur ein Hinweis.
+- **Menü:** Ein Klick öffnet es, ein zweiter Klick oder Esc schließt es. Es hat die Aktionen der Knopfleiste: Gebiet prüfen, Nächstes Gebiet, Abgeben, Flugmeister, Neu laden und Gebiet prüfen, die Spielweise (Automatik, Solo spielen, Gruppe, Dungeon), die Schnellsuche (Leveln, Ausrüstungs-Upgrade, Klassenquests, Gasthaus, Gruppenmitglied), die Haken "Knopfleiste anzeigen", "Zeichen und Pings anzeigen", "Kanalknöpfe am Chatfenster" und "Emote- und Textknöpfe am Chat" und die Einstellungen. Ist JuPolestar aktiv, steht dort nur ein Hinweis.
 
 ### Zeichen und Pings
 
@@ -83,6 +83,15 @@ danach umgeschaltet.
 - **Auswählen:** Ein Rechtsklick auf einen Knopf öffnet ein kleines Fenster. Dort hakst du an, welche Knöpfe du willst. **/y** zum Schreien und die Kanäle zur Verteidigung sind ab Werk aus. Darunter wählst du den Platz: unten links am Eingabefeld oder oben rechts neben den Reitern. Ist unten kein Platz, etwa wegen einer Aktionsleiste, stehen die Knöpfe von selbst oben. Im selben Fenster schaltest du den Wechsel mit der Gruppe ab und stellst den Hintergrund ein: ab Werk ist er ganz durchsichtig, bei 0 % sind die Knöpfe voll gefüllt.
 - **Im Bosskampf:** Das Spiel sperrt dort Nachrichten, an denen ein Addon mitgeschrieben hat. Die Knöpfe stellen deshalb nur den Kanal ein; das Feld öffnet dein Klick selbst, geschrieben und gesendet wird wie immer von dir. Bleibt das Feld einmal zu, steht am Knopf, dass du Enter drücken sollst.
 - **Ausschalten:** Der Haken "Kanalknöpfe am Chatfenster" im Menü am Minimap-Knopf und in den Einstellungen blendet sie aus und wieder ein.
+
+### Emote- und Textknöpfe am Chatfenster
+
+- **Bilder:** Oben am Chat, rechts neben den Reitern, stehen kleine Bilder, ab Werk zwölf: winken, danken, lachen, tanzen, jubeln, verbeugen und sechs kurze Texte wie "Bin bereit." oder "Brauche kurz Mana.". Ein Klick sendet das Emote oder den Text. Unter der Maus steht, was gesendet wird und wohin.
+- **Selbst festlegen:** Ein Rechtsklick auf ein Bild öffnet ein kleines Fenster, ebenso der Knopf "Bilder und Texte festlegen ..." in den Einstellungen. Oben wählst du den Platz, darunter schreibst du den Text und suchst dir eines von 32 Bildern aus. Es gilt sofort und für alle deine Charaktere. Ein leerer Text nimmt das Bild aus der Reihe, "Diesen Platz wie ab Werk" holt es zurück.
+- **Was hineindarf:** ein Emote wie `/winken`, ein Text, ein Text mit festem Kanal wie `/p Bin bereit.`, `/g Moin` oder `/2 Suche Leder`, oder ein anderer Befehl des Spiels. Ein Text ohne Schrägstrich geht in den Kanal, den die Kanalknöpfe gerade hervorheben. Kennt das Spiel einen Befehl nicht, steht das rot im Fenster, mit ähnlichen Emotes als Vorschlag.
+- **Platz:** Reichen die Reiter bis zu den Bildern, stehen sie eine Zeile höher, und in einem schmalen Chat werden es zwei Reihen. Kanalknöpfe, die auch oben stehen, rücken darüber.
+- **Im Kampf:** Die Bilder senden auch im Kampf. Im Bosskampf lässt das Spiel Texte von Knöpfen nur in Kanälen zu, die Außenstehende nicht mitlesen, also in Gruppe und Schlachtzug. Was du im Kampf an Bild oder Text änderst, gilt gleich danach.
+- **Ausschalten:** Der Haken "Emote- und Textknöpfe" im Menü am Minimap-Knopf und in den Einstellungen blendet sie aus und wieder ein.
 
 ### Spezialisierung automatisch
 
@@ -143,7 +152,7 @@ Die meisten Zeilen gibt es je Spielweise einzeln, in drei Spalten **Solo**, **Gr
 | Polestar | Profil je Spielweise; was Polestar mit Gruppenquests und abgebrochenen Quests tut |
 
 Je Charakter: die Knopfzeile (automatisch oder von Hand gewählt). Für alle gemeinsam: Dungeon-Vorquests im Gebiet zeigen, Reiter automatisch schließen (fertige Guides, höchstens zwei Reiter, Gebietswechsel), dabei die Levelroute behalten, doppelte Reiter beim
-Einloggen schließen, Merkliste, Questie-Fokus, Knopfleiste anzeigen, Zeichen und Pings anzeigen, Kanalknöpfe am Chatfenster und wie viele Meldungen im Chat erscheinen.
+Einloggen schließen, Merkliste, Questie-Fokus, Knopfleiste anzeigen, Zeichen und Pings anzeigen, Kanalknöpfe am Chatfenster, Emote- und Textknöpfe am Chatfenster samt ihren Bildern und Texten und wie viele Meldungen im Chat erscheinen.
 
 ## Voraussetzungen
 
@@ -273,4 +282,4 @@ Code von Claude (Anthropic) nach Sarevocs Vorgaben.
 ## Lizenz
 
 GPLv3, siehe [LICENSE](LICENSE). Polestar gehört seinen Autoren und steht ebenfalls unter der GPLv3. Einzelne
-Prüfungen des SoftGuiders, etwa ob eine Quest eine Gruppe braucht, sind Polestars freiem Modus nachempfunden. Die Ausrüstungsbewertung in `Bewertung.lua` ist von Polestar 0.4.5.2 abgeleitet (GPLv3), die Gewichte von PoleSim und wowsims (MIT); Einzelheiten in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Prüfungen des SoftGuiders, etwa ob eine Quest eine Gruppe braucht, sind Polestars freiem Modus nachempfunden. Die Ausrüstungsbewertung in `Bewertung.lua` ist von Polestar 0.4.5.2 abgeleitet (GPLv3), die Gewichte von PoleSim und wowsims (MIT); Einzelheiten in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Die Bilder der Textknöpfe (`Bilder.tga`) sind selbst gezeichnet und stehen unter derselben Lizenz wie der SoftGuider.

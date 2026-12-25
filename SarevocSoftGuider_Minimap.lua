@@ -96,6 +96,7 @@ M.items = {
 	{ kind = "check", text = "Knopfleiste anzeigen", get = function() return call("showBar") and true or false end, fn = "toggleBar" },
 	{ kind = "check", text = "Zeichen und Pings anzeigen", get = function() return call("showMarks") and true or false end, fn = "toggleMarks" },
 	{ kind = "check", text = "Kanalkn\195\182pfe am Chatfenster", get = function() return call("showChan") and true or false end, fn = "toggleChan" },
+	{ kind = "check", text = "Emote- und Textkn\195\182pfe am Chat", get = function() return call("showText") and true or false end, fn = "toggleText" },
 	{ kind = "row", text = "Einstellungen ...", fn = "openSettings", close = true },
 	{ kind = "row", text = "Schlie\195\159en", close = true },
 }
