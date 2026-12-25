@@ -54,6 +54,13 @@ SOFTWARE.
 
 Nichts aus dem Addon ForeverLevelingBiS ist enthalten oder kopiert. `Bewertung.lua` übernimmt nur die Namen und die Form der öffentlichen Schnittstelle `ForeverLevelingBiS_API` (Fassung 2), wie sie Polestar in `Gear/FLB.lua` beschreibt, und tritt hinter das echte Addon zurück, sobald es installiert ist.
 
+## Werte der Verzauberungen - Zahlen aus den Tabellen des Spiels
+
+- Quelle: die Tabellen `SpellItemEnchantment` und `SpellEffect` des Spiels World of Warcraft (Blizzard Entertainment), Fassung 1.60.1.71619, gelesen über https://wago.tools
+- Was daraus stammt (in `Bewertung.lua`, Tabelle `ENCHANTS`): zu 280 Verzauberungsnummern die festen Zahlenwerte, etwa 1892 = Ausdauer 10. Texte, Namen, Bilder und die Tabellen selbst sind nicht enthalten.
+- Wozu: Die Schnittstelle des Spiels nennt einem Addon die Werte eines Teils ohne seine Verzauberung.
+- Erzeugt von `tools\verzauberungen.py` (nicht von Hand geändert).
+
 ## Questie - nur die Idee, kein Code
 
 - Quelle: Questie 12.21.0 (https://github.com/Questie/Questie), Anzeige verborgener Gegner im Tooltip

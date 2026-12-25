@@ -2,14 +2,14 @@
 -- ausser dem Lesen der Teile von DurabilityFrame in readDoll).
 --
 -- Drei Dinge, geteilt ueber den privaten Namensraum des Addons (priv.Ausruestung), keine Globals:
---   1. merge/lit/litLabels/dotNeeded: je Platz getragenes Teil, bestes besseres Teil im Besitz und beste
---      Questbelohnung zusammenfuehren; welche Plaetze leuchten.
+--   1. merge/lit/litLabels/dotNeeded: je Platz getragenes Teil, bestes Teil im Besitz und beste Questbelohnung
+--      zusammenfuehren; welche Plaetze leuchten.
 --   2. readDoll/scale: die Figur des Spiels (DurabilityFrame) Teil fuer Teil lesen, ohne sie anzufassen, und auf
 --      eine kleine Flaeche umrechnen. Es wird keine Grafikdatei mitgeliefert; alles kommt zur Laufzeit vom Client.
---   3. Text: Zuwachs und Plaetze als Zeichenketten.
--- Der Vergleich selbst (Zuwachs gegen das Getragene) kommt aus Polestar (CompareToEquipped); hier wird nur sortiert:
--- Besitz und Belohnung eines Platzes sind beide am selben Getragenen gemessen, eine Belohnung zaehlt also nur, wenn
--- ihr delta groesser ist als das des besten Besitzstuecks.
+--   3. Text: Zuwachs, Plaetze, Talentlinien und der Rechenweg als Zeichenketten.
+-- Der Vergleich selbst (Zuwachs gegen das Getragene) kommt aus Bewertung.lua, mit dem echten Forever Leveling BiS aus
+-- Polestar (CompareToEquipped); hier wird nur sortiert: Besitz und Belohnung eines Platzes sind beide am selben
+-- Getragenen gemessen, eine Belohnung zaehlt also nur, wenn ihr delta groesser ist als das des besten Besitzstuecks.
 -- Lizenz: GPLv3, siehe LICENSE.
 
 local _, priv = ...
@@ -27,8 +27,8 @@ A.SLOTS = {
 }
 for _, s in ipairs(A.SLOTS) do NAMES[s[1]] = s[2] end
 
--- Farben der Figur: grau ab Werk, gruen bei einem Fund.
-A.GREY = { 0.5, 0.5, 0.5 }
+-- Farben der Figur: ab Werk wie im Spielbild, gruen bei einem Fund.
+A.PLAIN = { 1, 1, 1 }
 A.GREEN = { 0.42, 0.85, 0.60 }
 
 local function num(v) return tonumber(v) or 0 end
@@ -51,7 +51,9 @@ end
 
 -- equipped: { [platz] = { link, name, ench, enchState } }; owned, rewards und extra: Listen mit slot, delta, pct, empty, ...
 -- rewards sind die Questbelohnungen, extra weitere Vorschlaege (Beute, Haendler, Handwerk).
--- -> Zeilen in Tabellenreihenfolge { slot, label, equipped, owned, questBest, reward, alts }:
+-- others: eigene Teile, die jetzt nicht besser sind (schlechter, erst spaeter tragbar, nicht vergleichbar).
+-- -> Zeilen in Tabellenreihenfolge { slot, label, equipped, owned, other, questBest, reward, alts }:
+--   other = das beste davon, wenn im Besitz nichts besser ist (nur zur Ansicht),
 --   questBest = beste Questbelohnung (nur, wenn ihr delta das beste Besitzstueck uebertrifft; steuert, was leuchtet),
 --   reward = bester Vorschlag aus rewards und extra (gleiche Regel), alts = bis zu 3 beste Vorschlaege, bester zuerst
 --   (alts[1] == reward).
@@ -60,9 +62,13 @@ A.MIN_CHANCE = 5
 
 function A.better(a, b) return better(a, b) end
 
-function A.merge(equipped, owned, rewards, extra)
+function A.merge(equipped, owned, rewards, extra, others)
 	equipped = equipped or {}
-	local bo, bq = bestPer(owned), bestPer(rewards)
+	local sure = {} -- Belohnungen, die sich vergleichen lassen: nur sie lassen den Knopf leuchten
+	for _, c in ipairs(rewards or {}) do
+		if not c.effect then sure[#sure + 1] = c end
+	end
+	local bo, bq, bn = bestPer(owned), bestPer(sure), bestPer(others)
 	local pool, seen = {}, {}
 	for _, list in ipairs({ rewards or {}, extra or {} }) do
 		for _, c in ipairs(list) do
@@ -88,7 +94,8 @@ function A.merge(equipped, owned, rewards, extra)
 				if not o or num(c.delta) > num(o.delta) then alts[#alts + 1] = c end
 			end
 		end
-		rows[#rows + 1] = { slot = id, label = s[2], equipped = equipped[id], owned = o, questBest = q, reward = alts[1], alts = alts }
+		rows[#rows + 1] = { slot = id, label = s[2], equipped = equipped[id], owned = o, other = not o and bn[id] or nil,
+			questBest = q, reward = alts[1], alts = alts }
 	end
 	return rows
 end
@@ -124,11 +131,88 @@ function A.dotNeeded(lit, covered)
 	return false
 end
 
--- "+12 %", "freier Platz" oder "Upgrade".
+-- Gewinn eines Vorschlags: "+12 %", "freier Platz", "nicht vergleichbar" (Schmuck, der ueber einen Effekt wirkt) oder "Upgrade".
 function A.gain(c)
 	if c.empty then return "freier Platz" end
-	if c.pct then return string.format("+%.0f %%", c.pct) end
+	if c.effect then return "nicht vergleichbar" end
+	if c.pct then return string.format("%+.0f %%", c.pct) end
 	return "Upgrade"
+end
+
+-- Unterschied zweier Teile in Prozent: unter NEAR reicht die Genauigkeit der Gewichte nicht fuer ein Urteil.
+A.NEAR = 3
+function A.pct(p)
+	if math.abs(p) < A.NEAR then return "etwa gleich gut" end
+	return string.format("%+.0f %%", p)
+end
+
+-- "allein -13 %", wenn das Urteil allein beim Questen dem im Dungeon widerspricht (alone gegen das Gewicht des Dungeons), sonst nil.
+function A.alone(pct, alone)
+	if not (pct and alone) then return nil end
+	if (pct >= A.NEAR and alone <= -A.NEAR) or (pct <= -A.NEAR and alone >= A.NEAR) then return "allein " .. A.pct(alone) end
+	return nil
+end
+
+-- Zweite Zeile eines eigenen Teils: "Taschen +15 %", "Taschen +18 %, wenn verzaubert", "Bank -23 %", "Bank +9 %, ab Stufe 57".
+-- o = { where, pct (verzaubert wie das getragene), now (wie es ist), needs, req, empty, effect, alone }
+function A.ownLine(o)
+	local where = tostring(o.where)
+	if o.effect and not o.empty then return where .. ", nicht vergleichbar" end
+	local p = (o.needs or o.req) and o.pct or o.now or o.pct
+	if o.empty or not p then return where .. " " .. A.gain(o) .. (o.req and ", ab Stufe " .. o.req or "") end
+	local note = (o.req and "ab Stufe " .. o.req) or (o.needs and "wenn verzaubert") or A.alone(p, o.alone)
+	local text = A.pct(p)
+	return where .. (text:find("%%") and " " or ", ") .. text .. (note and ", " .. note or "")
+end
+
+---------------------------------------------------------------------------
+-- Talentlinie und Rechenweg
+---------------------------------------------------------------------------
+
+-- Die Talentlinien (Schluessel aus Bewertung.lua); gleiche Schluessel verschiedener Klassen heissen auch im Spiel gleich.
+local LINES = {
+	arms = "Waffen", fury = "Furor", protection = "Schutz", holy = "Heilig", retribution = "Vergeltung",
+	beastmastery = "Tierherrschaft", marksmanship = "Treffsicherheit", survival = "Überleben", survivalmelee = "Überleben",
+	assassination = "Meucheln", combat = "Kampf", subtlety = "Täuschung", discipline = "Disziplin", shadow = "Schatten",
+	elemental = "Elementar", enhancement = "Verstärkung", restoration = "Wiederherstellung", arcane = "Arkan", fire = "Feuer",
+	frost = "Frost", affliction = "Gebrechen", demonology = "Dämonologie", destruction = "Zerstörung",
+	balance = "Gleichgewicht", feral = "Wilder Kampf", feral_tank = "Wilder Kampf, Bär",
+}
+
+-- guessed: noch keine Talente gelesen, gerechnet wird mit der ueblichen Linie der Klasse.
+function A.line(spec, guessed)
+	local name = LINES[spec] or tostring(spec)
+	return guessed and name .. ", noch ohne Talente" or name
+end
+
+-- Wofuer die Gewichte gelten: Polestars Einstellung (Dungeon ist die Vorgabe).
+function A.mode(mode)
+	return (mode == "questing" and "beim Questen") or (mode == "healing" and "als Heiler") or "im Dungeon"
+end
+
+-- Wertschluessel aus Bewertung.lua -> Name; ein % am Ende: der Wert steht in Prozent.
+local STATS = {
+	str = "Stärke", agi = "Beweglichkeit", sta = "Ausdauer", int = "Intelligenz", spi = "Willenskraft", armor = "Rüstung",
+	health = "Gesundheit", mana = "Mana", dps = "Schaden pro Sekunde", ap = "Angriffskraft", rap = "Angriffskraft (Distanz)",
+	sp = "Zaubermacht", heal = "Heilung", mp5 = "Mana alle 5 Sek.", hp5 = "Gesundheit alle 5 Sek.", defense = "Verteidigung",
+	blockValue = "Blockwert", spellPen = "Zauberdurchschlag", spArcane = "Arkanschaden", spFire = "Feuerschaden",
+	spFrost = "Frostschaden", spHoly = "Heiligschaden", spNature = "Naturschaden", spShadow = "Schattenschaden",
+	crit = "Kritische Treffer%", spellCrit = "Kritische Zaubertreffer%", hit = "Trefferchance%", spellHit = "Zaubertreffer%",
+	haste = "Tempo%", expertise = "Waffenkunde", armorPen = "Rüstungsdurchschlag", dodge = "Ausweichen%", parry = "Parieren%",
+	block = "Blocken%",
+}
+
+-- Punkte und krumme Werte mit einer Stelle und Komma: 19.4 -> "19,4", 13 -> "13" (bei fix immer mit Stelle).
+function A.points(v, fix)
+	local t = string.format("%.1f", num(v))
+	if not fix then t = t:gsub("%.0$", "") end
+	return (t:gsub("%.", ","))
+end
+
+-- "Intelligenz 13", "Zaubertreffer 1 %"
+function A.stat(key, value)
+	local name, percent = (STATS[key] or tostring(key)):match("^(.-)(%%?)$")
+	return name .. " " .. A.points(value) .. (percent ~= "" and " %" or "")
 end
 
 ---------------------------------------------------------------------------

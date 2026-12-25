@@ -1,6 +1,6 @@
--- Chat.lua (1.36.0): Kanalknoepfe am Chatfenster. Ein Klick auf /s, /p, /g und so weiter stellt das Eingabefeld des Spiels
--- auf diesen Kanal und oeffnet es. Jeder Knopf hat die Farbe seines Kanals; voll gefaerbt ist der, in den die naechste
--- Nachricht geht.
+-- Chat.lua (ab 1.36.0): Kanalknoepfe am Chatfenster. Ein Klick auf /s, /p, /g und so weiter stellt das Eingabefeld des Spiels
+-- auf diesen Kanal und oeffnet es. Jeder Knopf hat die Farbe seines Kanals; hervorgehoben ist der, in den die naechste
+-- Nachricht geht. Beim Betreten einer Gruppe wechselt der Kanal einmal von selbst zu ihr und beim Verlassen zurueck.
 --
 -- Im Bosskampf sperrt der Client Nachrichten, an denen ein Addon beteiligt war. Dafuer reicht es, dass ein Addon das Feld
 -- oeffnet oder Text hineinschreibt, und das wirkt bis zum Neuladen nach. Deshalb geschieht hier beides nie: Die Knoepfe
@@ -34,8 +34,9 @@ K.OTHERS = { "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "Mult
 
 local ev = CreateFrame("Frame")
 
--- Merker, fuer das Konto: SarevocSoftGuiderDB.kanal = { place, show, hit, miss }. place = "up" ist oben rechts (fehlt =
--- unten links), show merkt je Knopf nur die Abweichung von ab Werk, hit und miss siehe K.reach.
+-- Merker, fuer das Konto: SarevocSoftGuiderDB.kanal = { place, show, hit, miss, fade, auto }. place = "up" ist oben rechts
+-- (fehlt = unten links), show merkt je Knopf nur die Abweichung von ab Werk, hit und miss siehe K.reach, fade siehe K.fade,
+-- auto = false schaltet den Wechsel mit der Gruppe ab.
 local function db()
 	SarevocSoftGuiderDB = type(SarevocSoftGuiderDB) == "table" and SarevocSoftGuiderDB or {}
 	local d = SarevocSoftGuiderDB.kanal
@@ -133,9 +134,10 @@ end
 
 -- Stellt den Kanal ein. Von selbst merkt ihn sich das Spiel erst mit der ersten Nachricht; damit der Knopf auch nach Esc
 -- gilt, wird er hier gleich gemerkt. Nur Schreien gilt wie im Spiel fuer eine Nachricht, und die eigenen Fenster einzelner
--- Fluestergespraeche behalten ihr Gespraech.
-function K.set(e)
-	local box, t = K.box(), e.key
+-- Fluestergespraeche behalten ihr Gespraech. Ohne box ist es das Feld, das auch Enter oeffnet.
+function K.set(e, box)
+	local t = e.key
+	box = box or K.box()
 	if e.no then
 		t = "CHANNEL"
 		box:SetChannelTarget(e.no)
@@ -151,6 +153,41 @@ function K.set(e)
 	if not pcall(box.UpdateHeader, box) then K.paint() end
 	t = plain(box:GetChatType())
 	if t and ChatTypeInfo[t].sticky == 1 and not box.chatFrame.isTemporary then box:SetStickyType(t) end
+end
+
+---------------------------------------------------------------- Gruppe
+
+K.GROUP = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
+
+-- Merkt, wenn der Spieler eine Gruppe betritt oder verlaesst. Auch der erste Blick nach dem Einloggen oder Neuladen zaehlt:
+-- Das Spiel faengt dann immer bei Sagen an.
+function K.group()
+	local now = IsInGroup() and true or false
+	if now ~= K.grouped then K.swap = now and "in" or "out" end
+	K.grouped = now
+end
+
+-- Der Wechsel dazu, einmal: beim Betreten in den Kanal der Gruppe, beim Verlassen von dort zurueck auf Sagen. Danach gilt,
+-- was der Spieler waehlt; wer beim Verlassen in der Gilde oder bei jemandem schreibt, bleibt dort. Solange ein Feld offen
+-- ist, wartet der Wechsel, sonst ginge ein angefangener Satz an die Falschen; K.paint holt ihn nach.
+function K.join()
+	local to, boxes = K.swap, {}
+	if not to or ChatFrameUtil.GetActiveWindow() then return end
+	K.swap = nil
+	if db().auto == false then return end
+	if to == "in" then
+		boxes[ChatFrame1EditBox], boxes[K.box()] = true, true
+	else
+		for _, name in ipairs(CHAT_FRAMES) do
+			local box = _G[name] and _G[name].editBox
+			if box and K.GROUP[plain(box:GetStickyType())] then boxes[box] = true end
+		end
+	end
+	for box in pairs(boxes) do
+		if not box.chatFrame.isTemporary then
+			K.set(K.KINDS[to == "out" and 1 or IsInRaid() and 3 or 2], box)
+		end
+	end
 end
 
 ---------------------------------------------------------------- Klick
@@ -272,22 +309,41 @@ function K.tip(p, hint)
 	else
 		GameTooltip:AddLine(text, 1, 1, 1, true)
 	end
-	GameTooltip:AddLine("Rechtsklick: Knöpfe und Platz einstellen.", 0.7, 0.7, 0.7, true)
+	GameTooltip:AddLine("Rechtsklick: Knöpfe, Platz und Hintergrund einstellen.", 0.7, 0.7, 0.7, true)
 	GameTooltip:Show()
 end
 
--- now: Kanal der naechsten Nachricht, voll gefaerbt mit dunkler Schrift. why: geht gerade nicht, blass und fast grau.
+-- Transparenz des Hintergrunds in Prozent, 0 bis 100. Ab Werk ist nur die Schrift zu sehen.
+function K.fade()
+	local v = db().fade
+	return type(v) == "number" and math.max(0, math.min(100, v)) or 100
+end
+
+function K.setFade(v)
+	v = math.floor(v / 5 + 0.5) * 5
+	db().fade = v < 100 and v or nil
+	K.win.value:SetText(v .. " %")
+	K.paint()
+end
+
+-- now: Kanal der naechsten Nachricht. why: geht gerade nicht, blass und fast grau. Durchsichtig wird nur der Hintergrund;
+-- die Schrift bleibt voll da und traegt einen dunklen Rand, damit sie ueber jedem Boden lesbar ist. Den Kanal der naechsten
+-- Nachricht zeigt eine volle Farbflaeche mit dunkler Schrift oder, wenn von ihr zu wenig uebrig ist, ein Strich darunter.
 function K.dress(p, c, now, why)
-	local r, g, b = c.r, c.g, c.b
+	local r, g, b, left = c.r, c.g, c.b, 1 - K.fade() / 100
 	if why then
 		local grey = (r + g + b) / 3 * 0.65
 		r, g, b = r * 0.35 + grey, g * 0.35 + grey, b * 0.35 + grey
 	end
-	local low, high, a = now and 0.62 or 0.12, now and 0.95 or 0.38, now and 1 or 0.85
+	local low, high, a = now and 0.62 or 0.12, now and 0.95 or 0.38, (now and 1 or 0.85) * left
 	p.bg:SetGradient("VERTICAL", CreateColor(r * low, g * low, b * low, a), CreateColor(r * high, g * high, b * high, a))
-	for _, t in ipairs(p.edges) do t:SetColorTexture(r, g, b, now and 1 or 0.8) end
-	if now then p.text:SetTextColor(0.05, 0.05, 0.08) else p.text:SetTextColor(r, g, b) end
-	p.text:SetShadowColor(0, 0, 0, now and 0 or 1)
+	for _, t in ipairs(p.edges) do t:SetColorTexture(r, g, b, (now and 1 or 0.8) * left) end
+	local dark, up = now and left > 0.65, now and 0.35 or 0
+	p.line:SetColorTexture(r, g, b, 1)
+	p.line:SetShown(now and not dark)
+	p.text:SetFont(p.font, p.size, dark and "" or "OUTLINE")
+	if dark then p.text:SetTextColor(0.05, 0.05, 0.08) else p.text:SetTextColor(r + (1 - r) * up, g + (1 - g) * up, b + (1 - b) * up) end
+	p.text:SetShadowColor(0, 0, 0, dark and 0 or 1)
 	p:SetAlpha(why and 0.45 or 1)
 end
 
@@ -314,6 +370,7 @@ function K.paint()
 	end
 	K.layer()
 	if K.over then K.reach(K.over) end
+	if K.swap and not ChatFrameUtil.GetActiveWindow() then K.soon() end -- das Feld ist gerade zugegangen
 end
 
 ---------------------------------------------------------------- Platz
@@ -394,6 +451,29 @@ local function winRow(i)
 	return r
 end
 
+-- Der Regler fuer den Hintergrund, wie im Fenster der Zeichenleiste.
+local function slider(w)
+	local s = CreateFrame("Slider", nil, w)
+	w.slider = s
+	s:SetOrientation("HORIZONTAL")
+	s:SetSize(230, 16)
+	local rail = s:CreateTexture(nil, "BACKGROUND")
+	rail:SetColorTexture(0.35, 0.35, 0.35, 1)
+	rail:SetSize(230, 4)
+	rail:SetPoint("CENTER", s, "CENTER", 0, 0)
+	s:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+	local thumb = s:GetThumbTexture()
+	thumb:SetSize(8, 16)
+	thumb:SetVertexColor(0.94, 0.78, 0.27, 1)
+	s:SetMinMaxValues(0, 100)
+	s:SetValueStep(5)
+	s:SetObeyStepOnDrag(true)
+	s:SetScript("OnValueChanged", function(_, v) K.setFade(v) end)
+	s:EnableMouseWheel(true)
+	s:SetScript("OnMouseWheel", function(self, delta) self:SetValue(self:GetValue() + delta * 5) end)
+	w.value = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+end
+
 function K.fillWin()
 	local w, n = K.win, 0
 	-- on: Haken golden oder grau, nil: kein Haken; ohne fn ist die Zeile eine Ueberschrift
@@ -421,6 +501,21 @@ function K.fillWin()
 	row("Platz")
 	row(K.up and not up and "Unten links (kein Platz)" or "Unten links am Eingabefeld", not up, function() K.move(nil) end)
 	row("Oben rechts neben den Reitern", up, function() K.move("up") end)
+	row("Mit der Gruppe wechseln")
+	local auto = db().auto ~= false
+	row("Beitritt: /p, Verlassen: /s", auto, function()
+		if auto then db().auto = false else db().auto = nil end
+		K.fillWin()
+	end)
+	row("Transparenz des Hintergrunds")
+	w.value:ClearAllPoints()
+	w.value:SetPoint("TOPRIGHT", w, "TOPRIGHT", -10, -8 - (n - 1) * 20)
+	n = n + 1
+	winRow(n):Hide() -- hier liegt der Regler
+	w.slider:ClearAllPoints()
+	w.slider:SetPoint("TOPLEFT", w, "TOPLEFT", 10, -6 - (n - 1) * 20)
+	w.slider:SetValue(K.fade())
+	w.value:SetText(K.fade() .. " %")
 	row("Alle Einstellungen ...", nil, function() w:Hide(); X.openSettings() end)
 	row("Schließen", nil, function() w:Hide() end)
 	for i = n + 1, #w.rows do w.rows[i]:Hide() end
@@ -475,6 +570,7 @@ function K.toggleWin()
 		edge(w, "TOPLEFT", "BOTTOMLEFT", 1, nil)
 		edge(w, "TOPRIGHT", "BOTTOMRIGHT", 1, nil)
 		if UISpecialFrames then table.insert(UISpecialFrames, "SarevocSoftGuiderKanalFenster") end -- Esc schliesst
+		slider(w)
 		w:Hide()
 	end
 	if K.win:IsShown() then K.win:Hide(); return end
@@ -512,6 +608,11 @@ local function newPlate()
 	p.text = p:CreateFontString(nil, "OVERLAY", "ChatFontNormal")
 	p.text:SetPoint("CENTER", p, "CENTER", 0, 0)
 	p.text:SetShadowOffset(1, -1)
+	p.font, p.size = p.text:GetFont()
+	p.line = p:CreateTexture(nil, "ARTWORK")
+	p.line:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 3, 0)
+	p.line:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -3, 0)
+	p.line:SetHeight(2)
 	p:SetScript("OnEnter", K.enter)
 	p:SetScript("OnLeave", K.leave)
 	p:SetScript("OnHide", K.leave)
@@ -548,7 +649,9 @@ end
 
 function K.refresh()
 	K.on = X.showChan and X.showChan() and not (X.originalActive and X.originalActive()) and true or false
+	K.group()
 	if not K.on then
+		K.swap = nil
 		if K.bar then K.bar:Hide(); K.floor:Hide() end
 		if K.win then K.win:Hide() end
 		return
@@ -579,6 +682,7 @@ function K.refresh()
 	K.bar:SetShown(n > 0)
 	K.floor:SetShown(n > 0) -- K.paint nimmt ihn wieder weg, wo ein Klick die Tastenbelegung treffen soll
 	K.place()
+	K.join()
 	K.paint()
 	if K.win and K.win:IsShown() then K.fillWin() end
 end

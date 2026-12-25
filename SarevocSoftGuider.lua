@@ -12,7 +12,7 @@
 --    je Dungeon als erledigt markierbar (SarevocSoftGuiderCharDB.dungeonDone).
 -- 8. Suchfeld: vierte Reihe der Knopfleiste (vorher die dritte). Ein Wort und Enter: flug, gasthaus, gear, leder, gold; alles andere geht
 --    an Polestars Suche (Lookup). Leder und Gold brauchen Tnny's Mob Loot (Gold nimmt Auctionator-Preise, wenn da).
--- 9. Knopfzeile: bis zu 10 Symbolknoepfe je Reihe (was nicht passt, steht in einer zweiten Reihe darunter) unter den Modusknoepfen (Leveln, Flugmeister, Gasthaus, Ausruestung,
+-- 9. Knopfzeile: bis zu 10 Symbolknoepfe je Reihe (was nicht passt, steht in einer zweiten Reihe darunter) unter den Modusknoepfen, links daneben gross die Figur fuer die Ausruestung (Leveln, Flugmeister, Gasthaus,
 --    Klassenquest, Leder, Kraeuter, Erz, Fischschwaerme, Stoff, Gold), je Charakter automatisch nach Klasse und Berufen
 --    oder von Hand gewaehlt (Einstellungsseite, SarevocSoftGuiderCharDB.iconBar). Das Suchfeld kennt dazu leveln, klasse, kraeuter,
 --    erz, fisch und stoff. Der Knopf Flugmeister oeffnet ein Menue: der naechste Flugmeister im Gebiet und alle
@@ -981,7 +981,8 @@ end
 
 -- Find steht ab 1.10.0 hier oben (frueher vor der Suche), weil der feste Weg (Find.lock*) auch von den frueheren Teilen
 -- der Datei aus geloescht und abgefragt wird (openZone, setMode, checkZone, goDungeon ...).
-local Find = { mem = {}, prices = {}, version = "1.1.16", A = (select(2, ...) or {}).Ausruestung, B = (select(2, ...) or {}).Beute }
+local Find = { mem = {}, prices = {}, version = "1.1.16", A = (select(2, ...) or {}).Ausruestung, B = (select(2, ...) or {}).Beute,
+	V = (select(2, ...) or {}).Bewertung } -- V fehlt, wenn das echte Forever Leveling BiS rechnet
 local focus = {} -- Questie-Fokus und Hilfen der Vorquest-Reiter; hier oben, weil prequestGuide sie braucht
 local Hand = {} -- Abgaberunde (Planer sghandin); der Code steht vor Find.BTN, hier oben, weil openZone und activeTask sie brauchen
 
@@ -3137,9 +3138,16 @@ function Find.service(kind)
 	say("important", text)
 end
 
--- Ist dieses Belohnungs-Item ein Upgrade fuer den Charakter? -> { delta, pct, slot, empty } | nil, pending
-function Find.reward(G, itemID)
+-- Ist dieses Belohnungs-Item ein Upgrade fuer den Charakter? -> { delta, pct, slot, empty, ... } | nil, pending
+-- Mit state (Find.V.State) zaehlt es, als truege es schon die Verzauberung des getragenen Teils, und darf bis zu AUSR_AHEAD
+-- Stufen voraus sein; ohne gilt Polestars Vergleich.
+function Find.reward(G, itemID, state)
 	local link = "item:" .. itemID
+	if state then
+		local v, wait = Find.V.Compare(state, link, true, Find.AUSR_AHEAD)
+		if v and v.better then return v end
+		return nil, wait
+	end
 	local okC, r = pcall(G.CompareToEquipped, link)
 	if not okC or type(r) ~= "table" then return nil end
 	if r.pending then return nil, true end
@@ -3148,11 +3156,24 @@ function Find.reward(G, itemID)
 	return { delta = delta or 0, pct = pct, slot = r.slot, empty = r.empty and true or false }
 end
 
+-- Alle Gegenstaende, die eine Quest hergibt (zur Wahl und sicher) -> { itemID, ... }
+function Find.questItems(DB, quest)
+	local out = {}
+	local okQ, q = pcall(DB.Quest, quest)
+	if okQ and type(q) == "table" then
+		for _, group in ipairs({ q.choices or {}, q.items or {} }) do
+			for _, id in ipairs(group) do out[#out + 1] = id end
+		end
+	end
+	return out
+end
+
 -- Rueckfall ohne Route: alle Quests durchgehen, die jetzt annehmbar sind, und nach Belohnungen mit Upgrade suchen.
 -- Filter wie zoneGuide, dazu Stufe hoechstens +3 (und hoechstens 8 darunter) und nach SCAN_LIMIT Quests Schluss.
 -- sink (optional): bekommt jede Belohnung mit Upgrade, nicht nur die beste je Quest ({ slot = Platznummer, ... }); tick
 -- (optional) wird je geprueftem Eintrag gerufen und darf in einer Coroutine abgeben (hier steht kein pcall dazwischen).
-function Find.scanGear(ns, G, DB, sink, tick)
+-- state (optional, Find.V.State): damit wird gerechnet, und die Quests im Log zaehlen mit, gleich welcher Stufe.
+function Find.scanGear(ns, G, DB, sink, tick, state)
 	local C, Lk, K = ns.Codex, ns.Lookup, ns.Compat
 	local out, pending, cut = {}, false, false
 	if not (C.Each and C.Quest and Lk.PlayerInfo and Lk.QuestBlock and K.IsQuestCompleted and K.IsOnQuest) then
@@ -3168,23 +3189,24 @@ function Find.scanGear(ns, G, DB, sink, tick)
 		if tick then tick() end
 		local rec = DB.Quest(id)
 		local lv = rec and rec.level
+		local mine = rec and state and K.IsOnQuest(id)
 		if rec and ((rec.choices and #rec.choices > 0) or (rec.items and #rec.items > 0))
-			and (not lv or (lv <= lvl + 3 and lv >= lvl - 8)) then
+			and (mine or not lv or (lv <= lvl + 3 and lv >= lvl - 8)) then
 			local q = C.Quest(id)
-			if type(q) == "table" and q.level and not q.unseen and not hidden(id)
+			if type(q) == "table" and (mine or q.level and not q.unseen and not hidden(id)
 				and q.level <= lvl + 3 and q.level >= lvl - 8
 				and not K.IsQuestCompleted(id) and not K.IsOnQuest(id) and not Lk.QuestBlock(q, p)
 				and prereqsDone(q, K) and not waitsForBook(q, K)
-				and allowedClass(q, C, ns.Dungeons, p.code, c) then
+				and allowedClass(q, C, ns.Dungeons, p.code, c)) then
 				checked = checked + 1
 				-- Wahlbelohnung: nur die beste zaehlt; feste Belohnungen bekommt man alle.
 				local best
 				local function consider(itemID)
-					local r, pend = Find.reward(G, itemID)
+					local r, pend = Find.reward(G, itemID, state)
 					if pend then pending = true end
 					if r and sink then
-						sink[#sink + 1] = { slot = r.slot, delta = r.delta, pct = r.pct, empty = r.empty, item = itemID,
-							quest = id, title = q.title or rec.name }
+						sink[#sink + 1] = { slot = r.slot, delta = r.delta, pct = r.pct, empty = r.empty, effect = r.effect,
+							item = itemID, quest = id, title = q.title or rec.name }
 					end
 					if r and (not best or Find.better(r, best)) then r.item = itemID; best = r end
 				end
@@ -3220,16 +3242,28 @@ function Find.gear()
 	end
 	if not DB.IsLoaded() and DB.Load and not InCombatLockdown() then pcall(DB.Load) end
 	if not DB.IsLoaded() then say("important", missing); return end
-	local okO, owned = pcall(Find.betterOwned, G)
+	local state = Find.V and Find.V.State() or nil
+	local okO, owned = pcall(Find.betterOwned, G, state)
 	for _, o in ipairs(okO and owned or {}) do
-		say("important", "Besser als dein Teil: " .. Find.itemText(o.id) .. " - " .. o.where)
+		say("important", "Besser als dein Teil: " .. Find.itemText(o.link, Find.itemName(o.id)) .. " - "
+			.. (o.where == "Bank" and "auf der Bank" or "in den Taschen") .. (o.needs and ", wenn verzaubert" or ""))
 	end
 	local picks, pending = {}, false
 	local okR, list, meta = pcall(G.RouteUpgrades, true)
 	if not (okR and type(meta) == "table") then meta = {} end
 	if okR and type(list) == "table" then
 		for _, e in ipairs(list) do
-			if e.kind == "quest" and e.quest then
+			if e.kind == "quest" and e.quest and state then
+				local best -- Polestar nennt die beste, wie sie ist; mit der Verzauberung kann es eine andere sein
+				for _, id in ipairs(Find.questItems(DB, e.quest)) do
+					local r = Find.reward(G, id, state)
+					if r and not (best and Find.better(best, r)) then best = r; best.item = id end
+				end
+				if best then
+					picks[#picks + 1] = { item = best.item, slot = Find.SLOT[best.slot], pct = best.pct, delta = best.delta,
+						empty = best.empty, effect = best.effect, quest = e.quest, title = e.questTitle }
+				end
+			elseif e.kind == "quest" and e.quest then
 				local slot = (e.slotName and e.slotName ~= "") and e.slotName or Find.SLOT[e.slot]
 				picks[#picks + 1] = { item = e.item, link = e.link, name = e.name, slot = slot, pct = e.pct, delta = e.delta,
 					empty = e.empty and true or false, quest = e.quest, title = e.questTitle }
@@ -3239,7 +3273,7 @@ function Find.gear()
 	pending = meta.pending and true or false
 	if #picks == 0 or meta.noGuide then
 		local pend, cut
-		picks, pend, cut = Find.scanGear(ns, G, DB)
+		picks, pend, cut = Find.scanGear(ns, G, DB, nil, nil, state)
 		pending = pending or pend
 		if cut then say("all", "Gear-Suche nach " .. SCAN_LIMIT .. " geprüften Quests beendet.") end
 	end
@@ -3250,7 +3284,7 @@ function Find.gear()
 	table.sort(picks, Find.better)
 	for i = 1, math.min(3, #picks) do
 		local e = picks[i]
-		local gain = e.empty and "freier Platz" or (e.pct and string.format("+%.0f %%", e.pct)) or "Upgrade"
+		local gain = Find.A and Find.A.gain(e) or "Upgrade"
 		local text = Find.itemText(e.item, e.name) .. " (" .. tostring(e.slot or "?") .. ", " .. gain .. ") - Quest: "
 			.. tostring(e.title or ("#" .. tostring(e.quest)))
 		if i == math.min(3, #picks) and pending then text = text .. PENDING_HINT end
@@ -5193,8 +5227,9 @@ Find.BTN = {
 		icon = function() return 132057 end, auto = Find.yes, run = function(owner) Find.flightMenu(owner) end },
 	{ key = "inn", title = "Gasthaus", tip = "Führt zum nächsten Gasthaus in diesem Gebiet.",
 		icon = function() return Find.itemIcon(6948) end, auto = Find.yes, run = function() Find.service("inn") end },
-	{ key = "gear", title = "Ausrüstung",
-		tip = "Öffnet die Tabelle: je Platz das Getragene, ein besseres Teil im Besitz und die beste Questbelohnung in Reichweite. Die kleine Figur zeigt grün, wo es ein Upgrade gibt; der Punkt unten rechts steht für Plätze ohne Figurenteil (Hals, Rücken, Ringe, Schmuck).",
+	-- side = true: steht gross links neben den Reihen, unter Neu laden und Zahnrad (seit 1.37.0; in der Reihe war die Figur kaum zu sehen).
+	{ key = "gear", title = "Ausrüstung", side = true,
+		tip = "Öffnet die Tabelle: je Platz das Getragene, ein besseres Teil im Besitz und die beste Questbelohnung in Reichweite. Die Figur zeigt grün, wo es ein Upgrade gibt; der Punkt unten rechts steht für Plätze ohne Figurenteil (Hals, Rücken, Ringe, Schmuck).",
 		doll = function(btn) return Find.dollDraw(btn) end, tipExtra = function() return Find.ausrTip() end,
 		icon = function()
 			local ok, t = pcall(GetInventoryItemTexture, "player", 5)
@@ -5280,31 +5315,27 @@ function Find.cfg()
 	return c
 end
 
--- Verteilt die Knoepfe, die `test` annimmt, auf zwei Reihen: Reihe 1 wie immer (Reihenfolge der Liste, hoechstens 10,
--- Knoepfe mit last = true ganz hinten mit festem Platz), Reihe 2 die Knoepfe, die dort nicht mehr passten (Reihenfolge
--- der Liste, hoechstens 10).
+-- Verteilt die Knoepfe, die `test` annimmt, auf zwei Reihen in der Reihenfolge der Liste: Reihe 1, dann Reihe 2. Knoepfe
+-- mit last = true stehen immer ganz hinten in Reihe 1. Je Reihe passen 10, neben dem Knopf mit side = true (dritter Wert) 9.
 function Find.pick(test)
-	local out, tail, over, cut = {}, {}, {}, {}
+	local list, tail, row1, row2, side = {}, {}, {}, {}, nil
 	for _, b in ipairs(Find.BTN) do
 		if test(b) then
-			if b.last then tail[#tail + 1] = b
-			elseif #out < 10 then out[#out + 1] = b
-			else over[#over + 1] = b end
+			if b.side then side = b
+			elseif b.last then tail[#tail + 1] = b
+			else list[#list + 1] = b end
 		end
 	end
-	-- Knoepfe mit last = true stehen ganz hinten und behalten ihren Platz; vorn wird dafuer gekuerzt.
-	while #out + #tail > 10 and #out > 0 do
-		table.insert(cut, 1, out[#out])
-		out[#out] = nil
+	local per = side and 9 or 10
+	for i, b in ipairs(list) do
+		local row = i <= per - #tail and row1 or row2
+		row[#row + 1] = b
 	end
-	for _, b in ipairs(tail) do out[#out + 1] = b end
-	local row2 = {}
-	for _, b in ipairs(cut) do if #row2 < 10 then row2[#row2 + 1] = b end end
-	for _, b in ipairs(over) do if #row2 < 10 then row2[#row2 + 1] = b end end
-	return out, row2
+	for _, b in ipairs(tail) do row1[#row1 + 1] = b end
+	return row1, row2, side
 end
 
--- Die Auswahl nach Klasse und Berufen: Reihe 1 (Reihenfolge der Liste, hoechstens 10); zweiter Wert Reihe 2.
+-- Die Auswahl nach Klasse und Berufen: Reihe 1, Reihe 2, Knopf daneben.
 function Find.autoList()
 	return Find.pick(function(b)
 		local ok, yes = pcall(b.auto)
@@ -5312,7 +5343,7 @@ function Find.autoList()
 	end)
 end
 
--- Die gezeigten Knoepfe: automatisch oder die angehakten, Reihe 1 und als zweiter Wert Reihe 2.
+-- Die gezeigten Knoepfe: automatisch oder die angehakten, Rueckgabe wie Find.pick.
 function Find.selected()
 	local c = Find.cfg()
 	if c.auto then return Find.autoList() end
@@ -5321,21 +5352,22 @@ function Find.selected()
 	end)
 end
 
--- Beide Reihen der gezeigten Knoepfe: row1, row2.
+-- Die gezeigten Knoepfe: row1, row2, side.
 function Find.rows()
 	return Find.selected()
 end
 
--- Automatik ein- oder ausschalten; beim Ausschalten wird die jetzige Auswahl (beide Reihen) in `on` uebernommen.
+-- Automatik ein- oder ausschalten; beim Ausschalten wird die jetzige Auswahl in `on` uebernommen.
 function Find.setAuto(v)
 	local c = Find.cfg()
 	v = v and true or false
 	if v == c.auto then return end
 	if not v then
 		c.on = {}
-		local r1, r2 = Find.autoList()
+		local r1, r2, side = Find.autoList()
 		for _, b in ipairs(r1) do c.on[b.key] = true end
-		for _, b in ipairs(r2 or {}) do c.on[b.key] = true end
+		for _, b in ipairs(r2) do c.on[b.key] = true end
+		if side then c.on[side.key] = true end
 	end
 	c.auto = v
 end
@@ -5481,11 +5513,10 @@ end
 function Find.iconsRefresh()
 	local slots = Find.slots
 	if not slots then return end
-	local r1, r2 = Find.rows()
-	r2 = r2 or {}
+	local r1, r2, side = Find.rows()
 	for i, s in ipairs(slots) do
 		local b
-		if i <= 10 then b = r1[i] else b = r2[i - 10] end
+		if i <= 10 then b = r1[i] elseif i <= 20 then b = r2[i - 10] else b = side end
 		if b then
 			s.def = b
 			local ok, tex, full = pcall(b.icon)
@@ -5504,9 +5535,6 @@ function Find.iconsRefresh()
 			if b.doll then
 				local okD, drawn = pcall(b.doll, s)
 				s.icon:SetAlpha((okD and drawn) and 0 or 1)
-			else
-				s.icon:SetAlpha(1)
-				if s.dollTex then pcall(Find.dollHide, s) end
 			end
 			s:Show()
 		else
@@ -5514,13 +5542,17 @@ function Find.iconsRefresh()
 			s:Hide()
 		end
 	end
-	-- Lage: mit zweiter Reihe waechst die Leiste um 30 px, Suchfeld und Fragezeichen ruecken nach unten.
+	-- Lage: neben der Figur fangen die Reihen weiter rechts an, bei nur einer Reihe auch das Suchfeld. Mit zweiter Reihe
+	-- waechst die Leiste um 30 px, Suchfeld und Fragezeichen ruecken nach unten.
 	local two = #r2 > 0
+	for i = 1, 20 do slots[i]:SetPoint("TOPLEFT", (side and 52 or 22) + (i - 1) % 10 * 30, i <= 10 and -49 or -79) end
 	local bar, box, help = Find.barFrame, Find.searchBox, Find.helpBtn
 	if bar then pcall(bar.SetHeight, bar, two and 136 or 106) end
 	if box then
+		local x = side and not two and 57 or 27
 		pcall(box.ClearAllPoints, box)
-		pcall(box.SetPoint, box, "TOPLEFT", 27, two and -112 or -82)
+		pcall(box.SetPoint, box, "TOPLEFT", x, two and -112 or -82)
+		pcall(box.SetWidth, box, 289 - x)
 	end
 	if help then
 		pcall(help.ClearAllPoints, help)
@@ -5534,15 +5566,18 @@ Find.ICON_TILE_ALPHA = 0
 -- Schwarzen Grund der Spielsymbole durchsichtig zeichnen (true) oder wie das Spiel (false); siehe iconsRefresh.
 Find.ICON_KEY_BLACK = true
 
--- Die Reihen bauen: 20 Plaetze 26x26 ab x = 22 im Abstand 30, Reihe 1 (Plaetze 1-10) y = -49, Reihe 2 (11-20) y = -79. Faengt auch die Ereignisse zum Auffrischen.
+-- Die Knoepfe bauen: Reihe 1 (Plaetze 1-10) und Reihe 2 (11-20) mit 26x26 im Abstand 30, ihre Lage setzt iconsRefresh;
+-- Platz 21 ist der grosse links daneben (Figur). Faengt auch die Ereignisse zum Auffrischen.
 function Find.makeRow(parent)
 	if Find.slots then return end
 	Find.slots = {}
-	for i = 1, 20 do
+	for i = 1, 21 do
 		local s = CreateFrame("Button", nil, parent)
 		s:SetSize(26, 26)
-		if i <= 10 then s:SetPoint("TOPLEFT", 22 + (i - 1) * 30, -49)
-		else s:SetPoint("TOPLEFT", 22 + (i - 11) * 30, -79) end
+		if i == 21 then
+			s:SetSize(48, 56)
+			s:SetPoint("TOPLEFT", 0, -49)
+		end
 		local bg = s:CreateTexture(nil, "BORDER")
 		bg:SetAllPoints()
 		bg:SetColorTexture(0, 0, 0, 1)
@@ -5640,6 +5675,25 @@ function Find.scan(list)
 	return out
 end
 
+-- Ausruestung in den Behaeltern `list` als Verweise ("item:...", mit Verzauberung und Anhaengsel), ohne Doppelte.
+function Find.gearLinks(list)
+	local out, seen = {}, {}
+	local CC = C_Container
+	local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+	for _, bag in ipairs(list) do
+		for slot = 1, CC.GetContainerNumSlots(bag) or 0 do
+			local link = CC.GetContainerItemLink(bag, slot)
+			link = type(link) == "string" and link:match("item:[%-%d:]+")
+			if link and not seen[link] then
+				seen[link] = true
+				local _, _, _, loc = instant(link)
+				if loc and loc ~= "" and loc ~= "INVTYPE_NON_EQUIP_IGNORE" and loc ~= "INVTYPE_BAG" then out[#out + 1] = link end
+			end
+		end
+	end
+	return out
+end
+
 function Find.bagList()
 	local list = {}
 	for b = 0, NUM_BAG_SLOTS or 4 do list[#list + 1] = b end
@@ -5664,6 +5718,8 @@ function Find.snapBank(final)
 	local r = Find.stockRec()
 	if final and next(items) == nil and type(r.bank) == "table" and next(r.bank) ~= nil then return end
 	r.bank, r.bankTime = items, time()
+	local okG, gear = pcall(Find.gearLinks, Find.bankList())
+	r.bankGear = okG and gear or nil -- die Nummern allein verlieren Verzauberung und Anhaengsel
 end
 
 function Find.snapBags()
@@ -5794,30 +5850,82 @@ function Find.freeStock(ns, text)
 	if okT and line then say("important", line) end
 end
 
--- Ausruestung in den Taschen und auf der Bank (unser Merker), die besser ist als das getragene Teil.
-function Find.betterOwned(G)
-	local seen, out = {}, {}
-	local function check(id, where)
-		if #out >= 3 or seen[id] then return end
-		seen[id] = true
-		local ok, up = pcall(G.IsUpgrade, "item:" .. id)
-		if ok and up then out[#out + 1] = { id = id, where = where } end
+-- Eigene Teile aus den Taschen und von der gemerkten Bank -> { { link, id, where = "Taschen" | "Bank" }, ... }. Rechnet
+-- Bewertung.lua (Find.V), sind es die echten Verweise; sonst und fuer eine Bank von vor 1.37.0 nur die Nummern.
+function Find.ownGear()
+	local out, seen = {}, {}
+	local function add(link, where)
+		local id = tonumber(link:match("item:(%d+)"))
+		if id and not seen[where .. link] then
+			seen[where .. link] = true
+			out[#out + 1] = { link = link, id = id, where = where }
+		end
 	end
-	for id in pairs(Find.scan(Find.bagList())) do check(id, "in den Taschen") end
-	local r = Find.stockRec()
-	for id in pairs(type(r.bank) == "table" and r.bank or {}) do check(id, "auf der Bank") end
+	local function ids(list, where)
+		for id in pairs(type(list) == "table" and list or {}) do add("item:" .. id, where) end
+	end
+	local okL, links = pcall(function() return Find.V and Find.gearLinks(Find.bagList()) end)
+	if okL and links then
+		for _, link in ipairs(links) do add(link, "Taschen") end
+	else
+		local okB, bag = pcall(function() return Find.scan(Find.bagList()) end)
+		ids(okB and bag, "Taschen")
+	end
+	local okS, r = pcall(Find.stockRec)
+	if okS and Find.V and type(r.bankGear) == "table" then
+		for _, link in ipairs(r.bankGear) do add(tostring(link), "Bank") end
+	elseif okS then
+		ids(r.bank, "Bank")
+	end
+	return out
+end
+
+-- Taugt ein eigenes Teil? Traegt Platz und Gewinn in o ein: pct, delta = verzaubert wie das getragene, now = wie es ist.
+-- -> "better" (Anlegen lohnt sich; needs = erst mit dieser Verzauberung), "other" (schlechter, erst ab Stufe req tragbar oder
+-- nicht vergleichbar), nil, pending
+function Find.ownCheck(G, o, state)
+	if not state then
+		local r, pend = Find.reward(G, o.id)
+		if not r then return nil, pend end
+		o.slot, o.delta, o.pct, o.empty = r.slot, r.delta, r.pct, r.empty
+		return "better"
+	end
+	local V, ahead = Find.V, Find.AUSR_AHEAD
+	local r, pend = V.Compare(state, o.link, true, ahead)
+	if not r or r.equipped then return nil, pend end
+	local now = V.Compare(state, o.link, false, ahead, r.slot) or r
+	o.slot, o.delta, o.pct, o.empty, o.effect, o.now = r.slot, r.delta, r.pct, r.empty, r.effect, now.pct
+	o.needs = r.better and not now.better or nil
+	o.req = r.minLevel > state.c.level and r.minLevel or nil
+	if r.better and not (r.effect or o.req) then return "better" end
+	-- weit Schlechteres (Entzauberware, alte Stufen) bleibt weg
+	if r.effect or (o.req and r.better) or (now.pct or -100) > -50 then return "other" end
+	return nil
+end
+
+-- Hoechstens drei eigene Teile, die besser sind als das getragene, das beste zuerst.
+function Find.betterOwned(G, state)
+	local out = {}
+	for _, o in ipairs(Find.ownGear()) do
+		if Find.ownCheck(G, o, state) == "better" then out[#out + 1] = o end
+	end
+	table.sort(out, Find.better)
+	while #out > 3 do out[#out] = nil end
 	return out
 end
 
 ---------------------------------------------------------------------------
--- Ausruestung (ab 1.5.0): Tabelle je Platz - getragen, besser im Besitz, beste Questbelohnung -, die Figur im
--- Knopf und die Rechnung im Hintergrund. Die reine Logik steht in Ausruestung.lua (Find.A = priv.Ausruestung).
+-- Ausruestung (ab 1.5.0): Tabelle je Platz - getragen, im Besitz, Vorschlaege mit Fundort -, die Figur im
+-- Knopf und die Rechnung im Hintergrund. Die reine Logik steht in Ausruestung.lua (Find.A = priv.Ausruestung), der Vergleich
+-- in Bewertung.lua (Find.V = priv.Bewertung): Gewichte der Talentlinie im Dungeon, jedes Teil samt Verzauberung. Ein Vorschlag
+-- zaehlt, als truege er die Verzauberung des getragenen Teils; ein eigenes Teil zeigt, was es so bringt, wie es ist.
 -- Gerechnet wird nur ausserhalb des Kampfs, hoechstens alle 30 Sekunden, die Quests in einer Coroutine mit etwa
 -- 40 Eintraegen je Bild. Innerhalb der Coroutine steht kein pcall um eine Abgabe (Lua 5.1 erlaubt das nicht);
 -- geschuetzt wird sie als Ganzes durch coroutine.resume.
 ---------------------------------------------------------------------------
 
 Find.AUSR_WAIT = 30 -- Sekunden zwischen zwei Rechnungen
+Find.AUSR_TALENTS = { ACTIVE_TALENT_GROUP_CHANGED = true, TRAIT_CONFIG_UPDATED = true, CHARACTER_POINTS_CHANGED = true, PLAYER_TALENT_UPDATE = true }
 Find.ausr = { last = -1000, stamp = -1000, retries = 0, lit = {}, labels = {} }
 
 -- Verzauberung eines getragenen Teils (Text, Zustand) aus dem Tooltip; nil, nil wenn nichts zu lesen ist.
@@ -6027,7 +6135,7 @@ function Find.ausrCand(ns, DB, level)
 end
 
 -- Sucht die Vorschlaege und haengt sie an extra; acc.pending meldet noch ladende Gegenstandsdaten.
-function Find.ausrSuggest(ns, G, DB, ownedIds, extra, tick, acc)
+function Find.ausrSuggest(ns, G, DB, ownedIds, extra, tick, acc, state)
 	local A, Lk, C = Find.A, ns.Lookup, ns.Codex
 	if not (Lk and Lk.Sources and C and C.Each and DB.Get) then return end
 	local level = UnitLevel("player") or 1
@@ -6035,12 +6143,12 @@ function Find.ausrSuggest(ns, G, DB, ownedIds, extra, tick, acc)
 	for _, id in ipairs(Find.ausrCand(ns, DB, level)) do
 		if not ownedIds[id] then
 			tick()
-			local r, pend = Find.reward(G, id)
+			local r, pend = Find.reward(G, id, state)
 			if pend then acc.pending = true end
 			if r and r.slot then
 				local list = per[r.slot] or {}
 				per[r.slot] = list
-				list[#list + 1] = { slot = r.slot, delta = r.delta, pct = r.pct, empty = r.empty, item = id }
+				list[#list + 1] = { slot = r.slot, delta = r.delta, pct = r.pct, empty = r.empty, effect = r.effect, item = id }
 				table.sort(list, A.better)
 				while #list > Find.AUSR_TOP do list[#list] = nil end
 			end
@@ -6075,8 +6183,8 @@ end
 
 -- Die Rechnung (laeuft in einer Coroutine): Besitz, Belohnungen, Vorschlaege, Zusammenfuehrung. Schreibt das Ergebnis erst am Ende.
 function Find.ausrWork(st)
-	local A = Find.A
-	local owned, rewards, extra, pending = {}, {}, {}, false
+	local A, V = Find.A, Find.V
+	local owned, others, rewards, extra, pending = {}, {}, {}, {}, false
 	local n = 0
 	local function tick()
 		n = n + 1
@@ -6090,27 +6198,25 @@ function Find.ausrWork(st)
 		if not DB.IsLoaded() and DB.Load and not InCombatLockdown() then pcall(DB.Load) end
 		if not DB.IsLoaded() then noGear = true end
 	end
+	-- Der Stand fuer alle Vergleiche: Talentlinie, Gewichte, Getragenes samt Verzauberung; ohne ihn vergleicht Polestar.
+	local state
+	if V and not noGear then
+		local wait
+		state, wait = V.State()
+		if wait then pending = true end
+	end
 	if not noGear then
-		-- Besitz: Taschen, dann die gemerkte Bank (wie betterOwned, aber alle Funde mit ihrem Platz).
-		local seen = {}
-		local function own(ids, where)
-			for id in pairs(ids) do
-				tick()
-				if not seen[where .. id] then
-					seen[where .. id] = true
-					local r, pend = Find.reward(G, id)
-					if pend then pending = true end
-					if r and r.slot then
-						owned[#owned + 1] = { slot = r.slot, delta = r.delta, pct = r.pct, empty = r.empty, id = id, where = where }
-					end
-				end
-			end
+		-- Besitz: Taschen, dann die gemerkte Bank.
+		local ownedIds = {}
+		for _, o in ipairs(Find.ownGear()) do
+			tick()
+			ownedIds[o.id] = true -- was man hat, ist kein Vorschlag, auch wenn es nichts taugt
+			local kind, pend = Find.ownCheck(G, o, state)
+			if pend then pending = true end
+			if kind == "better" then owned[#owned + 1] = o elseif kind then others[#others + 1] = o end
 		end
-		local okB, bag = pcall(Find.scan, Find.bagList())
-		if okB and type(bag) == "table" then own(bag, "Taschen") end
-		local okS, rec = pcall(Find.stockRec)
-		if okS and type(rec.bank) == "table" then own(rec.bank, "Bank") end
-		-- Belohnungen: Polestars Route zuerst (dazu alle Belohnungen jeder Quest), sonst die Rueckfallsuche.
+		-- Belohnungen: Polestars Route zuerst (dazu alle Belohnungen jeder Quest), dann die Quests im Log und die annehmbaren.
+		-- Ohne state gilt die Route allein, wenn sie etwas hergibt.
 		local okR, list, meta = pcall(G.RouteUpgrades, true)
 		if not (okR and type(meta) == "table") then meta = {} end
 		local seenQ = {}
@@ -6122,29 +6228,27 @@ function Find.ausrWork(st)
 			for _, e in ipairs(list) do
 				tick()
 				if e.kind == "quest" and e.quest and e.item then
-					add({ slot = e.slot, delta = e.delta, pct = e.pct, empty = e.empty and true or false, item = e.item,
-						quest = e.quest, title = e.questTitle })
-					local okQ, qrec = pcall(DB.Quest, e.quest)
-					if okQ and type(qrec) == "table" then
-						for _, group in ipairs({ qrec.choices or {}, qrec.items or {} }) do
-							for _, itemID in ipairs(group) do
-								local r, pend = Find.reward(G, itemID)
-								if pend then pending = true end
-								if r then
-									add({ slot = r.slot, delta = r.delta, pct = r.pct, empty = r.empty, item = itemID,
-										quest = e.quest, title = e.questTitle })
-								end
-							end
+					if not state then
+						add({ slot = e.slot, delta = e.delta, pct = e.pct, empty = e.empty and true or false, item = e.item,
+							quest = e.quest, title = e.questTitle })
+					end
+					for _, itemID in ipairs(Find.questItems(DB, e.quest)) do
+						local r, pend = Find.reward(G, itemID, state)
+						if pend then pending = true end
+						if r then
+							add({ slot = r.slot, delta = r.delta, pct = r.pct, empty = r.empty, effect = r.effect, item = itemID,
+								quest = e.quest, title = e.questTitle })
 						end
 					end
 				end
 			end
 		end
 		if meta.pending then pending = true end
-		if #rewards == 0 or meta.noGuide then
-			rewards = {}
-			local _, pend = Find.scanGear(ns, G, DB, rewards, tick)
+		if state or #rewards == 0 or meta.noGuide then
+			local found = {}
+			local _, pend = Find.scanGear(ns, G, DB, found, tick, state)
 			if pend then pending = true end
+			for _, c in ipairs(found) do add(c) end
 		end
 		-- Questbelohnungen werden Vorschlaege der Art "quest": Gebiet der Quest und Stufe des Teils dazu.
 		local zones = {}
@@ -6161,14 +6265,19 @@ function Find.ausrWork(st)
 			end
 		end
 		-- Weitere Vorschlaege: Beute, Haendler, Handwerk. Ein Fehler darin laesst den Rest der Tabelle stehen.
-		local ownedIds = {}
-		for _, o in ipairs(owned) do ownedIds[o.id] = true end
 		local acc = { pending = false }
-		Find.ausrSub(function() Find.ausrSuggest(ns, G, DB, ownedIds, extra, tick, acc) end)
+		Find.ausrSub(function() Find.ausrSuggest(ns, G, DB, ownedIds, extra, tick, acc, state) end)
 		if acc.pending then pending = true end
 	end
+	local rows = A.merge(equipped, owned, rewards, extra, others)
+	-- Was in der Tabelle steht, bekommt noch das Urteil fuers Questen allein.
+	for _, row in ipairs(state and rows or {}) do
+		local o = row.owned or row.other
+		if o then o.alone = V.Alone(state, o.link, o.needs or false, o.slot) end
+		for _, c in ipairs(row.alts) do c.alone = V.Alone(state, "item:" .. c.item, true, c.slot) end
+	end
 	local okK, rec2 = pcall(Find.stockRec)
-	st.next = { rows = A.merge(equipped, owned, rewards, extra), pending = pending, noGear = noGear,
+	st.next = { rows = rows, pending = pending, noGear = noGear,
 		bankSeen = okK and rec2.bankTime ~= nil or false }
 end
 
@@ -6204,6 +6313,7 @@ function Find.ausrStart()
 	if st.running or not Find.A then return end
 	if InCombatLockdown() then st.waitCombat = true; return end
 	st.dirty, st.waitCombat, st.running, st.last = false, false, true, GetTime()
+	st.mark = Find.V and Find.V.Mark() or nil
 	st.co = coroutine.create(function() Find.ausrWork(st) end)
 	if not Find.ausrDriver then
 		Find.ausrDriver = CreateFrame("Frame")
@@ -6226,6 +6336,36 @@ function Find.ausrRequest(delay)
 	end)
 end
 
+-- Etwas am Getragenen neu verzaubert oder die Talentlinie gewechselt? Dann neu rechnen. Geprueft wird hoechstens je Sekunde
+-- einmal, denn das Ereignis kommt auch fuer Haltbarkeit und Munition.
+function Find.ausrCheck()
+	local st, V = Find.ausr, Find.V
+	if not V or st.markTimer then return end
+	st.markTimer = true
+	C_Timer.After(1, function()
+		st.markTimer = nil
+		local mark = V.Mark()
+		if mark ~= st.mark then
+			st.mark = mark
+			Find.ausrRequest(0)
+		end
+	end)
+end
+
+-- Zeile fuer den Tooltip eines Teils (Taschen, Beute, Haendler): So, wie es ist, ist es nicht besser, mit der Verzauberung
+-- des getragenen Teils aber schon. -> links, rechts | nil
+function Find.ausrTipLine(link)
+	local V = Find.V
+	local state = V and V.State()
+	local now = state and V.Compare(state, link)
+	if not now or now.better or now.equipped or now.effect then return nil end
+	local plan = V.Compare(state, link, true, 0, now.slot)
+	if not (plan and plan.better and plan.pct) then return nil end
+	local worn = state.link[now.slot]
+	local okE, text = pcall(Find.ausrEnchant, now.slot, worn)
+	return "Mit deiner Verzauberung" .. (okE and text and " (" .. text .. ")" or ""), Find.A.pct(plan.pct)
+end
+
 -- Ereignisse; einmal beim Einloggen. Das Anstossen ist billig, die Rechnung selbst gedrosselt.
 function Find.ausrInit()
 	if Find.ausrFrame or not Find.A then return end
@@ -6246,6 +6386,9 @@ function Find.ausrInit()
 					pcall(Find.ausrFill)
 				end)
 			end
+			Find.ausrCheck()
+		elseif Find.AUSR_TALENTS[event] then
+			Find.ausrCheck()
 		elseif event == "BANKFRAME_CLOSED" or event == "PLAYER_EQUIPMENT_CHANGED" then
 			Find.ausrRequest(1)
 		else
@@ -6256,7 +6399,17 @@ function Find.ausrInit()
 		"QUEST_TURNED_IN", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED" }) do
 		pcall(f.RegisterEvent, f, e)
 	end
+	for e in pairs(Find.AUSR_TALENTS) do pcall(f.RegisterEvent, f, e) end
 	pcall(f.RegisterUnitEvent, f, "UNIT_INVENTORY_CHANGED", "player")
+	local ns = Polestar
+	local H = ns and ns.Hooks
+	if Find.V and H and H.ItemLines and H.AddLine then
+		pcall(H.ItemLines, "SarevocSoftGuider", function(tooltip, link)
+			if type(link) ~= "string" or (ns.Get and not ns.Get("gear.tooltip")) then return end
+			local left, right = Find.ausrTipLine(link)
+			if left then H.AddLine(tooltip, left, right, 0.69, 0.72, 0.8, 0.42, 0.85, 0.6) end
+		end)
+	end
 	pcall(Find.recipesInit)
 	Find.ausrRequest(10)
 end
@@ -6300,14 +6453,17 @@ function Find.ausrEnchShow(cell, text, label, miss)
 	end
 end
 
--- Zeile der Tabelle: nur Text und Verweise. Je Zelle zwei Zeilen (1, 2), dazu Verweis; rw zusaetzlich Gewinn.
+-- Zeile der Tabelle: nur Text und Verweise. Je Zelle zwei Zeilen (1, 2), dazu Verweis und die Angaben fuer den Rechenweg
+-- (eqCalc, owCalc, rwCalc, siehe Find.ausrCalc); rw zusaetzlich Gewinn.
 function Find.ausrCells(row, level, bagKits)
 	local A = Find.A
 	local grey = "|cff808080"
 	local c = { eq1 = grey .. "leer|r", eq2 = "", ow1 = grey .. "-|r", ow2 = "", rw1 = grey .. "-|r", rw2 = "", gain = "" }
 	local e = row.equipped
+	local ench = e and e.ench
 	if e then
 		c.eq1, c.eqLink = e.link, e.link
+		c.eqCalc = { link = e.link, slot = row.slot, ench = ench, worn = true }
 		if e.ench then
 			c.eqEnch = e.ench -- golden und fett ueber Find.ausrEnchShow, nicht in eq2
 			c.eqLabel = A.enchantLabel(e.kit)
@@ -6317,18 +6473,73 @@ function Find.ausrCells(row, level, bagKits)
 			if c.eqMiss or e.enchState == "none" then c.enchOpen = true end -- zaehlt in der Zusammenfassung als "noch nicht"
 		end
 	end
-	local o, r = row.owned, row.reward
+	local o, r = row.owned or row.other, row.reward
 	if o then
-		c.ow1, c.owLink = Find.itemText(o.id), "item:" .. o.id
-		c.ow2 = tostring(o.where) .. " " .. A.gain(o)
+		local link = o.link or "item:" .. o.id
+		c.owLink, c.ow2 = link, A.ownLine(o)
+		c.owCalc = { link = link, slot = row.slot, ench = ench, plan = (o.needs or o.req) and true or false }
+		if o == row.owned then
+			c.ow1 = Find.itemText(link, Find.itemName(o.id))
+		else
+			-- nicht besser: grau, damit man sieht, dass es verglichen wurde
+			local okN, name = pcall(GetItemInfo, link)
+			c.ow1, c.ow2 = grey .. "[" .. tostring(okN and name or Find.itemName(o.id)) .. "]|r", grey .. c.ow2 .. "|r"
+		end
 	end
 	if r then
 		c.rw1, c.rwLink = Find.itemText(r.item), "item:" .. r.item
 		if r.req and level and r.req > level then c.rw1 = c.rw1 .. " |cff9a9a9a(ab Stufe " .. r.req .. ")|r" end
 		c.rw2 = A.sourceLine(r)
-		c.gain = A.gain(r)
+		local note = A.alone(r.pct, r.alone)
+		c.gain = A.gain(r) .. (note and "\n|cffff9f43" .. note .. "|r" or "")
+		c.rwCalc = { link = c.rwLink, slot = row.slot, ench = ench, plan = true }
 	end
 	return c
+end
+
+-- Rechenweg eines Teils fuer den Tooltip: Zeilen { links, rechts | nil, r, g, b }; leer, wenn Polestar vergleicht.
+-- q = { link, slot, ench = Text der getragenen Verzauberung, plan = mit ihr gerechnet, worn = das getragene Teil selbst }
+function Find.ausrCalc(q)
+	local A, V = Find.A, Find.V
+	local state = V and q and V.State()
+	local x = state and V.Explain(state, q.link, q.slot, q.plan)
+	if not x then return {} end
+	local out = { { "Rechnung (" .. A.line(state.c.spec) .. " " .. A.mode(state.c.mode) .. ")", "Punkte", 1, 0.82, 0 } }
+	local function add(left, right, r, g, b) out[#out + 1] = { left, right, r or 0.75, g or 0.75, b or 0.75 } end
+	local function diff(left, pct)
+		if pct >= A.NEAR then add(left, A.pct(pct), 0.3, 1, 0.3)
+		elseif pct <= -A.NEAR then add(left, A.pct(pct), 1, 0.5, 0.4)
+		else add(left, A.pct(pct), 1, 1, 1) end
+	end
+	for i = 1, math.min(#x.parts, 8) do add(A.stat(x.parts[i].key, x.parts[i].value), A.points(x.parts[i].points, true)) end
+	if #x.parts == 0 then add("Keine Werte, die sich in Punkte fassen lassen (nur ein Effekt)")
+	else add("Zusammen", A.points(x.sum, true), 1, 1, 1) end
+	local text = q.ench and " (" .. q.ench .. ")" or ""
+	if x.borrowed then add("Mit deiner Verzauberung" .. text .. " gerechnet")
+	elseif x.ench and x.ench.counts then add("Verzauberung" .. (q.worn and text or "") .. " ist eingerechnet") end
+	local wornEnch = state.info[q.slot] and state.info[q.slot].ench
+	if wornEnch and not wornEnch.counts then add("Deine Verzauberung" .. text .. " hat keinen festen Wert und zählt nicht mit") end
+	if q.worn then return out end
+	local now = V.Compare(state, q.link, false, Find.AUSR_AHEAD, q.slot)
+	local plan = V.Compare(state, q.link, true, Find.AUSR_AHEAD, q.slot)
+	if not (now and plan) or now.equipped then return out end
+	local r = q.plan and plan or now
+	if r.new - x.sum > 0.05 then add("Dazu das beste Gegenstück aus den Taschen", A.points(r.new - x.sum, true)) end
+	if r.empty then return out end
+	add("Getragen", A.points(r.old, true), 1, 1, 1)
+	if r.effect then
+		add("Ein Effekt (Benutzen, Chance) lässt sich nicht in Punkte fassen")
+	elseif now.pct then
+		if plan.pct - now.pct >= 0.5 then
+			diff("So wie es ist", now.pct)
+			diff("Verzaubert wie dein Teil", plan.pct)
+		else
+			diff("Gegen dein Teil", now.pct)
+		end
+		local alone = V.Alone(state, q.link, q.plan, q.slot)
+		if alone then diff("Allein beim Questen", alone) end
+	end
+	return out
 end
 
 function Find.ausrRowClick(row)
@@ -6340,7 +6551,8 @@ function Find.ausrRowClick(row)
 	if not gid then Find.fail(err, "Quest-Führung") end
 end
 
--- Tooltip einer Zelle: das Teil; bei der Vorschlagszelle danach alle Vorschlaege des Platzes mit Gewinn und Fundort.
+-- Tooltip einer Zelle: das Teil; bei der Vorschlagszelle danach alle Vorschlaege des Platzes mit Gewinn und Fundort; darunter
+-- der Rechenweg.
 function Find.ausrHover(self)
 	local A = Find.A
 	local alts = self.alts
@@ -6352,7 +6564,8 @@ function Find.ausrHover(self)
 		if shown then GameTooltip:AddLine(" ") end
 		GameTooltip:AddLine("Vorschläge für " .. tostring(self.label), 1, 0.82, 0)
 		for _, a in ipairs(alts) do
-			GameTooltip:AddDoubleLine(Find.itemText(a.item), A.gain(a), 1, 1, 1, 0.3, 1, 0.3)
+			local note = A.alone(a.pct, a.alone)
+			GameTooltip:AddDoubleLine(Find.itemText(a.item), A.gain(a) .. (note and ", " .. note or ""), 1, 1, 1, 0.3, 1, 0.3)
 			GameTooltip:AddLine(A.sourceLine(a), 1, 1, 1)
 		end
 	end
@@ -6360,6 +6573,14 @@ function Find.ausrHover(self)
 		if shown then GameTooltip:AddLine(" ") end
 		GameTooltip:AddLine("Leicht zu machen:", 1, 0.82, 0)
 		for _, t in ipairs(self.missTips) do GameTooltip:AddLine(t, 1, 1, 1) end
+	end
+	local okC, calc = pcall(Find.ausrCalc, self.calc)
+	if okC and #calc > 0 then
+		GameTooltip:AddLine(" ")
+		for _, l in ipairs(calc) do
+			if l[2] then GameTooltip:AddDoubleLine(l[1], l[2], l[3], l[4], l[5], l[3], l[4], l[5])
+			else GameTooltip:AddLine(l[1], l[3], l[4], l[5]) end
+		end
 	end
 	GameTooltip:Show()
 end
@@ -6394,7 +6615,7 @@ function Find.ausrBuild()
 	f.ench:SetJustifyH("LEFT")
 	if f.ench.SetWordWrap then f.ench:SetWordWrap(false) end
 	f.ench:Hide()
-	local heads = { "Platz", "Getragen und Verzauberung", "Besser im Besitz", "Vorschlag und Fundort", "Gewinn" }
+	local heads = { "Platz", "Getragen und Verzauberung", "Im Besitz", "Vorschlag und Fundort", "Gewinn" }
 	for i, h in ipairs(heads) do
 		local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 		fs:SetPoint("TOPLEFT", 14 + Find.AUSR_X[i], -44)
@@ -6497,7 +6718,9 @@ function Find.ausrFill()
 	local rows = st.rows or Find.A.merge(eq, {}, {})
 	local level = UnitLevel("player") or 1
 	local okC, class = pcall(UnitClass, "player")
-	f.info:SetText("Stufe " .. level .. " - " .. tostring(okC and class or "?") .. " - Vorschläge bis Stufe "
+	local state = Find.V and Find.V.State() or nil
+	f.info:SetText("Stufe " .. level .. " - " .. tostring(okC and class or "?")
+		.. (state and " (" .. Find.A.line(state.c.spec, state.guessed) .. ")" or "") .. " - Vorschläge bis Stufe "
 		.. (level + Find.AUSR_AHEAD) .. " - Beute ab " .. Find.A.MIN_CHANCE .. " % Chance")
 	local counted = {}
 	for i, r in ipairs(f.rows) do
@@ -6510,13 +6733,13 @@ function Find.ausrFill()
 			elseif c.enchOpen then counted[#counted + 1] = { label = d.label, state = "open" } end
 			r.slotText:SetText(d.label)
 			local t1, t2 = { c.eq1, c.ow1, c.rw1 }, { c.eq2, c.ow2, c.rw2 }
-			local links = { c.eqLink, c.owLink, c.rwLink }
+			local links, calcs = { c.eqLink, c.owLink, c.rwLink }, { c.eqCalc, c.owCalc, c.rwCalc }
 			for k = 1, 3 do
 				local cell = r.cell[k]
 				cell.t1:SetText(t1[k])
 				cell.t2:SetText(t2[k])
 				if cell.lab then Find.ausrEnchShow(cell, c.eqEnch, c.eqLabel, c.eqMiss) end
-				cell.link = links[k]
+				cell.link, cell.calc = links[k], calcs[k]
 				cell.alts = k == 3 and d.alts or nil
 				cell.label = d.label
 			end
@@ -6542,7 +6765,12 @@ function Find.ausrFill()
 	local msg
 	if st.running then msg = "Rechnet im Hintergrund ..."
 	elseif st.noGear then msg = "Polestars Ausrüstungsdaten fehlen - Besitz und Belohnungen lassen sich nicht vergleichen."
-	elseif st.pending then msg = PENDING_HINT:gsub("^%s*%((.*)%)$", "%1") end
+	elseif st.pending then msg = PENDING_HINT:gsub("^%s*%((.*)%)$", "%1")
+	elseif state then
+		msg = "|cff9a9a9aGerechnet für " .. Find.A.line(state.c.spec) .. " " .. Find.A.mode(state.c.mode) .. ", samt Verzauberung."
+			.. " Vorschläge zählen, als wären sie verzaubert wie dein Teil."
+			.. (state.alone and " \"allein\" = beim Questen ohne Gruppe." or "") .. "|r"
+	end
 	f.status:SetText(msg or "")
 	local seen = st.rows == nil or st.bankSeen
 	f.bank:SetText(seen and "" or "Bank noch nicht gesehen - einmal die Bank öffnen.")
@@ -6555,13 +6783,7 @@ function Find.ausrOpen()
 	Find.ausrFill()
 end
 
--- Die Figur im Knopf: Teile von DurabilityFrame nachgebaut (nur gelesen). Rueckgabe true, wenn gezeichnet.
-function Find.dollHide(btn)
-	for _, t in ipairs(btn.dollTex or {}) do t:Hide() end
-	if btn.dot then btn.dot:Hide() end
-	if btn.dotBg then btn.dotBg:Hide() end
-end
-
+-- Die Figur im grossen Knopf (48x56): Teile von DurabilityFrame nachgebaut (nur gelesen). Rueckgabe true, wenn gezeichnet.
 function Find.dollDraw(btn)
 	local A, st = Find.A, Find.ausr
 	if not A then return false end
@@ -6573,7 +6795,7 @@ function Find.dollDraw(btn)
 	end
 	btn.dollTex = btn.dollTex or {}
 	local drawn = false
-	local list = d and d.ok and A.scale(d, 24, 24) or nil
+	local list = d and d.ok and A.scale(d, 48, 56) or nil
 	if list then
 		for i, e in ipairs(list) do
 			local t = btn.dollTex[i]
@@ -6583,7 +6805,7 @@ function Find.dollDraw(btn)
 			end
 			local p = e.part
 			t:ClearAllPoints()
-			t:SetPoint("TOPLEFT", btn, "TOPLEFT", 1 + e.x, -(1 + e.y))
+			t:SetPoint("TOPLEFT", btn, "TOPLEFT", e.x, -e.y)
 			t:SetSize(e.w, e.h)
 			pcall(function()
 				if p.atlas then
@@ -6595,7 +6817,7 @@ function Find.dollDraw(btn)
 			end)
 			t:SetSize(e.w, e.h)
 			if t.SetDesaturated then t:SetDesaturated(true) end
-			local c = A.partLit(p, st.lit) and A.GREEN or A.GREY
+			local c = A.partLit(p, st.lit) and A.GREEN or A.PLAIN
 			t:SetVertexColor(c[1], c[2], c[3])
 			t:Show()
 		end
@@ -6607,11 +6829,11 @@ function Find.dollDraw(btn)
 	-- Gruener Punkt rechts unten: Fund auf einem Platz ohne Figurenteil (ohne lesbare Figur: jeder Fund).
 	if not btn.dot then
 		btn.dotBg = btn:CreateTexture(nil, "OVERLAY", nil, 1)
-		btn.dotBg:SetSize(9, 9)
+		btn.dotBg:SetSize(12, 12)
 		btn.dotBg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0)
 		btn.dotBg:SetColorTexture(0, 0, 0, 1)
 		btn.dot = btn:CreateTexture(nil, "OVERLAY", nil, 2)
-		btn.dot:SetSize(7, 7)
+		btn.dot:SetSize(10, 10)
 		btn.dot:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
 		btn.dot:SetColorTexture(Find.A.GREEN[1], Find.A.GREEN[2], Find.A.GREEN[3], 1)
 	end
@@ -8428,7 +8650,7 @@ function Find.sugEnsure()
 	local f = CreateFrame("Frame", "SarevocSoftGuiderSuggest", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
 	f:SetFrameStrata("DIALOG")
 	f:SetWidth(300)
-	f:SetPoint("TOPLEFT", Find.searchBox, "BOTTOMLEFT", -5, -2)
+	f:SetPoint("TOPRIGHT", Find.searchBox, "BOTTOMRIGHT", 33, -2) -- rechts, dort steht das Feld fest
 	if f.SetBackdrop then
 		f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
 			tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
@@ -8776,8 +8998,9 @@ local function makeBar()
 		GameTooltip:Show()
 	end)
 	-- Dritte Reihe: bis zu 10 Symbolknoepfe, y = -49 bis -75; passen mehr, folgt darunter eine zweite Reihe (y = -79, dann rutschen Suchfeld und Fragezeichen um 30 px). Vierte Reihe: Suchfeld mit Fragezeichen, 7 px tiefer
-	-- (1.2.1). Der linke Rand der Eingabebox ragt 5 px ueber den Rahmen, darum x = 27: buendig mit den Symbolen ab
-	-- x = 22; das Fragezeichen schliesst rechts bei x = 318 ab, wie die Reihe mit zehn Symbolen.
+	-- (1.2.1). Der linke Rand der Eingabebox ragt 5 px ueber den Rahmen, darum steht sie 5 px weiter rechts als die Symbole
+	-- darueber; das Fragezeichen schliesst rechts bei x = 318 ab, wie die volle Reihe. Links daneben steht die Figur fuer
+	-- die Ausruestung (x = 0 bis 48, y = -49 bis -105); die Lage setzt Find.iconsRefresh.
 	Find.makeRow(bar)
 	local box = CreateFrame("EditBox", "SarevocSoftGuiderSearch", bar, "InputBoxTemplate")
 	box:SetSize(262, 20)
@@ -9052,7 +9275,7 @@ local GENERAL = {
 	{ key = "markBar", label = "Zeichen und Pings anzeigen",
 		tip = "Zeigt eine eigene Leiste mit den acht Zielmarkierungen und den vier Pings, nur die Symbole ohne Hintergrund. Zum Verschieben erscheint links ein Griff, sobald die Maus auf der Leiste ist; ein Rechtsklick darauf öffnet ihre Einstellungen. Gesetzte Zeichen stehen groß über dem Gegner.", rec = "an" },
 	{ key = "chanBar", label = "Kanalknöpfe am Chatfenster",
-		tip = "Zeigt am Chatfenster kleine Knöpfe für Sagen, Gruppe, Schlachtzug, Gilde, Flüstern und deine nummerierten Kanäle, jeden in der Farbe seines Kanals. Ein Klick stellt das Eingabefeld um und öffnet es. Mit Rechtsklick auf einen Knopf wählst du aus, welche da sind und ob sie unten links oder oben rechts stehen.",
+		tip = "Zeigt am Chatfenster kleine Knöpfe für Sagen, Gruppe, Schlachtzug, Gilde, Flüstern und deine nummerierten Kanäle, jeden in der Farbe seines Kanals. Ein Klick stellt das Eingabefeld um und öffnet es. Betrittst du eine Gruppe, geht deine nächste Nachricht dorthin, nach dem Verlassen wieder ins Sagen. Mit Rechtsklick auf einen Knopf wählst du aus, welche Knöpfe da sind, ob sie unten links oder oben rechts stehen, wie durchsichtig ihr Hintergrund ist und ob der Kanal mit der Gruppe wechselt.",
 		rec = "an" },
 	{ key = "prequestZone", label = "Dungeon-Vorquests im Gebiet zeigen",
 		tip = "Der Gebiet-Reiter nimmt offene Vorquests für Dungeons deiner Stufe mit, deren Geber hier steht - auch über der üblichen Stufengrenze. Erledigt markierte Dungeons zählen nicht.",
@@ -9277,7 +9500,7 @@ local function buildSettings()
 	label("Knopfzeile (dieser Charakter)", 8, y, 400, "GameFontNormal")
 	y = y - 24
 	local autoTip = { title = "Automatisch nach Klasse und Berufen",
-		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe je Reihe; was nicht in die erste Reihe passt, steht in einer zweiten Reihe darunter. Die Knöpfe: Meiste Erfahrung, Flugmeister (öffnet ein Menü mit dem nächsten Flugmeister und allen Flugpunkten, die dir noch fehlen), Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz und Fischschwärme, wenn dieser Charakter den Beruf hat, Stoff (öffnet ein Menü: Stoff-Mobs im Gebiet und je Beruf der nächste Lehrer und Verkäufer für den Bedarf) bei jedem Beruf, und zuletzt Gold, solange Platz ist. Ganz hinten steht immer der Knopf zum angewählten Gruppenmitglied. Ausgeschaltet wählst du die Knöpfe selbst.",
+		text = "Die Knopfzeile unter dem Polestar-Fenster zeigt bis zu 10 Knöpfe je Reihe; was nicht in die erste Reihe passt, steht in einer zweiten Reihe darunter. Die Ausrüstung steht als große Figur links daneben. Die Knöpfe: Meiste Erfahrung, Flugmeister (öffnet ein Menü mit dem nächsten Flugmeister und allen Flugpunkten, die dir noch fehlen), Gasthaus, Ausrüstung und Klassenquest immer, Leder, Kräuter, Erz und Fischschwärme, wenn dieser Charakter den Beruf hat, Stoff (öffnet ein Menü: Stoff-Mobs im Gebiet und je Beruf der nächste Lehrer und Verkäufer für den Bedarf) bei jedem Beruf, und zuletzt Gold, solange Platz ist. Ganz hinten steht immer der Knopf zum angewählten Gruppenmitglied. Ausgeschaltet wählst du die Knöpfe selbst.",
 		rec = "an" }
 	local autoHit = hitFrame(0, y, 690, autoTip)
 	label("Automatisch nach Klasse und Berufen", 36, y - 8, 400)
@@ -9301,14 +9524,14 @@ local function buildSettings()
 		local cb = makeCheck(hit, x, by - 1, function()
 			local c = Find.cfg()
 			if c.auto then
-				local r1, r2 = Find.autoList()
+				local r1, r2, side = Find.autoList()
 				for _, s in ipairs(r1) do
 					if s == b then return true end
 				end
-				for _, s in ipairs(r2 or {}) do
+				for _, s in ipairs(r2) do
 					if s == b then return true end
 				end
-				return false
+				return b == side
 			end
 			return c.on[b.key]
 		end, function(v)

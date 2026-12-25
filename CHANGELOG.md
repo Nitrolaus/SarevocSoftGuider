@@ -1,5 +1,19 @@
 # Änderungen
 
+## 1.37.0 - 2026-12-25
+- Ausrüstung: Das Fenster rechnet jetzt mit den Verzauberungen und nennt die Talentlinie, für die es rechnet, etwa "Magier (Arkan)". Bisher zählte die Verzauberung des getragenen Teils nicht mit. Deshalb stand ein unverzaubertes Teil aus dem Rucksack als besser da, obwohl es das nicht war.
+- Ausrüstung: Ein eigenes Teil steht mit beiden Urteilen da: wie es jetzt ist, und "wenn verzaubert", falls es erst mit deiner Verzauberung besser wäre. Ist im Besitz nichts besser, steht das nächstbeste Teil grau da, damit du siehst, dass es verglichen wurde. Vorschläge zählen, als wären sie verzaubert wie dein Teil.
+- Ausrüstung: "allein" steht daneben, wenn das Urteil beim Questen ohne Gruppe ein anderes ist als im Dungeon. Unter 3 % Unterschied steht "etwa gleich gut".
+- Ausrüstung: Unter der Maus steht der Rechenweg: was jeder Wert des Teils für deine Talentlinie zählt, die Verzauberung und der Vergleich mit dem Getragenen. Auch Polestars Pfeile auf den Taschen und seine Zeile im Tooltip zählen die Verzauberungen jetzt mit.
+- Jäger: Angriffskraft auf Teilen zählte bisher gar nicht, jetzt zählt sie wie Distanzangriffskraft.
+- Ausrüstung: Vorschläge bis drei Stufen über deiner erscheinen jetzt wirklich, mit "ab Stufe ...". Bisher fielen sie alle heraus. Bei Quests mit mehreren Belohnungen wird jede geprüft, auch bei der Suche nach einer Quest mit Ausrüstungs-Upgrade.
+- Knopfleiste: Die Rüstungsfigur der Ausrüstung steht jetzt groß unter "Neu laden" und dem Zahnrad, in voller Helligkeit. Die übrigen Symbole stehen rechts daneben.
+- Kanalknöpfe am Chat: Betrittst du eine Gruppe, wechselt der Kanal einmal von selbst zu ihr (im Schlachtzug zu ihm), beim Verlassen zurück auf Sagen. Danach gilt, was du wählst. Schreibst du gerade, wartet der Wechsel, bis das Eingabefeld zu ist.
+- Kanalknöpfe am Chat: Der Hintergrund ist durchsichtig. Ein Rechtsklick auf einen Knopf öffnet das Fenster mit dem Regler dafür; dort lässt sich auch der Wechsel mit der Gruppe abschalten.
+- Grenzen: Effekte ohne festen Wert ("Chance bei Treffer", "Benutzen", manche Verzauberungen) lassen sich nicht in Punkte fassen und zählen nicht mit; der Tooltip sagt das dazu. Teile in der Bank zählen mit Verzauberung erst, wenn du die Bank einmal neu geöffnet hast.
+- Technik: `Bewertung.lua` kennt die festen Werte von 280 dauerhaften Verzauberungen (erzeugt mit `tools/verzauberungen.py` aus den Tabellen des Spiels, `C_Item.GetItemStats` nennt sie nicht) und liest unbekannte aus dem Tooltip. Neu ist `priv.Bewertung` mit `State`, `Compare`, `Alone`, `Mark` und `Explain` für das Fenster; `GetGain` bleibt genau der Unterschied zweier `ScoreItem`-Werte, weil Polestar daran den Platz erkennt. Ist das echte Forever Leveling BiS installiert, vergleicht wie bisher Polestar. Neu in `Chat.lua`: `K.group`, `K.join`, `K.fade`. Neu gespeichert werden `SarevocSoftGuiderDB.kanal.fade` und `kanal.auto` sowie je Charakter `bankGear` (die Teile in der Bank samt Verzauberung).
+- Update: Von 1.36.0 reicht ein /reload, die TOC ändert sich nur in der Versionszeile. Von einer älteren Fassung: WoW einmal ganz beenden und neu starten.
+
 ## 1.36.0 - 2026-12-25
 - Neu: Kanalknöpfe am Chatfenster. Unter dem Eingabefeld stehen kleine Knöpfe für Sagen, Gruppe, Schlachtzug, Gilde, Flüstern und deine nummerierten Kanäle, jeder in der Farbe seines Kanals. Ein Klick stellt den Kanal ein und öffnet das Eingabefeld. Schon getippter Text bleibt stehen.
 - Voll gefärbt ist der Kanal, in den deine nächste Nachricht geht, auch wenn du ihn mit der Tastatur wechselst. Was gerade nicht geht, etwa /p ohne Gruppe, ist blass und nennt unter der Maus den Grund. /w antwortet dem, der dich zuletzt angeflüstert hat.

@@ -27,6 +27,15 @@
 -- Nicht uebernommen aus 0.4.5.2: die Rassenmerkmale (RACIALS), eigene Gewichtsaenderungen (Adjust.lua),
 -- Pawn-Skalen, die Talent-Umrechnung Mentale Gewandtheit (die Baender enthalten die Talente schon) und die
 -- Waffen- und Berufsfertigkeit in der Tragbarkeitspruefung.
+--
+-- Eigener Zusatz des SoftGuiders (1.37.0):
+--   - Ein Teil zaehlt mit seiner Verzauberung. C_Item.GetItemStats nennt sie nicht; die Werte stehen in ENCHANTS.
+--   - Angriffskraft zaehlt fuer Jaeger wie Distanzangriffskraft (die Gewichte kennen nur diese, die Teile nur jene).
+--   - Als Aufwertung gilt erst ein Gewinn ab MIN_PCT.
+--   - priv.Bewertung: Vergleich und Rechenweg fuer das Ausruestungsfenster (siehe ganz unten).
+
+local _, priv = ...
+if type(priv) ~= "table" then priv = {} end
 
 if type(_G.ForeverLevelingBiS_API) == "table" then return end
 do
@@ -1261,6 +1270,21 @@ function Client.ItemInfo(link)
 	return nil
 end
 
+-- Text der dauerhaften Verzauberung eines Links aus seinem Tooltip | nil
+function Client.EnchantText(link)
+	local want = Enum and Enum.TooltipDataLineType and Enum.TooltipDataLineType.ItemEnchantmentPermanent
+	local ok, data = call(C_TooltipInfo and C_TooltipInfo.GetHyperlink, link)
+	local lines = ok and want and type(data) == "table" and data.lines
+	if type(lines) ~= "table" then return nil end
+	for _, l in ipairs(lines) do
+		if type(l) == "table" and readable(l.type) == want then
+			local text = readable(l.leftText)
+			if type(text) == "string" and text ~= "" then return text end
+		end
+	end
+	return nil
+end
+
 function Client.RequestLoad(id)
 	if C_Item and C_Item.RequestLoadItemDataByID then call(C_Item.RequestLoadItemDataByID, id) end
 end
@@ -1692,10 +1716,158 @@ local function clientStats(link)
 	return out
 end
 
+---------------------------------------------------------------------------
+-- Verzauberungen (eigener Zusatz)
+---------------------------------------------------------------------------
+
+-- Nummer der dauerhaften Verzauberung -> Werte ("|nummer:wert=zahl wert=zahl|"); wdmg = Waffenschaden. Leer: kein fester Wert
+-- (Ausloeser, Tempo, Widerstand, Beruf). Erzeugt mit tools\verzauberungen.py aus den Tabellen des Spiels, nicht von Hand aendern.
+-- <verzauberungen>
+local ENCHANTS = "|1:ap=88|15:armor=8 sta=1|24:int=2|30:wdmg=1|32:wdmg=2|33:wdmg=3|34:|36:|37:|41:sta=2|43:|44:|63:|65:|66:sta=3|"
+	.. "76:agi=3|241:wdmg=2|242:sta=3|243:spi=3|246:int=3|247:agi=3|248:str=3|249:|250:wdmg=1|254:sta=4|255:spi=3|256:|"
+	.. "463:|464:|663:wdmg=5|664:wdmg=7|684:str=15|723:int=5|744:armor=20|783:armor=10|803:|804:|805:wdmg=4|823:str=4|"
+	.. "843:int=4|844:|845:|846:|847:str=1 agi=1 sta=1 int=1 spi=1|848:armor=30|849:agi=3|850:sta=6|851:spi=5|852:sta=5|"
+	.. "853:|854:|856:str=5|857:int=6|863:block=2|865:|866:str=2 agi=2 sta=2 int=2 spi=2|883:agi=15|884:armor=60|903:|"
+	.. "904:agi=5|905:int=5|906:|907:spi=7|908:sta=8|909:|910:|911:|912:|913:int=8|923:defense=7|924:defense=3|"
+	.. "925:defense=5|926:|927:str=7|928:str=3 agi=3 sta=3 int=3 spi=3|929:sta=7|930:|931:|943:wdmg=3|963:wdmg=7|1023:|"
+	.. "1125:int=22|1149:spi=20|1341:|1436:|1483:mana=150|1503:health=150|1504:armor=125|1505:|1506:str=8|1507:sta=8|"
+	.. "1508:agi=8|1509:int=8|1510:spi=8|1523:mana=85|1524:health=75|1525:armor=110|1526:str=10|1527:sta=10|1528:agi=10|"
+	.. "1529:int=10|1530:spi=10|1532:armor=110 str=10 sta=10|1543:int=10 spi=10 mana=100|1704:|1883:int=7|1884:spi=9|"
+	.. "1885:str=9|1886:sta=9|1887:agi=7|1888:|1889:armor=70|1890:spi=9|1891:str=4 agi=4 sta=4 int=4 spi=4|1892:sta=10|"
+	.. "1893:int=10|1894:|1896:wdmg=9|1897:wdmg=5|1898:|1899:|1900:|1901:int=9|1903:spi=9|1904:int=9|2443:spFrost=15|"
+	.. "2463:|2483:|2484:|2485:|2486:|2487:|2488:|2503:defense=3|2504:sp=30 heal=30|2505:heal=55 sp=19|2523:hit=3|2543:|"
+	.. "2544:sp=8 heal=8|2545:dodge=1|2563:str=15|2564:agi=15|2565:mp5=4|2566:heal=24 sp=8|2567:spi=22|2568:int=22|"
+	.. "2583:sta=10 blockValue=15 defense=7|2584:sta=10 defense=7 heal=24|2585:ap=28 dodge=1|2586:rap=24 hit=1 sta=10|"
+	.. "2587:sp=13 heal=13 int=15|2588:sp=18 heal=18 spellHit=1|2589:sp=18 heal=18 sta=10|2590:sta=10 mp5=4 heal=24|"
+	.. "2591:sta=10 int=10 heal=24|2603:|2604:heal=33|2605:sp=18 heal=18|2606:ap=30 rap=30|2613:|2614:spShadow=20|"
+	.. "2615:spFrost=20|2616:spFire=20|2617:heal=35 sp=12|2618:agi=9|2619:|2620:|2621:|2622:dodge=1|2646:agi=25|2681:|"
+	.. "2682:|2683:|2715:heal=31 mp5=5|2716:sta=16 armor=100|2717:crit=1 ap=26 rap=26|2721:sp=15 heal=15 spellCrit=1|"
+	.. "7123:|7124:|7210:|7223:|7325:sp=9 heal=9|7326:heal=18|7328:ap=15 rap=15|7563:|7564:|7603:sp=30 heal=55|"
+	.. "7613:sta=20 int=10 heal=22|7614:sta=20 spellHit=1 hit=1 heal=12 sp=12|7615:sta=20 str=10 agi=10|"
+	.. "7616:sta=20 str=10 defense=7|7617:sta=20 agi=10 hit=1 spellHit=1|7618:sta=20 defense=7 sp=12 heal=12|"
+	.. "7619:sta=20 str=10 sp=12 heal=12|7620:sta=20 int=10 heal=22|7621:sta=20 int=10 sp=12 heal=12|"
+	.. "7622:sta=20 int=10 heal=22|7623:sta=20 int=10 sp=12 heal=12|7624:sta=20 agi=10 defense=7|"
+	.. "7625:sta=20 agi=10 hit=1 spellHit=1|7626:sta=20 str=10 sp=12 heal=12|7627:sta=20 hit=1 spellHit=1 sp=12 heal=12|"
+	.. "7628:sta=20 int=10 heal=22|7629:sta=20 defense=7 block=2|7630:sta=20 hit=1 spellHit=1 sp=12 heal=12|"
+	.. "7631:sta=20 hit=1 spellHit=1 defense=7|7632:sta=20 str=10 agi=10|7633:sta=20 defense=7 blockValue=15|"
+	.. "7634:sta=20 int=10 sp=12 heal=12|7635:sta=20 agi=10 str=10|7645:str=4 agi=4 sta=4 int=4 spi=4|7646:spHoly=20|"
+	.. "7647:spArcane=20|7648:sp=10 heal=10|7649:|7655:sp=12 heal=12|7656:agi=9|7657:wdmg=10|7659:int=9|7660:spi=12|"
+	.. "7661:int=6 spi=5|7662:sp=65 heal=65|7663:sta=12|7664:crit=1 spellCrit=1|7665:sp=16 heal=16|7667:agi=5|"
+	.. "7882:heal=31 mp5=5|7883:sp=15 heal=15 spellCrit=1 crit=1|7884:crit=1 ap=26 rap=26 spellCrit=1|"
+	.. "7885:sta=16 defense=7|7919:|7920:|7921:|7940:|7941:|7942:|7943:|7944:wdmg=10|8057:hit=3|8203:spi=4|8204:agi=4|"
+	.. "8205:wdmg=6|8206:agi=10|8207:str=10|8208:heal=8 sp=3|8209:heal=16 sp=6|8210:|8211:sp=55 heal=55|"
+	.. "8212:heal=100 sp=34|8213:spNature=20|8214:defense=9|8215:str=25|8216:|8217:|8218:sp=6 heal=6|8219:heal=11 sp=4|"
+	.. "8220:|8481:armor=16 sta=2|8482:armor=16 sp=2 heal=2|8483:armor=16 ap=4|8484:armor=24 sta=3|"
+	.. "8485:armor=24 sp=4 heal=4|8486:armor=24 ap=6|8487:armor=32 sta=4|8488:armor=32 ap=8|8489:armor=32 sp=5 heal=5|"
+	.. "8490:armor=40 sta=5|8491:armor=40 ap=10|8492:armor=40 sp=6 heal=6|8691:ap=60|8692:sp=35 heal=35|8693:sta=30|"
+	.. "8694:heal=66 sp=22|8695:|8719:defense=4 sta=10|8720:crit=2 spellCrit=2|8721:|8726:|8734:int=3|8737:|"
+-- </verzauberungen>
+
+-- Woerter in Verzauberungstexten -> Werte; mit % steht der Wert in Prozent. Nur fuer Nummern, die der Tabelle fehlen.
+local ENCH_WORDS = {
+	["stärke"] = "str", strength = "str", ["beweglichkeit"] = "agi", agility = "agi", ausdauer = "sta", stamina = "sta",
+	intelligenz = "int", intellect = "int", willenskraft = "spi", spirit = "spi", ["alle werte"] = "str agi sta int spi",
+	["all stats"] = "str agi sta int spi", ["rüstung"] = "armor", armor = "armor", mana = "mana", gp = "health", hp = "health",
+	gesundheit = "health", health = "health", zaubermacht = "sp heal", ["spell power"] = "sp heal", zauberschaden = "sp",
+	schadenszauber = "sp", ["spell damage"] = "sp", ["damage spells"] = "sp", heilzauber = "heal", heilung = "heal",
+	heilkraft = "heal", ["healing spells"] = "heal", healing = "heal", ["healing power"] = "heal", angriffskraft = "ap rap",
+	["attack power"] = "ap rap", distanzangriffskraft = "rap", ["ranged attack power"] = "rap", waffenschaden = "wdmg",
+	["weapon damage"] = "wdmg", schaden = "wdmg", damage = "wdmg", verteidigung = "defense", defense = "defense",
+	blockwert = "blockValue", ["block value"] = "blockValue", arkanschaden = "spArcane", ["arcane damage"] = "spArcane",
+	feuerschaden = "spFire", ["fire damage"] = "spFire", frostschaden = "spFrost", ["frost damage"] = "spFrost",
+	naturschaden = "spNature", ["nature damage"] = "spNature", schattenschaden = "spShadow", ["shadow damage"] = "spShadow",
+	heiligschaden = "spHoly", ["holy damage"] = "spHoly", manaregeneration = "mp5", ["mana regen"] = "mp5",
+	["treffer%"] = "hit spellHit", ["trefferchance%"] = "hit spellHit", ["hit%"] = "hit spellHit",
+	["zaubertrefferchance%"] = "spellHit", ["spell hit%"] = "spellHit",
+	["kritische trefferchance%"] = "crit spellCrit", ["kritische treffer%"] = "crit spellCrit",
+	["kritischer trefferwert%"] = "crit spellCrit", ["critical rating%"] = "crit spellCrit",
+	["critical strike%"] = "crit spellCrit", ["critical strike chance%"] = "crit spellCrit", ["crit%"] = "crit spellCrit",
+	["kritische zaubertreffer%"] = "spellCrit", ["spell critical strike%"] = "spellCrit",
+	["ausweichen%"] = "dodge", ["dodge%"] = "dodge", ["parieren%"] = "parry", ["parry%"] = "parry",
+	["blockchance%"] = "block", ["blocken%"] = "block", ["block chance%"] = "block", ["blocking%"] = "block",
+}
+
+-- Werte aus dem Text einer Verzauberung ("Zaubermacht +5 und Rüstung +32", "+6 Spell Power"); {} ohne zaehlbaren Wert.
+local function statsOfText(text)
+	local out = {}
+	local t = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("!", "")
+	-- klein schreiben, aber nur ASCII und Umlaute: string.lower kann je nach Spracheinstellung UTF-8 zerlegen
+	t = t:gsub("[A-Z]", function(c) return string.char(c:byte() + 32) end):gsub("Ä", "ä"):gsub("Ö", "ö"):gsub("Ü", "ü")
+	t = t:gsub("^verzaubert: ", ""):gsub("^enchanted: ", "")
+	t = t:match("%(([^%)]*%d[^%)]*)%)") or t -- "Zielfernrohr (+5 Schaden)"
+	t = t:gsub("mana %a+ 5 se[kc]%.?", "manaregeneration"):gsub("(mana ?reg%a+ %d+) %a+ 5 se[kc]%.?", "%1")
+	t = t:gsub("(%a)zauberschaden", "%1schaden")
+	for _, both in ipairs({ "heilung und zauberschaden", "zauberschaden und %-?heilung", "healing and spell damage", "spell damage and healing" }) do
+		t = t:gsub(both, "zaubermacht")
+	end
+	t = t:gsub("(%a+) spell damage", "%1 damage")
+	t = t:gsub("%s+und%s+", "|"):gsub("%s+and%s+", "|"):gsub("%s*[/,&]%s*", "|")
+	for part in t:gmatch("[^|]+") do
+		local name, value, percent = part:match("^%s*([^%d%+]-)%s*%+?(%d+)%s*(%%?)%s*$")
+		if not name or name == "" then value, percent, name = part:match("^%s*%+?(%d+)%s*(%%?)%s*([^%d%+]-)%s*$") end
+		local keys = name and ENCH_WORDS[name .. percent]
+		if keys then
+			for k in keys:gmatch("%S+") do out[k] = (out[k] or 0) + tonumber(value) end
+		end
+	end
+	return out
+end
+
+-- Distanzangriffskraft gewichten nur Jaeger, ihre Teile tragen aber "Angriffskraft", die fuer Nah- und Fernkampf gilt.
+local function rangedToo(stats)
+	if (stats.ap or 0) > (stats.rap or 0) then stats.rap = stats.ap end
+	return stats
+end
+
+-- Die dauerhafte Verzauberung eines Links -> { id, stats, counts, read } | nil (keine); counts: hat sie einen zaehlbaren Wert?
+-- read: aus dem Text gelesen, weil die Tabelle die Nummer nicht kennt (dafuer muss das Teil geladen sein).
+local function enchantOf(link)
+	local id = tonumber(link:match("item:%d+:(%d+)"))
+	if not id or id == 0 then return nil end
+	local body = ENCHANTS:match("|" .. id .. ":([^|]*)|")
+	local stats = {}
+	if body then
+		for k, v in body:gmatch("(%w+)=([%d%.]+)") do stats[k] = tonumber(v) end
+	else
+		stats = statsOfText(Client.EnchantText(link) or "")
+	end
+	return { id = id, stats = rangedToo(stats), counts = next(stats) ~= nil, read = not body }
+end
+
+-- Hat der Link eigene Werte (Zufallsanhaengsel im 7. Feld oder Bonusnummern ab dem 13.)? Die kennt nur das Spiel.
+local function ownStats(link)
+	local n = 0
+	for field in ((link:match("item:([%-%d:]+)") or "") .. ":"):gmatch("([^:]*):") do
+		n = n + 1
+		if (n == 7 or n == 13) and (tonumber(field) or 0) ~= 0 then return true end
+		if n >= 13 then return false end
+	end
+	return false
+end
+
+-- Hiebtempo in Sekunden, wenn die Datenbank keins nennt: Fernkampf, Zweihand, Einhand.
+local function speedOf(info)
+	if info.speed and info.speed > 0 then return info.speed / 1000 end
+	return (RANGED_INV[info.inv] and 2.8) or (info.inv == 17 and 3.3) or 2.6
+end
+
+-- Die Werte eines Teils ohne Verzauberung plus die einer Verzauberung.
+local function withEnchant(info, ench)
+	if not (ench and ench.counts) then return info.base end
+	local out = {}
+	for k, v in pairs(info.base) do out[k] = v end
+	for k, v in pairs(ench.stats) do
+		if k == "wdmg" then k, v = "dps", v / speedOf(info) end
+		out[k] = (out[k] or 0) + v
+	end
+	return out
+end
+
 local waiting = false -- eine Antwort wartet auf Gegenstandsdaten: beim Eintreffen wird OnChanged gemeldet
 
 -- -> info | nil (kein Ausruestungsstueck), pending
--- info = { id, link, inv, req, quality, class, subclass, allow, unique, stats }
+-- info = { id, link, inv, req, quality, class, subclass, allow, unique, speed, base, ench, stats }
+-- base = Werte ohne Verzauberung, ench = enchantOf, stats = beides zusammen
 local function buildInfo(link)
 	local id = itemID(link)
 	if not id then return nil end
@@ -1704,8 +1876,9 @@ local function buildInfo(link)
 	local inv = (rec and rec.inv) or EQUIP_LOC[equipLoc or ""]
 	if not (inv and SLOTS_OF[inv]) then return nil end
 	local name, quality, minLevel = Client.ItemInfo(link)
-	if not (name or rec) then
-		-- noch nicht im Speicher: laden lassen und spaeter nochmal fragen
+	local ench = enchantOf(link)
+	if not name and (not rec or ownStats(link) or (ench and ench.read)) then
+		-- noch nicht im Speicher: laden lassen und spaeter nochmal fragen (die Datenbank kennt kein Anhaengsel)
 		Client.RequestLoad(id)
 		return nil, true
 	end
@@ -1721,13 +1894,15 @@ local function buildInfo(link)
 	elseif rec then
 		for k, v in pairs(rec.stats) do stats[k] = v end
 	end
-	return {
+	local info = {
 		id = id, link = link, inv = inv, quality = (rec and rec.quality) or quality,
 		req = minLevel or (rec and rec.req) or 0,
 		class = (rec and rec.class) or class, subclass = (rec and rec.subclass) or subclass,
 		allow = rec and tonumber(rec.allow) or 0, unique = rec and rec.unique or false,
-		stats = stats,
+		speed = rec and tonumber(rec.speed) or nil, base = rangedToo(stats), ench = ench,
 	}
+	info.stats = withEnchant(info, info.ench)
+	return info
 end
 
 local CACHE_CAP = 400
@@ -1845,8 +2020,8 @@ end
 local function currentSpec(class, classID, level)
 	local c = specCache
 	if c and c.class == class and (not c.pending or now() - c.at < 3) then return c.key end
-	local key, _, pending = detectSpec(class, classID, level)
-	specCache = { class = class, key = key, pending = pending, at = now() }
+	local key, read, pending = detectSpec(class, classID, level)
+	specCache = { class = class, key = key, read = read, pending = pending, at = now() }
 	return key
 end
 
@@ -1867,9 +2042,10 @@ local function schoolCap(w, top)
 	return wTop * top
 end
 
-local function scoreWith(info, w, asOffhand)
+-- stats: andere Werte als die eigenen (mit fremder Verzauberung, ein einzelner Wert fuer den Rechenweg).
+local function scoreWith(info, w, asOffhand, stats)
 	local s, school, top = 0, 0, 0
-	for k, v in pairs(info.stats) do
+	for k, v in pairs(stats or info.stats) do
 		if k == "dps" then
 			if RANGED_INV[info.inv] then
 				s = s + (w.rdps or 0) * v
@@ -1934,20 +2110,35 @@ local function usability(info, class, level)
 	return true, nil, minLevel
 end
 
--- Was gerade getragen wird: Link, Info und Wertung je Platz; pending, wenn ein getragenes Stueck noch laedt.
-local function wornState(w)
-	local link, info, score, pending = {}, {}, {}, false
+-- Was gerade getragen wird: Link und Info je Platz (false, wenn leer); pending, wenn ein getragenes Stueck noch laedt.
+local function wornItems()
+	local link, info, pending = {}, {}, false
 	for i = 1, #EQUIPPED_SLOTS do
 		local slot = EQUIPPED_SLOTS[i]
 		local l = Client.InventoryLink(slot)
 		local inf, pend
 		if l then inf, pend = itemInfo(l) end
 		if pend then pending = true end
-		link[slot] = l or false
-		info[slot] = inf or false
-		score[slot] = inf and scoreWith(inf, w, slot == OFF) or 0
+		link[slot], info[slot] = l or false, inf or false
 	end
-	return link, info, score, pending
+	return link, info, pending
+end
+
+-- Links alles Getragenen in einer Zeichenkette: aendert sie sich ohne Platzwechsel, wurde etwas verzaubert.
+local function wornMark()
+	local out = {}
+	for i = 1, #EQUIPPED_SLOTS do out[i] = Client.InventoryLink(EQUIPPED_SLOTS[i]) or "-" end
+	return table.concat(out, " ")
+end
+
+-- Gewichte und die Wertung des Getragenen damit -> { w, score = { [platz] = punkte } }
+local function setOf(w, eqInfo)
+	local score = {}
+	for i = 1, #EQUIPPED_SLOTS do
+		local slot = EQUIPPED_SLOTS[i]
+		score[slot] = eqInfo[slot] and scoreWith(eqInfo[slot], w, slot == OFF) or 0
+	end
+	return { w = w, score = score }
 end
 
 local function keepBest(t, link, s)
@@ -2000,11 +2191,104 @@ local function context()
 	return { class = class, classID = classID, level = level, spec = key, mode = mode, w = w, pick = pick }
 end
 
+-- Teile, die dieselben Verzauberungen nehmen: Robe wie Brust, die Einhandwaffen untereinander. Zielfernrohre passen nur auf
+-- Bogen, Gewehr und Armbrust, eine Waffenverzauberung auch auf eine Zweihandwaffe (umgekehrt nicht sicher).
+local ENCH_KIND = { [20] = 5, [13] = "hand", [21] = "hand", [22] = "hand", [17] = "both", [15] = "ranged", [25] = "ranged", [26] = "ranged" }
+local SCOPED = { [2] = true, [3] = true, [18] = true }
+
+-- Kann das neue Teil die Verzauberung des getragenen tragen?
+local function takes(worn, info)
+	local a, b = ENCH_KIND[worn.inv] or worn.inv, ENCH_KIND[info.inv] or info.inv
+	if a == "ranged" and b == "ranged" then return SCOPED[worn.subclass] and SCOPED[info.subclass] or false end
+	return a == b or (a == "hand" and b == "both")
+end
+
+-- Die Werte, mit denen das neue Teil auf dem Platz zaehlt: seine eigenen oder, wenn `plan` gilt und es mehr bringt, die mit der
+-- Verzauberung des Teils, das es ersetzt. -> Punkte, Werte, geliehen?
+local function planned(info, w, off, worn, plan)
+	local s = scoreWith(info, w, off)
+	if plan and worn and worn.ench and worn.ench.counts and takes(worn, info) then
+		local stats = withEnchant(info, worn.ench)
+		local t = scoreWith(info, w, off, stats)
+		if t > s then return t, stats, true end
+	end
+	return s, info.stats, false
+end
+
 -- Vergleich eines Gegenstands mit dem Getragenen, wie compare() in 0.4.5.2: Ringe und Schmuck ersetzen den
 -- schwaecheren (ein einzigartiger nur seine eigene Kopie), ein Zweihaender wiegt gegen Haupt- plus Nebenhand,
 -- ein Einhandstueck gegen einen getragenen Zweihaender mit dem besten passenden Stueck aus den Taschen,
 -- Beidhaendige probieren ein Einhandstueck auch in der Nebenhand.
--- -> { delta, old, empty, slot, equipped, minLevel } | nil (nicht tragbar, kein Ausruestungsstueck), pending
+-- st = { c = context(), link, info } (wornItems), set = setOf(...); plan: siehe planned; only: nur dieser Platz.
+-- -> { delta, old, new, pct, empty, slot, equipped } | nil
+local function measure(key, info, st, set, plan, only)
+	local c, w = st.c, set.w
+	local eqLink, eqInfo, eqScore = st.link, st.info, set.score
+	local inv = info.inv
+	local slots = SLOTS_OF[inv]
+	for i = 1, #slots do
+		local slot = slots[i]
+		local worn = eqLink[slot]
+		if worn and (worn == key or (key:match("^item:%d+$") and eqInfo[slot] and eqInfo[slot].id == info.id)) then
+			return { delta = 0, old = eqScore[slot], new = eqScore[slot], empty = false, slot = slot, equipped = true }
+		end
+	end
+	local best
+	local function option(slot, old, new, empty)
+		if only and slot ~= only then return end
+		local delta = new - old
+		if best == nil or delta > best.delta then
+			best = { delta = delta, old = old, new = new, empty = empty and true or false, slot = slot }
+		end
+	end
+	local function score(slot, off) return (planned(info, w, off, eqInfo[slot], plan)) end
+	if inv == 11 or inv == 12 then
+		local a, b = slots[1], slots[2]
+		local ia, ib = eqInfo[a], eqInfo[b]
+		if only then
+			option(only, eqScore[only], score(only, false), not eqLink[only])
+		elseif info.unique and ia and ia.id == info.id then
+			option(a, eqScore[a], score(a, false), false)
+		elseif info.unique and ib and ib.id == info.id then
+			option(b, eqScore[b], score(b, false), false)
+		else
+			-- der schwaechere geht; ein leerer Platz ist der schwaechste
+			local slot = (not eqLink[a] and a) or (not eqLink[b] and b) or (eqScore[b] < eqScore[a] and b or a)
+			option(slot, eqScore[slot], score(slot, false), not eqLink[slot])
+		end
+	elseif inv == 17 then
+		option(MAIN, eqScore[MAIN] + eqScore[OFF], score(MAIN, false), not eqLink[MAIN] and not eqLink[OFF])
+	elseif inv == 13 or inv == 21 or OFFHAND_INV[inv] then
+		local main = eqInfo[MAIN]
+		local twoHander = main and main.inv == 17
+		local dual = wantsDualWield(c.class, c.level, c.spec, c.mode)
+		if twoHander and not set.partners then
+			set.partners = { bagPartners(w, c.class, c.level, c.spec, c.mode) }
+		end
+		if inv == 13 or inv == 21 then
+			if twoHander then
+				option(MAIN, eqScore[MAIN], score(MAIN, false) + bagBest(set.partners[2], key), false)
+			else
+				option(MAIN, eqScore[MAIN], score(MAIN, false), not eqLink[MAIN])
+			end
+		end
+		if (OFFHAND_INV[inv] and (inv ~= 22 or dual)) or (inv == 13 and dual) then
+			if twoHander then
+				option(OFF, eqScore[MAIN], score(OFF, true) + bagBest(set.partners[1], key), false)
+			else
+				option(OFF, eqScore[OFF], score(OFF, true), not eqLink[OFF])
+			end
+		end
+	else
+		local slot = slots[1]
+		option(slot, eqScore[slot], score(slot, false), not eqLink[slot])
+	end
+	if best and best.old > 0 and not best.empty then best.pct = best.delta / best.old * 100 end
+	return best
+end
+
+-- Der Vergleich fuer die Schnittstelle: das Teil, wie es ist, gegen das Getragene, wie es ist.
+-- -> { delta, old, pct, empty, slot, equipped, minLevel } | nil (jetzt nicht tragbar, kein Ausruestungsstueck), pending
 local function compare(link)
 	local key = itemKey(link)
 	if not key then return nil end
@@ -2015,72 +2299,24 @@ local function compare(link)
 	if not info then return nil end
 	local usable, _, minLevel = usability(info, c.class, c.level)
 	if not usable then return nil end
-	local w = c.w
-	local eqLink, eqInfo, eqScore, eqPending = wornState(w)
-	if eqPending then return nil, true end
-	local inv = info.inv
-	local slots = SLOTS_OF[inv]
-	for i = 1, #slots do
-		local worn = eqLink[slots[i]]
-		if worn and (worn == key or (key:match("^item:%d+$") and eqInfo[slots[i]] and eqInfo[slots[i]].id == info.id)) then
-			return { delta = 0, old = eqScore[slots[i]], empty = false, slot = slots[i], equipped = true, minLevel = minLevel }
-		end
-	end
-	local best
-	local function option(slot, old, new, empty)
-		local delta = new - old
-		if best == nil or delta > best.delta then
-			best = { delta = delta, old = old, empty = empty and true or false, slot = slot, minLevel = minLevel }
-		end
-	end
-	local score = scoreWith(info, w, OFFHAND_INV[inv] or false)
-	if inv == 11 or inv == 12 then
-		local a, b = slots[1], slots[2]
-		local ia, ib = eqInfo[a], eqInfo[b]
-		if info.unique and ia and ia.id == info.id then
-			option(a, eqScore[a], score, false)
-		elseif info.unique and ib and ib.id == info.id then
-			option(b, eqScore[b], score, false)
-		else
-			-- der schwaechere geht; ein leerer Platz ist der schwaechste
-			local slot = (not eqLink[a] and a) or (not eqLink[b] and b) or (eqScore[b] < eqScore[a] and b or a)
-			option(slot, eqScore[slot], score, not eqLink[slot])
-		end
-	elseif inv == 17 then
-		option(MAIN, eqScore[MAIN] + eqScore[OFF], score, not eqLink[MAIN] and not eqLink[OFF])
-	elseif inv == 13 or inv == 21 or OFFHAND_INV[inv] then
-		local main = eqInfo[MAIN]
-		local twoHander = main and main.inv == 17
-		local bagMain, bagOff
-		if twoHander then bagMain, bagOff = bagPartners(w, c.class, c.level, c.spec, c.mode) end
-		if inv == 13 or inv == 21 then
-			if twoHander then
-				option(MAIN, eqScore[MAIN], score + bagBest(bagOff, link), false)
-			else
-				option(MAIN, eqScore[MAIN], score, not eqLink[MAIN])
-			end
-		end
-		if (OFFHAND_INV[inv] and (inv ~= 22 or wantsDualWield(c.class, c.level, c.spec, c.mode))) or (inv == 13 and wantsDualWield(c.class, c.level, c.spec, c.mode)) then
-			local asOffScore = OFFHAND_INV[inv] and score or scoreWith(info, w, true)
-			if twoHander then
-				option(OFF, eqScore[MAIN], asOffScore + bagBest(bagMain, link), false)
-			else
-				option(OFF, eqScore[OFF], asOffScore, not eqLink[OFF])
-			end
-		end
-	else
-		local slot = slots[1]
-		option(slot, eqScore[slot], score, not eqLink[slot])
-	end
-	if not best then return nil end
+	local st, wait = { c = c }, nil
+	st.link, st.info, wait = wornItems()
+	if wait then return nil, true end
+	local r = measure(key, info, st, setOf(c.w, st.info))
+	if not r then return nil end
+	r.minLevel = minLevel
 	-- Ein Gegenstand fuer eine hoehere Stufe laesst sich jetzt nicht tragen: kein Gewinn (Polestar rechnet "ab Stufe N" selbst).
-	if minLevel > c.level then return nil end
-	if best.old and best.old > 0 and not best.empty then best.pct = best.delta / best.old * 100 end
-	return best
+	if minLevel > c.level and not r.equipped then return nil end
+	return r
 end
 
--- Der kleinste Gewinn, der als einer gilt (Polestars FLB_GAIN): Gewinne stehen mit einer Nachkommastelle.
-local MIN_GAIN = 0.05
+-- Der kleinste Gewinn, der als einer gilt: in Punkten (Polestars FLB_GAIN, Gewinne stehen mit einer Nachkommastelle) und gegen
+-- ein getragenes Teil in Prozent. Die Gewichte haben zwei gueltige Stellen, darunter ist es kein Unterschied mehr.
+local MIN_GAIN, MIN_PCT = 0.05, 3
+
+local function isBetter(r)
+	return not r.equipped and r.delta >= MIN_GAIN and not (r.pct and r.pct < MIN_PCT)
+end
 
 ---------------------------------------------------------------------------
 -- Namen nach aussen: Polestar-Wertschluessel -> kurze Namen der Schnittstelle (Umkehr von NAMES in Polestars FLB.lua)
@@ -2212,21 +2448,117 @@ function API.GetGain(link)
 	end))
 end
 
--- Ob der Gegenstand einen Pfeil in der Tasche verdient: ein Gewinn von mindestens MIN_GAIN, bei getragenem Ersatz
--- dazu 1 % (Polestars Voreinstellung gear.minUpgrade).
+-- Ob der Gegenstand einen Pfeil in der Tasche verdient (isBetter).
 function API.IsUpgrade(link)
 	local ok, r = pcall(compare, link)
-	if not (ok and r) or r.equipped then return false end
-	if r.delta < MIN_GAIN then return false end
-	if r.pct and r.pct < 1 then return false end
-	return true
+	return ok and r and isBetter(r) or false
+end
+
+---------------------------------------------------------------------------
+-- Fuer das Ausruestungsfenster (priv.Bewertung; fehlt, wenn das echte ForeverLevelingBiS da ist)
+---------------------------------------------------------------------------
+
+local B = { MIN_PCT = MIN_PCT }
+priv.Bewertung = B
+
+-- Der Stand fuer viele Vergleiche hintereinander -> { c, link, info, main, alone, guessed } | nil, true solange etwas laedt.
+-- main = Gewichte der Talentlinie fuer Dungeons, alone = dieselbe Linie allein beim Questen (nil, wenn es sie nicht gibt),
+-- guessed: noch keine Talente gelesen, gerechnet wird mit der ueblichen Linie der Klasse.
+function B.State()
+	return unwrap(pcall(function()
+		local c = context()
+		if not c then return nil end
+		local st, wait = { c = c, guessed = not (specCache and specCache.read) }, nil
+		st.link, st.info, wait = wornItems()
+		if wait then
+			waiting = true
+			return nil, true
+		end
+		st.main = setOf(c.w, st.info)
+		local q = Gear.QUESTING_BANDS and Gear.QUESTING_BANDS[c.class]
+		if c.mode ~= "questing" and q and q[c.spec] then
+			st.alone = setOf((weightsFor(c.class, c.spec, c.level, "questing")), st.info)
+		end
+		return st
+	end))
+end
+
+-- Vergleich mit dem Stand. plan: Das Teil zaehlt, als truege es die Verzauberung des getragenen; ahead: so viele Stufen ueber der
+-- eigenen sind erlaubt; only: nur dieser Platz. -> { slot, delta, pct, old, new, empty, equipped, minLevel, better, effect } |
+-- nil (nicht tragbar), true solange es laedt. effect: Schmuck oder Relikt, von denen eins keine zaehlbaren Werte hat; es wirkt
+-- ueber einen Effekt (Benutzen, Chance), und der laesst sich nicht vergleichen.
+function B.Compare(st, link, plan, ahead, only)
+	return unwrap(pcall(function()
+		local key = itemKey(link)
+		if not (st and key) then return nil end
+		local info, pending = itemInfo(key)
+		if pending then return nil, true end
+		if not info then return nil end
+		local usable, _, minLevel = usability(info, st.c.class, st.c.level)
+		if not usable or minLevel > st.c.level + (ahead or 0) then return nil end
+		local r = measure(key, info, st, st.main, plan, only)
+		if not r then return nil end
+		r.minLevel, r.better = minLevel, isBetter(r)
+		r.effect = (info.inv == 12 or info.inv == 28) and not r.empty and not r.equipped and (r.old == 0 or r.new == 0)
+		return r
+	end))
+end
+
+-- Derselbe Vergleich mit den Gewichten fuers Questen allein -> Prozent | nil
+function B.Alone(st, link, plan, slot)
+	return unwrap(pcall(function()
+		local key = itemKey(link)
+		local info = st and st.alone and key and itemInfo(key)
+		local r = info and measure(key, info, st, st.alone, plan, slot)
+		return r and r.pct or nil
+	end))
+end
+
+-- Kennzeichen des Stands: ein anderer Wert heisst, dass am Getragenen, an einer Verzauberung oder an der Talentlinie etwas neu ist.
+function B.Mark()
+	local class, classID, level = player()
+	return wornMark() .. " " .. tostring(class and currentSpec(class, classID, level))
+end
+
+-- Der Rechenweg eines Teils auf seinem Platz -> { parts = { { key, value, points }, ... }, sum, ench, borrowed } | nil;
+-- groesster Beitrag zuerst. ench = Verzauberung, die mitzaehlt oder nicht zaehlen kann ({ id, counts }), borrowed: die des
+-- getragenen Teils (plan).
+function B.Explain(st, link, slot, plan)
+	return unwrap(pcall(function()
+		local key = itemKey(link)
+		local info = st and key and itemInfo(key)
+		if not info then return nil end
+		local w, off = st.main.w, slot == OFF
+		local worn = st.info[slot]
+		local sum, stats, borrowed = planned(info, w, off, worn, plan)
+		local out = { parts = {}, sum = sum, borrowed = borrowed, ench = borrowed and worn.ench or info.ench }
+		for k, v in pairs(stats) do
+			local points = scoreWith(info, w, off, { [k] = v })
+			if points >= MIN_GAIN then out.parts[#out.parts + 1] = { key = k, value = v, points = points } end
+		end
+		sort(out.parts, function(a, b)
+			if a.points ~= b.points then return a.points > b.points end
+			return a.key < b.key
+		end)
+		return out
+	end))
 end
 
 ---------------------------------------------------------------------------
 -- Ereignisse: Antworten verwerfen und OnChanged melden
 ---------------------------------------------------------------------------
 
+local lastMark
+
 local function onEvent(_, event)
+	if event == "UNIT_INVENTORY_CHANGED" then
+		-- kommt auch fuer Haltbarkeit und Munition; nur eine neue Verzauberung am selben Platz hat kein eigenes Ereignis
+		local mark = wornMark()
+		if mark == lastMark then return end
+		lastMark = mark
+		fire()
+		return
+	end
 	if event == "GET_ITEM_INFO_RECEIVED" then
 		-- nur melden, wenn eine Antwort auf Gegenstandsdaten wartete (sonst jagt jede Ladung eine Neuberechnung)
 		if not waiting then return end
@@ -2234,7 +2566,7 @@ local function onEvent(_, event)
 		fire()
 		return
 	end
-	if event ~= "PLAYER_EQUIPMENT_CHANGED" then specCache = nil end
+	if event == "PLAYER_EQUIPMENT_CHANGED" then lastMark = wornMark() else specCache = nil end
 	fire()
 end
 
@@ -2247,6 +2579,7 @@ if type(CreateFrame) == "function" then
 		}) do
 			pcall(frame.RegisterEvent, frame, ev)
 		end
+		pcall(frame.RegisterUnitEvent, frame, "UNIT_INVENTORY_CHANGED", "player")
 		pcall(frame.SetScript, frame, "OnEvent", onEvent)
 	end
 end
