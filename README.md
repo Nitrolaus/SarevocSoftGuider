@@ -54,7 +54,7 @@ danach umgeschaltet.
 ### Minimap-Knopf und Menü
 
 - **Knopf:** Am Rand der Minimap sitzt ein Knopf mit dem Symbol einer Landkarte. Mit der linken Maustaste ziehst du ihn am Rand entlang an eine andere Stelle; sie gilt für das ganze Konto. `/softguider minimap` blendet ihn aus und wieder ein.
-- **Menü:** Ein Klick öffnet es, ein zweiter Klick oder Esc schließt es. Es hat die Aktionen der Knopfleiste: Gebiet prüfen, Nächstes Gebiet, Abgeben, Flugmeister, Neu laden und Gebiet prüfen, die Spielweise (Automatik, Solo spielen, Gruppe, Dungeon), die Schnellsuche (Leveln, Ausrüstungs-Upgrade, Klassenquests, Gasthaus, Gruppenmitglied), die Haken "Knopfleiste anzeigen" und "Zeichen und Pings anzeigen" und die Einstellungen. Ist JuPolestar aktiv, steht dort nur ein Hinweis.
+- **Menü:** Ein Klick öffnet es, ein zweiter Klick oder Esc schließt es. Es hat die Aktionen der Knopfleiste: Gebiet prüfen, Nächstes Gebiet, Abgeben, Flugmeister, Neu laden und Gebiet prüfen, die Spielweise (Automatik, Solo spielen, Gruppe, Dungeon), die Schnellsuche (Leveln, Ausrüstungs-Upgrade, Klassenquests, Gasthaus, Gruppenmitglied), die Haken "Knopfleiste anzeigen", "Zeichen und Pings anzeigen" und "Kanalknöpfe am Chatfenster" und die Einstellungen. Ist JuPolestar aktiv, steht dort nur ein Hinweis.
 
 ### Zeichen und Pings
 
@@ -65,6 +65,15 @@ danach umgeschaltet.
 - **Verschieben:** Ist die Maus auf der Leiste, erscheint links ein kleiner Griff, an dem du sie ziehst, nur nicht im Kampf. Der Platz gilt für das ganze Konto.
 - **Einstellen:** Ein Rechtsklick auf den Griff öffnet ein kleines Fenster, auch im Kampf. Dort stellst du ein, wie transparent die Symbole der Leiste sind (0 bis 80 %) und ob das Zeichen groß über dem Gegner steht, und kommst zu allen Einstellungen.
 - **Ausschalten:** Der Haken "Zeichen und Pings anzeigen" im Menü am Minimap-Knopf und in den Einstellungen blendet sie aus und wieder ein.
+
+### Kanalknöpfe am Chatfenster
+
+- **Knöpfe:** Unter dem Eingabefeld des Chats stehen kleine Knöpfe: **/s** (Sagen), **/p** (Gruppe), **/ra** (Schlachtzug), **/g** (Gilde), **/w** (antwortet dem, der dich zuletzt angeflüstert hat) und einer für jeden deiner nummerierten Kanäle, etwa **/1** Allgemein und **/2** Handel. Jeder hat die Farbe seines Kanals.
+- **Klick:** Er stellt das Eingabefeld auf diesen Kanal und öffnet es, du schreibst sofort los. Schon getippter Text bleibt stehen. Voll gefärbt ist der Kanal, in den deine nächste Nachricht geht, auch wenn du ihn mit der Tastatur gewechselt hast.
+- **Blass:** So sieht aus, was gerade nicht geht, etwa /p ohne Gruppe. Unter der Maus steht, warum.
+- **Auswählen:** Ein Rechtsklick auf einen Knopf öffnet ein kleines Fenster. Dort hakst du an, welche Knöpfe du willst. **/y** zum Schreien und die Kanäle zur Verteidigung sind ab Werk aus. Darunter wählst du den Platz: unten links am Eingabefeld oder oben rechts neben den Reitern. Ist unten kein Platz, etwa wegen einer Aktionsleiste, stehen die Knöpfe von selbst oben.
+- **Im Bosskampf:** Das Spiel sperrt dort Nachrichten, an denen ein Addon mitgeschrieben hat. Die Knöpfe stellen deshalb nur den Kanal ein; das Feld öffnet dein Klick selbst, geschrieben und gesendet wird wie immer von dir. Bleibt das Feld einmal zu, steht am Knopf, dass du Enter drücken sollst.
+- **Ausschalten:** Der Haken "Kanalknöpfe am Chatfenster" im Menü am Minimap-Knopf und in den Einstellungen blendet sie aus und wieder ein.
 
 ### Spezialisierung automatisch
 
@@ -125,7 +134,7 @@ Die meisten Zeilen gibt es je Spielweise einzeln, in drei Spalten **Solo**, **Gr
 | Polestar | Profil je Spielweise; was Polestar mit Gruppenquests und abgebrochenen Quests tut |
 
 Je Charakter: die Knopfzeile (automatisch oder von Hand gewählt). Für alle gemeinsam: Dungeon-Vorquests im Gebiet zeigen, Reiter automatisch schließen (fertige Guides, höchstens zwei Reiter, Gebietswechsel), dabei die Levelroute behalten, doppelte Reiter beim
-Einloggen schließen, Merkliste, Questie-Fokus, Knopfleiste anzeigen, Zeichen und Pings anzeigen und wie viele Meldungen im Chat erscheinen.
+Einloggen schließen, Merkliste, Questie-Fokus, Knopfleiste anzeigen, Zeichen und Pings anzeigen, Kanalknöpfe am Chatfenster und wie viele Meldungen im Chat erscheinen.
 
 ## Voraussetzungen
 

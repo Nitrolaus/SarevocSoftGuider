@@ -2,7 +2,7 @@
 ## Title: Sarevoc's PoleStar SoftGuider
 ## Notes: Sanfte Führung für Polestar: Gebiete, Quests, Dungeons, Suchfeld, Knopfzeile und Bestand je Charakter.
 ## Author: Sarevoc
-## Version: 1.35.1
+## Version: 1.36.0
 ## Dependencies: Polestar
 ## OptionalDeps: Questie, TnnysMobLoot
 ## SavedVariables: SarevocSoftGuiderDB
@@ -14,4 +14,5 @@ Bewertung.lua
 Ausruestung.lua
 SarevocSoftGuider.lua
 Zeichen.lua
+Chat.lua
 SarevocSoftGuider_Minimap.lua

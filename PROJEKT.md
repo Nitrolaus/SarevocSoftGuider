@@ -19,6 +19,8 @@ die einzige Fassung, für alle und auch für den Autor. Die frühere private Fas
   ändert.
 - Gesicherte Knöpfe (`Zeichen.lua`) hängen nur an `UIParent`, nie an den Fenstern des SoftGuiders oder an Polestar: Der Client sperrt sonst
   auch diese Fenster im Kampf. Was addonseitig gesperrt ist (Zeichen, Pings), löst immer ein eigener Klick aus.
+- Das Eingabefeld des Chats öffnet nur der Klick oder die Taste des Spielers. `Chat.lua` setzt dort nur Attribute und ruft nie `OpenChat`,
+  `SetFocus` oder `SetText` auf: Der Client sperrt sonst im Bosskampf die Nachrichten, und das wirkt bis zum Neuladen nach.
 - Gespeichert wird nur in den eigenen SavedVariables `SarevocSoftGuiderDB` (Konto) und
   `SarevocSoftGuiderCharDB` (Charakter).
 - Läuft das frühere private Addon `JuPolestar` noch mit, bleibt der SoftGuider aus (`originalActive`). Die Wache bleibt, damit beide nie zugleich Polestars Profile schalten; wer vom alten Addon kommt, schaltet es ab.
@@ -35,7 +37,9 @@ Entfernungen in Metern (Polestar, TomTom, OpenMap); Dungeon-Vorquests (Knopf, Ha
 
 Eigene Leiste für die acht Zielmarkierungen und die vier Pings (ab 1.33.0, `Zeichen.lua`): nur die Symbole des Spiels, gesicherte Knöpfe, frei verschiebbar, Platz in `SarevocSoftGuiderDB.zeichen`, Schalter `settings.markBar`. Ein Rechtsklick auf den Griff öffnet ein kleines Fenster mit der Transparenz der Symbole (ab 1.34.0, `zeichen.fade`, 0 bis 80 %). Ein gesetztes Zeichen steht groß über dem Gegner statt klein an seinem Lebensbalken (ab 1.35.0, `Z.lift`, aus mit `zeichen.head = false`); versetzt wird nur das Bild, an den Namensplaketten des Spiels ändert sich sonst nichts. Zeigt das Spiel den Namen, hängt es über Name und Zauberzeile, sonst am Lebensbalken (ab 1.35.1, `Z.row`): Ein leeres Namensfeld hat keine Fläche und trägt nichts. Pings zeichnet das Spiel in seiner gesicherten Umgebung (`Blizzard_PingUI`); ein Addon kann sie weder versetzen noch bemerken.
 
-Im Spiel noch nicht geprüft: Fenster am Griff der Zeichenleiste und Transparenz der Symbole (benutzt, aber nicht einzeln abgenommen); Ping ohne Ziel in der Leiste für Zeichen und Pings (die Leiste selbst ist seit 24.12.2026 abgenommen, das Zeichen über dem Gegner seit 25.12.2026); Ausrüstungstabelle, Rüstungsfigur im Knopf (Lesen der DurabilityFrame-Teile) und Hintergrundrechnung; Breite der Einstellungsseite und der Auswahlfelder, `C_QuestLog.IsUnitOnQuest`
+Kanalknöpfe am Chatfenster (ab 1.36.0, `Chat.lua`): je Kanal ein Knopf in dessen Farbe (/s, /p, /ra, /g, /w, wahlweise /y, dazu die nummerierten Kanäle), unten links am Eingabefeld oder oben rechts neben den Reitern, Schalter `settings.chanBar`, Platz und Auswahl in `SarevocSoftGuiderDB.kanal` (je Knopf nur die Abweichung von ab Werk). Der Linksklick fällt durch den Knopf auf das Eingabefeld, dessen Klickfläche solange bis dorthin reicht (`K.reach`); ist das Feld verborgen (Chatstil "Klassisch"), liegt der Klick außerhalb des Kampfes auf dem Tastenbefehl "Chat öffnen". Ob der erste Weg im Spiel zum Ziel führt, merkt sich `kanal.hit` oder `kanal.miss`; nach einem Fehlschlag nimmt der Knopf den zweiten.
+
+Im Spiel noch nicht geprüft: Kanalknöpfe am Chatfenster (Klick durch den Knopf auf das Eingabefeld, beide Plätze, Nachrichten im Bosskampf; geprüft im Nachbau mit dem echten Chatcode des Clients); Fenster am Griff der Zeichenleiste und Transparenz der Symbole (benutzt, aber nicht einzeln abgenommen); Ping ohne Ziel in der Leiste für Zeichen und Pings (die Leiste selbst ist seit 24.12.2026 abgenommen, das Zeichen über dem Gegner seit 25.12.2026); Ausrüstungstabelle, Rüstungsfigur im Knopf (Lesen der DurabilityFrame-Teile) und Hintergrundrechnung; Breite der Einstellungsseite und der Auswahlfelder, `C_QuestLog.IsUnitOnQuest`
 auf dem Forever-Client; Knopfzeile (Aufbau, Zahl der Plätze, Auswahl je Charakter), Fundpunkt-Markierungen auf der Karte, Bankmerker (Abruf und Bestandszeilen), Gruppen-Knopf (Reise zum Mitglied, Liste), Jäger-Knöpfe (Munition, Tierfutter, Zähmen); Minimap-Knopf und Menü (Lage am Rand rund und eckig, Ziehen, Haken, Aufklapprichtung; Ladetest und Mock-Test laufen, im Spiel nicht gesehen).
 
 ## Offen
@@ -47,7 +51,7 @@ auf dem Forever-Client; Knopfzeile (Aufbau, Zahl der Plätze, Auswahl je Charakt
 - Änderungen entstehen hier; eine private Fassung gibt es nicht mehr.
 - Vor jeder Fassung: Lua-Syntax prüfen, `tools\codemap-pruefen.ps1 -Projekt .` laufen lassen, Fassung in
   `SarevocSoftGuider.toc` und `CHANGELOG.md` nachziehen.
-- Paket mit `tools\paket.ps1`: ZIP mit dem Ordner `SarevocSoftGuider` (TOC, Lua, MobData.lua, Beute.lua, Bewertung.lua, Ausruestung.lua, Zeichen.lua, SarevocSoftGuider_Minimap.lua, LICENSE, THIRD-PARTY-NOTICES.md, README.md), als
+- Paket mit `tools\paket.ps1`: ZIP mit dem Ordner `SarevocSoftGuider` (TOC, Lua, MobData.lua, Beute.lua, Bewertung.lua, Ausruestung.lua, Zeichen.lua, Chat.lua, SarevocSoftGuider_Minimap.lua, LICENSE, THIRD-PARTY-NOTICES.md, README.md), als
   Release-Anhang auf GitHub. Der Anhang heißt in jedem Release `SarevocSoftGuider.zip`, ohne Fassung: Der
   Download-Link oben im README zeigt auf `releases/latest/download/SarevocSoftGuider.zip` und findet ihn nur
   unter diesem Namen.

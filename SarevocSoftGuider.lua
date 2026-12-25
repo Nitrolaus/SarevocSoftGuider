@@ -58,7 +58,7 @@ local DEFAULTS = {
 			profile = "Gilde", psGroup = "do", psLost = "skip" },
 	},
 	closeTabs = true, keepRoute = false, tidyLogin = true, rememberDropped = true, rememberRepeat = true,
-	questieFocus = true, showBar = true, markBar = true, chat = "important", prequestZone = true, specAuto = true,
+	questieFocus = true, showBar = true, markBar = true, chanBar = true, chat = "important", prequestZone = true, specAuto = true,
 }
 
 local function acct()
@@ -8970,6 +8970,7 @@ local function settingsChanged()
 	refreshBar()
 	Find.iconsRefresh()
 	if Find.Menu.marksRefresh then Find.Menu.marksRefresh() end -- Zeichen.lua
+	if Find.Menu.chanRefresh then Find.Menu.chanRefresh() end -- Chat.lua
 end
 
 -- Ein Polestar-Wert einer Spalte wurde geaendert: Merkzeichen ihres Profils loeschen, bei aktivem Profil gleich setzen.
@@ -9050,6 +9051,9 @@ local GENERAL = {
 		tip = "Zeigt die Knopfleiste unter dem Polestar-Fenster (samt Neu-laden-Knopf).", rec = "an" },
 	{ key = "markBar", label = "Zeichen und Pings anzeigen",
 		tip = "Zeigt eine eigene Leiste mit den acht Zielmarkierungen und den vier Pings, nur die Symbole ohne Hintergrund. Zum Verschieben erscheint links ein Griff, sobald die Maus auf der Leiste ist; ein Rechtsklick darauf öffnet ihre Einstellungen. Gesetzte Zeichen stehen groß über dem Gegner.", rec = "an" },
+	{ key = "chanBar", label = "Kanalknöpfe am Chatfenster",
+		tip = "Zeigt am Chatfenster kleine Knöpfe für Sagen, Gruppe, Schlachtzug, Gilde, Flüstern und deine nummerierten Kanäle, jeden in der Farbe seines Kanals. Ein Klick stellt das Eingabefeld um und öffnet es. Mit Rechtsklick auf einen Knopf wählst du aus, welche da sind und ob sie unten links oder oben rechts stehen.",
+		rec = "an" },
 	{ key = "prequestZone", label = "Dungeon-Vorquests im Gebiet zeigen",
 		tip = "Der Gebiet-Reiter nimmt offene Vorquests für Dungeons deiner Stufe mit, deren Geber hier steht - auch über der üblichen Stufengrenze. Erledigt markierte Dungeons zählen nicht.",
 		rec = "an" },
@@ -9246,10 +9250,11 @@ local function buildSettings()
 	y = y - 8
 	label("Allgemein", 8, y, 260, "GameFontNormal")
 	y = y - 24
+	local half = math.ceil(#GENERAL / 2)
 	for i, g in ipairs(GENERAL) do
-		local right = i > 5
+		local right = i > half
 		local x = right and 350 or 8
-		local gy = y - ((right and i - 6 or i - 1) * ROWH)
+		local gy = y - ((right and i - half - 1 or i - 1) * ROWH)
 		local tip = { title = g.label, text = g.tip, rec = g.rec }
 		local hit = hitFrame(x, gy, 330, tip)
 		label(g.label, x + 28, gy - 8, 295)
@@ -9258,7 +9263,7 @@ local function buildSettings()
 			settingsChanged()
 		end, tip)
 	end
-	y = y - 5 * ROWH
+	y = y - half * ROWH
 	local chatTip = CHAT_TIP
 	hitFrame(0, y, 690, chatTip)
 	label("Chatmeldungen", 8, y - 8, 260)
@@ -9813,10 +9818,9 @@ setup:SetScript("OnEvent", function(_, event, name)
 	end
 end)
 
--- Ausfuhr fuer Zeichen.lua (haengt marksRefresh an) und SarevocSoftGuider_Minimap.lua (Knopf am Minimap-Rand mit
--- Menue): eine Tabelle im Addon-Namespace, kein
--- neues Top-Level-local (die Hauptfunktion ist nahe an der 200-local-Grenze). Die Funktionen tun, was die Knoepfe der
--- Knopfleiste tun; die Minimap-Datei haengt toggleButton an.
+-- Ausfuhr fuer Zeichen.lua (haengt marksRefresh an), Chat.lua (haengt chanRefresh an) und SarevocSoftGuider_Minimap.lua
+-- (Knopf am Minimap-Rand mit Menue; haengt toggleButton an): eine Tabelle im Addon-Namespace, kein neues Top-Level-local,
+-- weil die Hauptfunktion nahe an der 200-local-Grenze ist. Die Funktionen tun, was die Knoepfe der Knopfleiste tun.
 Find.Menu = {
 	originalActive = originalActive,
 	checkZone = checkZone,
@@ -9841,6 +9845,8 @@ Find.Menu = {
 	toggleBar = function() S().showBar = not S().showBar; settingsChanged() end,
 	showMarks = function() return S().markBar and true or false end, -- Leiste fuer Zeichen und Pings (Zeichen.lua)
 	toggleMarks = function() S().markBar = not S().markBar; settingsChanged() end,
+	showChan = function() return S().chanBar and true or false end, -- Kanalknoepfe am Chatfenster (Chat.lua)
+	toggleChan = function() S().chanBar = not S().chanBar; settingsChanged() end,
 }
 if select(2, ...) then select(2, ...).Menu = Find.Menu end
 

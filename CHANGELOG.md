@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.36.0 - 2026-12-25
+- Neu: Kanalknöpfe am Chatfenster. Unter dem Eingabefeld stehen kleine Knöpfe für Sagen, Gruppe, Schlachtzug, Gilde, Flüstern und deine nummerierten Kanäle, jeder in der Farbe seines Kanals. Ein Klick stellt den Kanal ein und öffnet das Eingabefeld. Schon getippter Text bleibt stehen.
+- Voll gefärbt ist der Kanal, in den deine nächste Nachricht geht, auch wenn du ihn mit der Tastatur wechselst. Was gerade nicht geht, etwa /p ohne Gruppe, ist blass und nennt unter der Maus den Grund. /w antwortet dem, der dich zuletzt angeflüstert hat.
+- Rechtsklick auf einen Knopf: Dort wählst du aus, welche Knöpfe da sind (auch /y zum Schreien), und wo sie stehen: unten links am Eingabefeld oder oben rechts neben den Reitern. Ist unten kein Platz, stehen sie von selbst oben.
+- Einstellungen und Menü am Minimap-Knopf: Der Haken "Kanalknöpfe am Chatfenster" schaltet sie aus und wieder ein. Ab Werk sind sie an.
+- Technik: neue Datei `Chat.lua` (Tabelle `ns.Menu.kanal`, Rahmen `SarevocSoftGuiderKanaele`). Im Bosskampf sperrt der Client Nachrichten, an denen ein Addon beteiligt war. Deshalb öffnet das Addon das Eingabefeld nie selbst und schreibt keinen Text hinein, es setzt nur die Attribute für Kanal und Empfänger. Der Linksklick fällt durch den Knopf hindurch auf das Eingabefeld, dessen Klickfläche solange bis zum Knopf reicht. Im Chatstil "Klassisch" ist das Feld verborgen; dort liegt der Klick auf dem Tastenbefehl "Chat öffnen", nur außerhalb des Kampfes. Geprüft ist das im Nachbau mit dem echten Chatcode des Clients, noch nicht in einem Bosskampf. Neu gespeichert werden `settings.chanBar` sowie Platz und Auswahl in `SarevocSoftGuiderDB.kanal`.
+- Update: Es kommt eine neue Datei dazu. Beende WoW einmal ganz und starte es neu, ein /reload reicht nicht.
+
 ## 1.35.1 - 2026-12-24
 - Zeichen am Gegner: Über Gegnern, deren Namen das Spiel gerade nicht anzeigt, konnte das Zeichen fehlen, etwa über gelben, die nicht dein Ziel sind. Jetzt steht es auch dort, auf derselben Höhe.
 - Nach einem /reload mitten im Kampf stehen die Zeichen sofort über den Gegnern, nicht erst nach dem Kampf.
