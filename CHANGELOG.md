@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.38.4 - 2026-12-26
+- Beute: Der Doppelklick auf einen Gegner darf jetzt langsamer sein. Zwischen den zwei Klicks dürfen 0,7 Sekunden liegen, bisher waren es 0,4. Wer gemütlicher klickte, bekam oft kein Fenster.
+- Beute: Auch Klicks auf den Lebensbalken über dem Gegner zählen jetzt, genau wie Klicks auf die Figur.
+- Beute: Das Fenster kommt, sobald du die Taste beim zweiten Klick loslässt. Hältst du sie länger als 0,35 Sekunden, etwa um die Kamera zu drehen, zählt das nicht als Klick. So geht trotz der längeren Zeit beim Drehen kein Fenster auf.
+- Beute: In Dungeons gilt dasselbe. Dort müssen beide Klicks wie bisher an derselben Stelle liegen.
+- Technik: `B.WINDOW` steht auf 0,7. Neu sind `B.HOLD`, `B.second`, `B.mouseUp` (Ereignis `GLOBAL_MOUSE_UP`) und `B.onWorld` (Lebensbalken über `C_NamePlate.GetNamePlateForUnit`). Meldet das Spiel das Loslassen nicht, öffnet der zweite Druck wie bisher. Geprüft im Nachbau, im Spiel noch nicht.
+- Update: Von 1.38.0 oder neuer aus reicht ein /reload. Von einer älteren Fassung aus beendest du WoW einmal ganz und startest es neu.
+
 ## 1.38.3 - 2026-12-26
 - Beute: Neue Daten aus Forever, Stand 25.12.2026 (aus Tnny's Mob Loot 1.13.0). 45 Gegner sind dazugekommen. Bei 143 Gegnern stehen jetzt gemessene statt geschätzter Chancen, bisher waren es 128. Neu gemessen ist auch die Schildkröte Oasis Snapjaw im Brachland.
 - Das gilt für alle, die Tnny's Mob Loot nicht installiert haben. Mit dem Addon kommen die Daten aus dessen eigenem Update.

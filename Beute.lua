@@ -2,8 +2,8 @@
 -- des Kampfes) zeigt in einem eigenen deutschen Fenster, was er fallen lassen kann.
 --
 -- Geteilt ueber den privaten Namensraum des Addons (priv.Beute), keine Globals ausser dem Fenster. Vier Teile:
---   1. Logik ohne Client: npcId (Kennung aus der GUID), parse, build (Zeilen aus einem Eintrag der Mobdaten), click
---      (Doppelklick-Zeitfenster, Kampfsperre und eine Sekunde Sperre nach dem Kampf).
+--   1. Logik ohne Client: npcId (Kennung aus der GUID), parse, build (Zeilen aus einem Eintrag der Mobdaten), click und
+--      second (Doppelklick-Zeitfenster, Kampfsperre und eine Sekunde Sperre nach dem Kampf).
 --   2. Das Fenster (BackdropTemplate, Tabelle mit Spaltenkoepfen, Filtern und Suche): gepoolte Zeilen im ScrollFrame, Tooltip,
 --      Nachladen unbekannter Gegenstaende.
 --   3. Dungeon: Dort verbirgt der Client Kennung und Namen der Gegner; die Beute aller Gegner des Dungeons entsteht als Text,
@@ -18,7 +18,8 @@ if type(priv) ~= "table" then priv = {} end
 local B = {}
 priv.Beute = B
 
-B.WINDOW = 0.4 -- Sekunden zwischen zwei Linksklicks auf denselben Gegner
+B.WINDOW = 0.7 -- Sekunden zwischen zwei Linksklicks auf denselben Gegner, von Druck zu Druck
+B.HOLD = 0.35 -- laenger gehalten ist kein Klick: Dann wird mit der linken Taste die Kamera gedreht
 B.AFTER_FIGHT = 1 -- Sekunden nach dem Kampf, in denen der Doppelklick noch gesperrt bleibt (B.fightEnd setzt PLAYER_REGEN_ENABLED)
 B.MIN_KILLS = 20 -- Forever-Raten gelten ab so vielen Kills (wie bei der Gold-Suche)
 B.NAME = "SarevocSoftGuiderBeute"
@@ -318,15 +319,21 @@ function B.blocked(now)
 	return B.fightEnd ~= nil and now - B.fightEnd < B.AFTER_FIGHT
 end
 
+-- Der zweite Druck sitzt. Geoeffnet wird erst beim Loslassen (B.mouseUp): Wer die Taste haelt, dreht die Kamera und will kein
+-- Fenster. Hat der Client schon das erste Loslassen nicht gemeldet, wartet hier niemand darauf, dann oeffnet der Druck.
+function B.second(last, now, open)
+	if last.up then B.wait = { t = now, open = open } else open() end
+	return true
+end
+
 -- Ein Linksklick auf eine Einheit: guid (oder nil), now in Sekunden, name (Name der Einheit im Client). Gibt true zurueck, wenn
--- dieser Klick der zweite war und das Fenster geoeffnet wurde. Im Kampf und bei Nicht-Gegnern wird nichts gemerkt.
+-- dieser Klick der zweite war (B.second). Im Kampf und bei Nicht-Gegnern wird nichts gemerkt.
 function B.click(guid, now, name)
 	local last = B.last
 	B.last = nil
 	if B.blocked(now) or not B.npcId(guid) then return false end
 	if last and last.guid == guid and now - last.t <= B.WINDOW then
-		B.show(B.npcId(guid), name)
-		return true
+		return B.second(last, now, function() B.show(B.npcId(guid), name) end)
 	end
 	B.last = { guid = guid, t = now }
 	return false
@@ -339,8 +346,7 @@ function B.clickHidden(now, name, x, y)
 	B.last = nil
 	if B.blocked(now) then return false end
 	if last and last.x and now - last.t <= B.WINDOW and math.abs(x - last.x) <= B.DRIFT and math.abs(y - last.y) <= B.DRIFT then
-		B.showHidden(name)
-		return true
+		return B.second(last, now, function() B.showHidden(name) end)
 	end
 	B.last = { x = x, y = y, t = now }
 	return false
@@ -1470,9 +1476,24 @@ end
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Ereignisse
 
--- Linksklick: nur auf die Spielwelt (Mausfokus WorldFrame, nicht auf Oberflaeche), Einheit unter der Maus.
+-- Der Lebensbalken ueber dem Gegner gehoert zu ihm: Der Client nimmt dort den Klick an und waehlt den Gegner aus wie bei einem
+-- Klick auf die Figur. Der Mausfokus kann dann der Rahmen des Balkens sein statt der Spielwelt.
+local function onPlate(focus)
+	local plate = C_NamePlate.GetNamePlateForUnit("mouseover")
+	if not plate then return false end
+	return focus == plate or (not focus:IsForbidden() and focus:GetParent() == plate)
+end
+
+function B.onWorld(focus)
+	if not focus or focus == WorldFrame then return true end
+	local ok, yes = pcall(onPlate, focus)
+	return ok and yes
+end
+
+-- Linksklick: nur auf die Spielwelt samt Lebensbalken (nicht auf Oberflaeche), Einheit unter der Maus.
 function B.mouseDown(button)
 	if button ~= "LeftButton" then return end
+	B.wait = nil
 	local focus
 	if GetMouseFoci then
 		local t = GetMouseFoci()
@@ -1480,7 +1501,7 @@ function B.mouseDown(button)
 	elseif GetMouseFocus then
 		focus = GetMouseFocus()
 	end
-	if focus and focus ~= WorldFrame then B.last = nil; return end
+	if not B.onWorld(focus) then B.last = nil; return end
 	if B.yes(UnitIsFriend and UnitIsFriend("player", "mouseover")) then B.last = nil; return end -- Freundliche (Haendler, Wachen) nicht
 	local guid = UnitGUID and UnitGUID("mouseover")
 	local name
@@ -1494,12 +1515,25 @@ function B.mouseDown(button)
 	B.click(guid, GetTime(), name)
 end
 
+-- Linke Taste losgelassen: Kurz gedrueckt war es ein Klick, sonst wurde die Kamera gedreht, und der Druck zaehlt nicht.
+function B.mouseUp(button)
+	if button ~= "LeftButton" then return end
+	local now, wait, last = GetTime(), B.wait, B.last
+	B.wait = nil
+	if wait then
+		if now - wait.t <= B.HOLD and not B.blocked(now) then wait.open() end
+	elseif last then
+		last.up = true
+		if now - last.t > B.HOLD then B.last = nil end
+	end
+end
+
 -- getData: Find.mobData. Gibt false zurueck, wenn der Betrachter aus bleibt (volles Addon da, oder schon angemeldet).
 function B.init(getData)
 	if TnnysMobLoot_Starter ~= nil or B.ev then return false end
 	B.getData = getData
-	local function click(button)
-		local ok, err = pcall(B.mouseDown, button)
+	local function mouse(fn, button)
+		local ok, err = pcall(fn, button)
 		if not ok and err ~= B.lastError then B.fail(err) end -- denselben Fehler nur einmal melden
 	end
 	local ev = CreateFrame("Frame")
@@ -1508,14 +1542,16 @@ function B.init(getData)
 	ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 	ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 	local okMouse = pcall(ev.RegisterEvent, ev, "GLOBAL_MOUSE_DOWN")
+	pcall(ev.RegisterEvent, ev, "GLOBAL_MOUSE_UP") -- gaebe es das nicht, oeffnet der zweite Druck selbst (B.second)
 	ev:SetScript("OnEvent", function(_, event, ...)
 		if event == "PLAYER_REGEN_DISABLED" then B.hide()
 		elseif event == "PLAYER_REGEN_ENABLED" then B.fightEnd = GetTime()
 		elseif event == "PLAYER_ENTERING_WORLD" then C_Timer.After(4, function() pcall(B.prepare) end)
-		elseif event == "GLOBAL_MOUSE_DOWN" then click(...) end
+		elseif event == "GLOBAL_MOUSE_DOWN" then mouse(B.mouseDown, ...)
+		elseif event == "GLOBAL_MOUSE_UP" then mouse(B.mouseUp, ...) end
 	end)
 	if not okMouse and WorldFrame and WorldFrame.HookScript then
-		WorldFrame:HookScript("OnMouseDown", function(_, button) click(button) end)
+		WorldFrame:HookScript("OnMouseDown", function(_, button) mouse(B.mouseDown, button) end)
 	end
 	return true
 end
