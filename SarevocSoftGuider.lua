@@ -5960,7 +5960,8 @@ function Find.ausrEnchant(slot, link)
 			end
 		end
 	end
-	local text = A.enchantFromLines(lines, enchType, A.enchantId(link))
+	local id = A.enchantId(link)
+	local text = A.enchantFromLines(lines, enchType, id)
 	local kind
 	if slot == 17 or slot == 18 then
 		local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
@@ -5971,17 +5972,21 @@ function Find.ausrEnchant(slot, link)
 			elseif slot == 18 and classID == 2 and (subID == 2 or subID == 3 or subID == 18) then kind = "scope" end
 		end
 	end
-	return text, A.enchantState(slot, text, kind), kind
+	return text, A.enchantState(slot, text, kind, id), kind
 end
 
--- Getragene Teile: { [Platz] = { link, name, ench, enchState, kit, kind, is2H } }.
+-- Getragene Teile: { [Platz] = { link, name, ench, enchState, kit, kind, is2H } }. name gibt es nur, solange das Spiel das Teil
+-- noch laedt (etwa kurz nach dem Einloggen): Dann steht im Verweis kein Name ("[]") und im Tooltip keine Verzauberung.
 function Find.ausrEquipped()
 	local eq = {}
 	for _, s in ipairs(Find.A.SLOTS) do
 		local ok, link = pcall(GetInventoryItemLink, "player", s[1])
 		if ok and link then
-			local okI, name = pcall(GetItemInfo, link)
-			local e = { link = link, name = (okI and name) or link }
+			local e = { link = link }
+			if link:find("|h%[%s*%]|h") then
+				local okI, name = pcall(GetItemInfo, link)
+				e.name = "[" .. (okI and name or Find.itemName(tonumber(link:match("item:(%d+)")))) .. "]"
+			end
 			local okE, text, state, kind = pcall(Find.ausrEnchant, s[1], link)
 			if okE then e.ench, e.enchState, e.kind = text, state, kind end
 			e.kit = Find.A.isKit(s[1], Find.A.enchantId(link), e.ench)
@@ -6294,7 +6299,7 @@ function Find.ausrStep()
 	if nxt then
 		st.rows, st.pending, st.noGear, st.bankSeen = nxt.rows, nxt.pending, nxt.noGear, nxt.bankSeen
 		st.lit, st.labels = Find.A.lit(nxt.rows), Find.A.litLabels(nxt.rows)
-		st.stamp = GetTime()
+		st.stamp, st.tries = GetTime(), nil
 		-- Laedt Polestar noch Gegenstandsdaten, kommt in 30 Sekunden ein neuer Versuch (hoechstens dreimal).
 		if nxt.pending and st.retries < 3 then
 			st.retries = st.retries + 1
@@ -6454,18 +6459,24 @@ function Find.ausrEnchShow(cell, text, label, miss)
 end
 
 -- Zeile der Tabelle: nur Text und Verweise. Je Zelle zwei Zeilen (1, 2), dazu Verweis und die Angaben fuer den Rechenweg
--- (eqCalc, owCalc, rwCalc, siehe Find.ausrCalc); rw zusaetzlich Gewinn.
+-- (eqCalc, owCalc, rwCalc, siehe Find.ausrCalc); rw zusaetzlich Gewinn. wait: Das Spiel laedt eines der Teile noch, solange steht
+-- Polestars Name da (siehe Find.ausrAwait).
 function Find.ausrCells(row, level, bagKits)
 	local A = Find.A
 	local grey = "|cff808080"
 	local c = { eq1 = grey .. "leer|r", eq2 = "", ow1 = grey .. "-|r", ow2 = "", rw1 = grey .. "-|r", rw2 = "", gain = "" }
 	local e = row.equipped
 	local ench = e and e.ench
+	local function loaded(item)
+		local okN, name = pcall(GetItemInfo, item)
+		if not (okN and name) then c.wait = true; return nil end
+		return name
+	end
 	if e then
-		c.eq1, c.eqLink = e.link, e.link
+		c.eq1, c.eqLink, c.wait = e.name or e.link, e.link, e.name and true or nil
 		c.eqCalc = { link = e.link, slot = row.slot, ench = ench, worn = true }
-		if e.ench then
-			c.eqEnch = e.ench -- golden und fett ueber Find.ausrEnchShow, nicht in eq2
+		if e.ench or e.enchState == "ench" then
+			c.eqEnch = e.ench or "ja" -- golden und fett ueber Find.ausrEnchShow, nicht in eq2; "ja", solange ihr Text fehlt
 			c.eqLabel = A.enchantLabel(e.kit)
 		else
 			c.eqMiss = A.missing(row.slot, e, SarevocSoftGuiderCharDB and SarevocSoftGuiderCharDB.recipeNames or {}, bagKits or {})
@@ -6476,17 +6487,18 @@ function Find.ausrCells(row, level, bagKits)
 	local o, r = row.owned or row.other, row.reward
 	if o then
 		local link = o.link or "item:" .. o.id
+		local name = loaded(link)
 		c.owLink, c.ow2 = link, A.ownLine(o)
 		c.owCalc = { link = link, slot = row.slot, ench = ench, plan = (o.needs or o.req) and true or false }
 		if o == row.owned then
 			c.ow1 = Find.itemText(link, Find.itemName(o.id))
 		else
 			-- nicht besser: grau, damit man sieht, dass es verglichen wurde
-			local okN, name = pcall(GetItemInfo, link)
-			c.ow1, c.ow2 = grey .. "[" .. tostring(okN and name or Find.itemName(o.id)) .. "]|r", grey .. c.ow2 .. "|r"
+			c.ow1, c.ow2 = grey .. "[" .. tostring(name or Find.itemName(o.id)) .. "]|r", grey .. c.ow2 .. "|r"
 		end
 	end
 	if r then
+		loaded(r.item)
 		c.rw1, c.rwLink = Find.itemText(r.item), "item:" .. r.item
 		if r.req and level and r.req > level then c.rw1 = c.rw1 .. " |cff9a9a9a(ab Stufe " .. r.req .. ")|r" end
 		c.rw2 = A.sourceLine(r)
@@ -6585,8 +6597,8 @@ function Find.ausrHover(self)
 	GameTooltip:Show()
 end
 
-Find.AUSR_X = { 6, 78, 364, 570, 966 } -- linke Kante der fuenf Spalten
-Find.AUSR_W = { 66, 280, 200, 390, 120 }
+Find.AUSR_X = { 6, 82, 364, 570, 966 } -- linke Kante der fuenf Spalten; "Handgelenke" braucht 70
+Find.AUSR_W = { 74, 278, 200, 390, 120 }
 Find.AUSR_ROW = 34
 
 function Find.ausrBuild()
@@ -6707,6 +6719,19 @@ function Find.ausrBuild()
 	return f
 end
 
+-- Laedt das Spiel noch Teile, die im offenen Fenster stehen (wait), fuellt es sich jede halbe Sekunde neu, bis alle da sind.
+-- Nach 20 Versuchen in Folge bleibt es, wie es ist: Dann kennt das Spiel den Gegenstand nicht.
+function Find.ausrAwait(wait)
+	local st = Find.ausr
+	if not wait then st.tries = nil; return end
+	if st.loadTimer or (st.tries or 0) >= 20 then return end
+	st.tries, st.loadTimer = (st.tries or 0) + 1, true
+	C_Timer.After(0.5, function()
+		st.loadTimer = nil
+		pcall(Find.ausrFill)
+	end)
+end
+
 -- Tabelle fuellen: mit dem letzten Ergebnis, bis es eins gibt nur mit den getragenen Teilen. Die Spalte "Getragen" kommt
 -- bei jedem Fuellen frisch aus dem Spiel, damit eine neue Verzauberung sofort erscheint.
 function Find.ausrFill()
@@ -6722,13 +6747,14 @@ function Find.ausrFill()
 	f.info:SetText("Stufe " .. level .. " - " .. tostring(okC and class or "?")
 		.. (state and " (" .. Find.A.line(state.c.spec, state.guessed) .. ")" or "") .. " - Vorschläge bis Stufe "
 		.. (level + Find.AUSR_AHEAD) .. " - Beute ab " .. Find.A.MIN_CHANCE .. " % Chance")
-	local counted = {}
+	local counted, wait = {}, false
 	for i, r in ipairs(f.rows) do
 		local d = rows[i]
 		r.data = d
 		if d then
 			d.equipped = eq[d.slot]
 			local c = Find.ausrCells(d, level, bagKits)
+			wait = wait or c.wait
 			if c.eqEnch then counted[#counted + 1] = { label = d.label, state = "done" }
 			elseif c.enchOpen then counted[#counted + 1] = { label = d.label, state = "open" } end
 			r.slotText:SetText(d.label)
@@ -6749,6 +6775,7 @@ function Find.ausrFill()
 			r:Hide()
 		end
 	end
+	Find.ausrAwait(wait)
 	local sum = Find.A.enchSummary(counted)
 	if sum then
 		local okW, w = pcall(f.info.GetStringWidth, f.info)
@@ -6779,6 +6806,7 @@ end
 function Find.ausrOpen()
 	local f = Find.ausrBuild()
 	if f:IsShown() then f:Hide(); return end
+	Find.ausr.tries = nil
 	f:Show()
 	Find.ausrFill()
 end

@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.38.2 - 2026-12-26
+- Ausrüstung: Kurz nach dem Einloggen hat das Spiel noch nicht alle Gegenstände geladen. Wer das Fenster in diesem Moment öffnete, sah leere Namen, und verzauberte Teile standen rot als "nicht verzaubert" da, bis er es neu öffnete. Jetzt steht solange der Name aus Polestars Daten da, und das Fenster füllt sich von selbst, sobald das Spiel so weit ist.
+- Ausrüstung: Ob ein Teil verzaubert ist, stimmt jetzt auch dann, wenn das Spiel den Text der Verzauberung noch nicht nennt. Solange heißt es "Verzaubert: ja".
+- Ausrüstung: Vorschläge und Teile im Besitz bekommen ihre Farbe ebenfalls von selbst, sobald sie geladen sind. Die Spalte "Platz" ist breiter, "Handgelenke" passt ganz hinein.
+- Technik: `A.enchantState` nimmt die Nummer der Verzauberung aus dem Verweis dazu. Fehlen dem offenen Fenster Gegenstandsdaten, füllt `Find.ausrAwait` es jede halbe Sekunde neu, höchstens 20 Mal in Folge.
+- Update: Von 1.38.0 oder 1.38.1 aus reicht ein /reload. Von einer älteren Fassung aus beendest du WoW einmal ganz und startest es neu.
+
 ## 1.38.1 - 2026-12-25
 - Knopfzeile: Das grüne Kästchen unten rechts am Ritter ist weg. Es meldete ein besseres Teil für Plätze, die die Figur nicht hat, lag aber halb auf dem Bogen und sah wie ein Bildfehler aus. Jetzt wird die Figur selbst grün, und zwar dort, wo man das Teil trägt: Hals und Schmuck an der Brust, der Umhang an den Schultern, Ringe und Waffen an den Händen. Welcher Platz es genau ist, steht weiter unter der Maus.
 - Das Grün an der Figur ist kräftiger, damit es auch an kleinen Teilen wie den Händen auffällt.

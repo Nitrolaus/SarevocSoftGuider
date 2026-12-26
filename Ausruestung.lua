@@ -247,10 +247,11 @@ end
 -- Plaetze, die man verzaubern kann (Brust, Fuesse, Handgelenke, Haende, Ruecken, Waffenhand).
 A.ENCHANTABLE = { [5] = true, [8] = true, [9] = true, [10] = true, [15] = true, [16] = true }
 
--- "ench" mit Text, "none" wenn der Platz sich verzaubern liesse, sonst nil. kind (nur Plaetze 17 und 18):
+-- "ench" mit Text oder mit ihrer Nummer aus dem Verweis (id; der Text kann noch fehlen), "none" wenn der Platz sich verzaubern
+-- liesse, sonst nil. kind (nur Plaetze 17 und 18):
 -- "shield" oder "weapon" in der Schildhand, "scope" fuer Fernkampfwaffen mit Zielfernrohr (Bogen, Gewehr, Armbrust).
-function A.enchantState(slot, text, kind)
-	if text then return "ench" end
+function A.enchantState(slot, text, kind, id)
+	if text or (tonumber(id) or 0) > 0 then return "ench" end
 	if A.ENCHANTABLE[slot] then return "none" end
 	if slot == 17 and (kind == "shield" or kind == "weapon") then return "none" end
 	if slot == 18 and kind == "scope" then return "none" end
