@@ -25,7 +25,7 @@ WURZEL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 QUELLE = r"C:\Spiele\World of Warcraft\_forever_\Interface\AddOns\TnnysMobLoot"
 CHUNK = 1500
 
-KOPF = """-- Auszug aus Tnny's Mob Loot 1.12.0-data20261216 (Tony Perez, GPL-3.0), nur fuer die Leder-, Stoff- und Gold-Suche und den Beute-Betrachter
+KOPF = """-- Auszug aus Tnny's Mob Loot 1.13.0-data20261225 (Tony Perez, GPL-3.0), nur fuer die Leder-, Stoff- und Gold-Suche und den Beute-Betrachter
 -- von Sarevoc's PoleStar SoftGuider. Wird nur gebraucht, wenn Tnny's Mob Loot fehlt (siehe erste Zeile).
 -- Quellen der Daten:
 --   Klassik-Schaetzungen (Starter): CMaNGOS classic-db (https://github.com/cmangos/classic-db), GPL-3.0

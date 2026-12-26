@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.38.3 - 2026-12-26
+- Beute: Neue Daten aus Forever, Stand 25.12.2026 (aus Tnny's Mob Loot 1.13.0). 45 Gegner sind dazugekommen. Bei 143 Gegnern stehen jetzt gemessene statt geschätzter Chancen, bisher waren es 128. Neu gemessen ist auch die Schildkröte Oasis Snapjaw im Brachland.
+- Das gilt für alle, die Tnny's Mob Loot nicht installiert haben. Mit dem Addon kommen die Daten aus dessen eigenem Update.
+- Update: Von 1.38.0 oder neuer aus reicht ein /reload. Von einer älteren Fassung aus beendest du WoW einmal ganz und startest es neu.
+
 ## 1.38.2 - 2026-12-26
 - Ausrüstung: Kurz nach dem Einloggen hat das Spiel noch nicht alle Gegenstände geladen. Wer das Fenster in diesem Moment öffnete, sah leere Namen, und verzauberte Teile standen rot als "nicht verzaubert" da, bis er es neu öffnete. Jetzt steht solange der Name aus Polestars Daten da, und das Fenster füllt sich von selbst, sobald das Spiel so weit ist.
 - Ausrüstung: Ob ein Teil verzaubert ist, stimmt jetzt auch dann, wenn das Spiel den Text der Verzauberung noch nicht nennt. Solange heißt es "Verzaubert: ja".
