@@ -1,0 +1,43 @@
+# SoftGuider Preisholer 1.0.0
+
+Ein WoW-Addon kommt nicht selbst ins Netz. Der Preisholer holt einmal je Stunde die Preisliste deines Auktionshauses
+von WoW Forever und schreibt sie als kleines Addon `SarevocSoftGuider_Preise` neben den SoftGuider. WoW liest sie beim
+Einloggen und bei `/reload`.
+
+Data by Umbral Market: https://umbralmarket.com/forever
+
+## So geht es
+
+Gebraucht werden Windows 10 oder 11 (64 Bit) und der SoftGuider ab 1.40.0. .NET musst du nicht installieren.
+
+1. WoW beenden. Den Ordner `SoftGuider-Preisholer` dorthin legen, wo er bleiben soll, nicht nach `AddOns`.
+2. `SoftGuider-Preisholer.exe` starten. Windows warnt beim ersten Mal, weil die Datei nicht signiert ist: "Weitere
+   Informationen", dann "Trotzdem ausführen".
+3. Den WoW-Ordner findet er selbst und holt die Preise sofort. Danach WoW starten.
+
+- Ab dann holt er jede Stunde neue Preise, solange WoW läuft. Im Spiel gelten sie nach `/reload` oder dem nächsten
+  Einloggen.
+- Lief WoW beim ersten Mal schon, beende es einmal ganz und starte es neu. Ein neues Addon erkennt es nur beim Start.
+- Schließt du das Fenster, arbeitet er neben der Uhr weiter. "Mit Windows starten" ist aus, bis du es einschaltest.
+- Dein Auktionshaus sagt ihm der SoftGuider ab dem ersten Ausloggen oder `/reload`, bis dahin nimmt er EU, Normal,
+  Allianz. Unter "Erweitert:" kannst du Region, Realm-Art, Fraktion und WoW-Ordner selbst wählen.
+
+## Was er sendet und speichert
+
+- Eine Anfrage an umbralmarket.com mit Region, Realm-Art und Fraktion, höchstens einmal je Haus in 61 Minuten. Keine
+  Anmeldung, keine Kennung, kein Name, kein Konto.
+- Im Spielordner schreibt er nur in `Interface\AddOns\SarevocSoftGuider_Preise\` und löscht nichts.
+- Seine Einstellungen liegen in `%APPDATA%\SoftGuider Preisholer\einstellungen.json`. Ein Protokoll gibt es nicht.
+
+## Quelltext und Lizenz
+
+Der Quelltext liegt im Ordner `preisholer` von https://github.com/Nitrolaus/SarevocSoftGuider und steht unter der
+GPL-3.0. Glasdesign, die Oberfläche, steht unter Apache-2.0. Die Lizenztexte liegen dem Paket im Ordner `Lizenzen` bei.
+
+Zum Bauen genügt das .NET-SDK 10, Fremdpakete gibt es keine:
+
+    dotnet build Preisholer.slnx -c Release
+    tests\Preisholer.Tests\bin\Release\net10.0-windows\Preisholer.Tests.exe
+    tests\Preisholer.Tests\bin\Release\net10.0-windows\Preisholer.Tests.exe --bilder <Ordner>
+
+`tools\paket.ps1` baut, testet und packt die ZIP, `tools\symbol-bauen.ps1` zeichnet das Programmsymbol.

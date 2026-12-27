@@ -177,6 +177,12 @@ function A.line(spec, guessed)
 	return guessed and name .. ", noch ohne Talente" or name
 end
 
+-- Welche der beiden Skillungen gerade gilt; nil, solange es nur eine gibt.
+function A.skill(group, groups)
+	if num(groups) < 2 or num(group) < 1 then return nil end
+	return (group == 1 and "primäre Skillung") or (group == 2 and "sekundäre Skillung") or group .. ". Skillung"
+end
+
 -- Wofuer die Gewichte gelten: Polestars Einstellung (Dungeon ist die Vorgabe).
 function A.mode(mode)
 	return (mode == "questing" and "beim Questen") or (mode == "healing" and "als Heiler") or "im Dungeon"

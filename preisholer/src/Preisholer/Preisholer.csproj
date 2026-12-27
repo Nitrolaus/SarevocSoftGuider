@@ -1,0 +1,25 @@
+<!-- SoftGuider Preisholer - Lizenz: GPLv3, siehe LICENSE -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Preisholer</RootNamespace>
+    <AssemblyName>SoftGuider-Preisholer</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon Condition="Exists('Preisholer.ico')">Preisholer.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <InternalsVisibleTo Include="Preisholer.Tests" />
+    <EmbeddedResource Include="Preisholer.ico" LogicalName="Preisholer.ico" Condition="Exists('Preisholer.ico')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\extern\Glasdesign\Glasdesign.csproj" />
+  </ItemGroup>
+
+</Project>

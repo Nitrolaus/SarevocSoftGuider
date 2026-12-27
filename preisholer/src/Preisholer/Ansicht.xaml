@@ -1,0 +1,127 @@
+<!-- SoftGuider Preisholer - Lizenz: GPLv3, siehe LICENSE -->
+<UserControl x:Class="Preisholer.Ansicht"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="560" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Glasdesign;component/Farbstellungen/Standard.xaml" />
+                <ResourceDictionary Source="/Glasdesign;component/Glas.Stile.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <Style x:Key="Leise" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource Glas.Text.Gedaempft}" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+            <Style x:Key="Feldname" TargetType="TextBlock">
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Margin" Value="0,0,16,0" />
+            </Style>
+            <Style x:Key="Trennlinie" TargetType="Border">
+                <Setter Property="Height" Value="1" />
+                <Setter Property="Background" Value="#24FFFFFF" />
+                <Setter Property="Margin" Value="0,20,0,18" />
+            </Style>
+            <!-- "Erweitert:" zum Aufklappen: ein Pfeil und der Name, ohne Kasten. -->
+            <Style x:Key="Aufklappen" TargetType="ToggleButton">
+                <Setter Property="Foreground" Value="{DynamicResource Glas.Text}" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="Rand" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" CornerRadius="4" Padding="0,3,8,3">
+                                <StackPanel Orientation="Horizontal">
+                                    <Grid Width="14" Height="14" Margin="0,0,8,0">
+                                        <Path x:Name="Pfeil" Data="M4,2 L11,7 L4,12 Z" Fill="{DynamicResource Glas.Akzent}" />
+                                    </Grid>
+                                    <ContentPresenter VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Pfeil" Property="Data" Value="M2,4 L12,4 L7,11 Z" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Rand" Property="BorderBrush" Value="{DynamicResource Glas.Akzent}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Border Background="{DynamicResource Glas.Grund}" TextElement.Foreground="{DynamicResource Glas.Text}" Padding="28,22,28,18">
+        <StackPanel>
+            <TextBlock x:Name="Ueberschrift" FontSize="30" FontWeight="Light" TextWrapping="Wrap" Foreground="{DynamicResource Glas.Schrift}" />
+            <TextBlock x:Name="Unterzeile" Margin="0,4,0,0" Foreground="{DynamicResource Glas.Text.Gedaempft}" TextWrapping="Wrap" />
+
+            <Grid Margin="0,20,0,0" MinHeight="40">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Ellipse x:Name="Punkt" Width="10" Height="10" Margin="0,5,12,0" VerticalAlignment="Top" />
+                <TextBlock x:Name="Zustand" Grid.Column="1" TextWrapping="Wrap" LineHeight="20" />
+            </Grid>
+
+            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                <Button x:Name="Holen" Content="Jetzt holen" Style="{StaticResource Glas.Knopf.Haupt}" MinWidth="150" Click="HolenGeklickt" />
+                <TextBlock x:Name="Hinweis" Style="{StaticResource Leise}" VerticalAlignment="Center" Margin="16,0,0,0" />
+            </StackPanel>
+
+            <Border Style="{StaticResource Trennlinie}" />
+
+            <ToggleButton x:Name="MitWindows" Content="Mit Windows starten" Style="{StaticResource Glas.Schalter}" HorizontalAlignment="Left"
+                          Click="MitWindowsGeklickt" />
+            <TextBlock Style="{StaticResource Leise}" Margin="0,8,0,0" Text="Dann sind die Preise immer frisch, ohne dass du daran denken musst." />
+
+            <ToggleButton x:Name="Erweitert" Content="Erweitert:" Style="{StaticResource Aufklappen}" Margin="0,18,0,0" Click="ErweitertGeklickt" />
+            <Grid x:Name="Feineinstellung" Margin="22,10,0,0" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Style="{StaticResource Feldname}" Text="Region" />
+                <ComboBox x:Name="Region" Grid.Column="1" Style="{StaticResource Glas.Auswahlliste}" Margin="0,4" SelectionChanged="WahlVeraendert" />
+                <TextBlock Style="{StaticResource Feldname}" Grid.Row="1" Text="Realm-Art" />
+                <ComboBox x:Name="Art" Grid.Row="1" Grid.Column="1" Style="{StaticResource Glas.Auswahlliste}" Margin="0,4" SelectionChanged="WahlVeraendert" />
+                <TextBlock Style="{StaticResource Feldname}" Grid.Row="2" Text="Fraktion" />
+                <ComboBox x:Name="Fraktion" Grid.Row="2" Grid.Column="1" Style="{StaticResource Glas.Auswahlliste}" Margin="0,4" SelectionChanged="WahlVeraendert" />
+                <TextBlock Style="{StaticResource Feldname}" Grid.Row="3" Text="WoW-Ordner" VerticalAlignment="Top" Margin="0,16,16,0" />
+                <StackPanel Grid.Row="3" Grid.Column="1" Margin="0,16,0,0">
+                    <TextBlock x:Name="Ordner" Style="{StaticResource Leise}" />
+                    <Button Content="Ändern ..." Style="{StaticResource Glas.Knopf}" HorizontalAlignment="Left" Margin="0,10,0,0"
+                            Click="AendernGeklickt" />
+                </StackPanel>
+            </Grid>
+
+            <Border Style="{StaticResource Trennlinie}" />
+
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Beenden" Style="{StaticResource Glas.Knopf}" Margin="16,0,0,0" Click="BeendenGeklickt" />
+                <TextBlock Style="{StaticResource Leise}" VerticalAlignment="Center">
+                    Schließt du das Fenster, arbeitet der<LineBreak />Preisholer neben der Uhr weiter.
+                </TextBlock>
+            </DockPanel>
+
+            <DockPanel Margin="0,16,0,0">
+                <TextBlock x:Name="Fassung" DockPanel.Dock="Right" Style="{StaticResource Leise}" />
+                <TextBlock Style="{StaticResource Leise}">
+                    <Hyperlink Foreground="{DynamicResource Glas.Link}" Click="LinkGeklickt">Data by Umbral Market</Hyperlink>
+                </TextBlock>
+            </DockPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

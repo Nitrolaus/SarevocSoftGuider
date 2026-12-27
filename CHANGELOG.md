@@ -1,5 +1,14 @@
 # Änderungen
 
+## 1.40.0 - 2026-12-28
+- Neu: Preise aus dem Netz. Das kleine Windows-Programm "SoftGuider Preisholer" holt jede Stunde die Preisliste deines Auktionshauses und legt sie neben den SoftGuider. Tooltip, Beutefenster und Gold-Suche kennen die Preise damit, ohne dass du das Auktionshaus öffnest. WoW liest sie beim Einloggen und bei /reload. Das Programm ist freiwillig, Download und Anleitung stehen im README unter "Preise aus dem Netz".
+- Auktionshaus: Es gilt immer der neuere Stand, dein eigener vom letzten Besuch oder der aus dem Netz. Gelesen wird im Auktionshaus weiter wie bisher. Aus dem Netz zählen vertippte Angebote nicht: Ist eines nicht einmal halb so teuer wie der Marktwert, gilt der Marktwert. Die Netzpreise kommen von einem privaten Dienst: Data by Umbral Market, https://umbralmarket.com/forever
+- Ausrüstung: Das Fenster folgt jetzt deiner Skillung. Wechselst du zwischen der ersten und der zweiten, rechnet es sofort neu statt erst nach bis zu 30 Sekunden. Bis das Ergebnis da ist, steht nur das Getragene da, keine Zahl der alten Skillung. Oben steht, welche gilt, etwa "Magier (Frost, sekundäre Skillung)". Im Kampf wartet die Rechnung bis danach.
+- Ausrüstung: "Verzauberung fehlt" und "Rüstungsset fehlt" stehen jetzt in roter Schrift.
+- Einstellungen: ein neuer Schalter, "Preise aus dem Netz übernehmen", ab Werk an. `/softguider ah` sagt auch, ob die Preise aus dem Netz kommen.
+- Technik: Ein Ergebnis des Ausrüstungsfensters gehört zu einer Talentlinie (`B.Line`), wechselt sie, verwirft `Find.ausrTurn` alles Gerechnete. Die Netzpreise liest `A.load` in `Preise.lua` aus dem Addon `SarevocSoftGuider_Preise`, das der Preisholer schreibt; sein Quelltext liegt unter `preisholer`. Geprüft im Nachbau und mit einer echten Preisliste, im Spiel noch nicht.
+- Update: Von 1.39.0 aus reicht ein /reload. Von einer älteren Fassung aus beendest du WoW einmal ganz und startest es neu. Dasselbe gilt einmal, wenn der Preisholer sein kleines Addon zum ersten Mal angelegt hat.
+
 ## 1.39.0 - 2026-12-27
 - Neu: Händler oder Auktionshaus? Fährst du mit der Maus über einen Gegenstand, steht unten im Tooltip, was der Händler zahlt, was im Auktionshaus nach 5 % Gebühr übrig bleibt und was mehr bringt, etwa "Besser ins Auktionshaus +1g 74s 20c". Das gibt es in der Tasche (für den ganzen Stapel), bei der Beute, beim Würfeln und bei Links im Chat. Bei Gebundenem heißt es "Nur zum Händler, weil gebunden".
 - Auktionshaus: Die Preise liest der SoftGuider von selbst, sobald du das Auktionshaus öffnest, höchstens alle 15 Minuten. Lass es beim ersten Mal offen, bis im Chat "Auktionshaus gelesen" steht. Suchst, kaufst oder verkaufst du selbst, hält das Lesen solange an. Ein weiteres Addon braucht es dafür nicht.

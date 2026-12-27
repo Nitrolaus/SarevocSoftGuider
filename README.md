@@ -12,6 +12,8 @@ Gebaut für WoW Forever (Classic-Client, Interface 16001).
 Der Link lädt immer die neueste Fassung, ein Klick genügt. Dazu brauchst du Polestar. Wie du beides einbaust,
 steht unten unter [Installation](#installation).
 
+Wer auch ohne Besuch im Auktionshaus aktuelle Preise will, nimmt dazu das kleine Windows-Programm **[SoftGuider Preisholer](https://github.com/Nitrolaus/SarevocSoftGuider/releases/download/v1.40.0/SoftGuider-Preisholer.zip)** (57 MB, freiwillig). Wie es geht, steht unter [Preise aus dem Netz](#preise-aus-dem-netz-freiwillig).
+
 ## Was es kann
 
 Unter dem Polestar-Fenster erscheinen drei Reihen: die Modusknöpfe, die Knopfzeile mit Symbolen und das Suchfeld.
@@ -44,18 +46,19 @@ danach umgeschaltet.
 - **Beute ansehen:** Ein Doppelklick mit der linken Maustaste auf einen Gegner in der Spielwelt oder auf seinen Lebensbalken öffnet außerhalb des Kampfes das Fenster "Sarevoc's und Sirefan's Mob Loot Inspector" (860 mal 560, Goldrahmen mit Titelschild, ziehbar, Esc schließt). Oben stehen der Name des Gegners in Gold und eine graue Infozeile mit Zone, Datenquelle, Stufe, "Wert ~X/Kill", dem Stand der Preise ("AH-Preise von heute, 18:42") und "zeige N von M". Darunter folgen die roten Knöpfe "Seltenheit: ..." (Alle, Weiß+, Grün+, Blau+, Lila+) und "Typ: ..." (Untertypen dieses Gegners) sowie ein Suchfeld; die Filter gelten für die Sitzung. Die Tabelle hat die Spalten Gegenstand, Seltenheit, Stufe, Chance, Kills, Händler, Auktionshaus und Quelle: Ein Klick auf eine Überschrift sortiert (vorgewählt Chance, absteigend), ein zweiter Klick dreht um. Jede Zeile zeigt Symbol mit Rand in der Farbe der Seltenheit, Name mit Untertyp, Chance, ungefähre Kills bis zum Drop, den Preis beim Händler und das günstigste Angebot im Auktionshaus, jeweils mit Wert je Kill (beim Auktionshaus nach der Gebühr) und einem grünen Haken beim besseren, und die Quelle (Forever mit Drops/Kills oder Klassik-Schätzung); Questgegenstände tragen "(Quest)". Ganz oben stehen die Berufsmaterialien, je Beruf ein Block mit Berufssymbol und Name: nur deine eigenen Berufe (golden, mit Band), erst die Hauptberufe, dann Kochen, Erste Hilfe und Angeln. Material von Berufen, die du nicht hast, steht ohne eigenen Block unter "Weitere Beute"; Häute siehst du nur mit Kürschnerei. Danach eine dünne goldene Linie und "Weitere Beute:" mit dem Rest; Sortierung und Filter gelten in jedem Block. Alles unter 0.1 % Chance fasst eine graue Zeile am Ende zusammen ("+ N seltene Gegenstände unter 0.1 %"). Auch Gegner, die nur WoW Forever kennt, zeigen ihre Beute (bei unter 20 Kills mit dem Hinweis "erst N Kills gemessen"). Über einer Zeile zeigt der Tooltip den Gegenstand (mit Umschalt den Vergleich), Umschalt-Klick fügt den Link in den Chat ein, Strg-Klick probiert ihn an. Zwischen den beiden Klicks dürfen bis zu 0,7 Sekunden liegen. Hältst du die Taste, um die Kamera zu drehen, zählt das nicht als Klick. Im Kampf öffnet sich nichts, und ein offenes Fenster schließt sich, sobald er beginnt. Nach dem Kampf bleibt der Doppelklick noch eine Sekunde gesperrt, damit beim Plündern kein Fenster aufgeht. In Dungeons und Schlachtzügen verbirgt das Spiel die Gegner vor Addons. Dort bereitet der SoftGuider die Beute aller Gegner des Dungeons vor, und das Spiel blendet nur die des angeklickten ein. Sortieren, Seltenheit und Suche gehen auch dort, Tooltips, Links und der Filter "Typ" nicht. Fehlen zu einem Gegner die Beutedaten oder sein deutscher Name, steht das im Fenster. Mit installiertem Tnny's Mob Loot bleibt der Betrachter aus, dessen eigenes Fenster gilt dann.
 - **Händler oder Auktionshaus:** Unten im Tooltip eines Gegenstands steht, was der Händler zahlt, was im Auktionshaus nach 5 % Gebühr übrig bleibt, was mehr bringt und von wann der Preis ist. Das gilt in der Tasche (für den ganzen Stapel), bei der Beute, beim Würfeln und bei Links im Chat. Gebundenes geht nur zum Händler, und gibt es gerade kein Angebot, steht der letzte Preis mit Datum da. Bei Teilen mit zufälligem Zusatz ("des Adlers") zählt in der Tasche genau dieser Zusatz, sonst steht dort die Spanne vom billigsten bis zum teuersten.
   - *Preise lesen:* Das geschieht von selbst, sobald du das Auktionshaus öffnest, höchstens alle 15 Minuten. Lass es beim ersten Mal offen, bis im Chat "Auktionshaus gelesen" steht. Suchst, kaufst oder verkaufst du selbst, hält das Lesen solange an. Die Preise gelten für alle deine Charaktere mit gleichem Regelwerk und gleicher Fraktion.
-  - *Was der Preis sagt:* Er ist das günstigste Angebot bei deinem letzten Besuch, kein erzielter Verkaufspreis. Die Kaution zählt nicht mit, die bekommst du beim Verkauf zurück. Das neutrale Auktionshaus, etwa in Beutebucht, liest der SoftGuider nicht.
+  - *Preise aus dem Netz:* Mit dem [Preisholer](#preise-aus-dem-netz-freiwillig) kennt der SoftGuider die Preise auch ohne Besuch im Auktionshaus. Es gilt immer der neuere Stand, deiner oder der aus dem Netz ([Data by Umbral Market](https://umbralmarket.com/forever)).
+  - *Was der Preis sagt:* Er ist das günstigste Angebot zu dem Zeitpunkt, der dabeisteht, kein erzielter Verkaufspreis. Bei Preisen aus dem Netz zählt ein Angebot nicht, das nicht einmal halb so teuer ist wie der Marktwert: Da hat sich meist jemand vertippt, und es gilt der Marktwert. Die Kaution zählt nicht mit, die bekommst du beim Verkauf zurück. Das neutrale Auktionshaus, etwa in Beutebucht, liest der SoftGuider nicht.
 - **Ausrüstung (Rüstungsfigur):** Ein Klick auf die große Figur öffnet das Fenster "Ausrüstung" (Esc schließt), eine Zeile je Platz.
-  - *Kopf:* Stufe, Klasse und Talentlinie, bis zu welcher Stufe Vorschläge kommen (deine plus 3) und ab welcher Chance Beute zählt (5 %). Rechts daneben steht, wie viele Teile verzaubert sind und welche Plätze noch fehlen.
-  - *Getragen und Verzauberung:* das Teil, darunter golden die Verzauberung ("Verzaubert:" oder "Rüstungsset:"), rot "nicht verzaubert" oder, wenn sie sich leicht nachholen lässt, ein Berufssymbol mit orangem Melder: Rüstungsset in der Tasche, Rezept bekannt oder Rüstungsset herstellbar. Unter der Maus stehen die Möglichkeiten; ob du das Material hast, wird nicht geprüft. Schildhand und Fernkampf zählen nur, wenn dort etwas sitzt, das sich verzaubern lässt. Lädt das Spiel ein Teil noch, etwa kurz nach dem Einloggen, steht solange der Name aus Polestars Daten da, und das Fenster füllt sich von selbst.
+  - *Kopf:* Stufe, Klasse und Talentlinie, bei zwei Skillungen auch, welche gerade gilt ("Frost, sekundäre Skillung"), bis zu welcher Stufe Vorschläge kommen (deine plus 3) und ab welcher Chance Beute zählt (5 %). Rechts daneben steht, wie viele Teile verzaubert sind und welche Plätze noch fehlen.
+  - *Getragen und Verzauberung:* das Teil, darunter golden die Verzauberung ("Verzaubert:" oder "Rüstungsset:"), rot "nicht verzaubert" oder, wenn sie sich leicht nachholen lässt, ein Berufssymbol und rot "Verzauberung fehlt" oder "Rüstungsset fehlt" mit dem Weg dahin: Rüstungsset in der Tasche, Rezept bekannt oder Rüstungsset herstellbar. Unter der Maus stehen die Möglichkeiten; ob du das Material hast, wird nicht geprüft. Schildhand und Fernkampf zählen nur, wenn dort etwas sitzt, das sich verzaubern lässt. Lädt das Spiel ein Teil noch, etwa kurz nach dem Einloggen, steht solange der Name aus Polestars Daten da, und das Fenster füllt sich von selbst.
   - *Im Besitz:* das beste Teil aus Taschen oder Bank für diesen Platz und was es bringt, etwa "Taschen +15 %" oder "Taschen +18 %, wenn verzaubert". Ist nichts besser, steht das nächstbeste grau da.
   - *Vorschlag und Fundort:* das beste Teil, das du holen könntest, mit der Quelle: "Beute:" (Gegner, Ort, Chance), "Quest:", "Händler:" (Preis, "begrenzt") oder "Selbst herstellen:" (nur ein Rezept, das du kennst). Es muss auch das Teil im Besitz übertreffen. Unter der Maus stehen die besten drei; ein Klick auf einen Quest-Vorschlag führt Polestar dorthin.
   - *Gewinn:* der Zuwachs gegenüber dem Getragenen, "freier Platz" oder "nicht vergleichbar" bei Schmuck, der nur über einen Effekt wirkt.
 - **So wird gerechnet:** Jeder Wert eines Teils bekommt Punkte nach deiner Talentlinie (Intelligenz zählt für einen Arkan-Magier etwa doppelt so viel wie für einen Feuer-Magier), im Regelfall für den Dungeon; hast du in Polestar Questen oder Heilen eingestellt, gilt das. Verzauberungen zählen mit: das Getragene und deine eigenen Teile so, wie sie sind, Vorschläge so, als wären sie verzaubert wie dein Teil. "allein" steht dabei, wenn das Urteil beim Questen ohne Gruppe ein anderes wäre. Unter 3 % Unterschied heißt es "etwa gleich gut". Den ganzen Rechenweg zeigt der Tooltip. Was nur als Effekt wirkt ("Chance bei Treffer", "Benutzen", manche Verzauberungen), hat keinen festen Wert und zählt nicht mit; auch das steht dort.
-- **Wann gerechnet wird:** Im Hintergrund, nur außerhalb des Kampfs und höchstens alle 30 Sekunden. War die Bank noch nie offen, steht unter der Tabelle "Bank noch nicht gesehen - einmal die Bank öffnen."; Teile dort zählen mit ihrer Verzauberung, sobald die Bank mit dieser Fassung einmal offen war. Rezepte lernt der SoftGuider, solange ein Berufsfenster offen ist, also öffne deine Berufe einmal.
+- **Wann gerechnet wird:** Im Hintergrund, nur außerhalb des Kampfs und höchstens alle 30 Sekunden. Wechselst du die Skillung, rechnet das Fenster sofort neu, im Kampf gleich danach; bis dahin zeigt es nur das Getragene. War die Bank noch nie offen, steht unter der Tabelle "Bank noch nicht gesehen - einmal die Bank öffnen."; Teile dort zählen mit ihrer Verzauberung, sobald die Bank mit dieser Fassung einmal offen war. Rezepte lernt der SoftGuider, solange ein Berufsfenster offen ist, also öffne deine Berufe einmal.
 - **Die Figur selbst** ist die Rüstungsfigur des Spiels, zur Laufzeit aus dessen Teilen gelesen, keine mitgelieferte Grafik. Grün leuchtet, wofür du ein besseres Teil besitzt oder als Questbelohnung bekommen kannst. Hals und Schmuck leuchten an der Brust, der Umhang an den Schultern, Ringe und Waffen an den Händen. Der Tooltip nennt die Plätze.
 - **Navi-Protokoll:** Der SoftGuider merkt sich still die letzten 30 Ziele von Polestars Pfeil, mit Gebiet, Koordinate und deinem Standort, und prüft, ob die Koordinate wirklich im eingetragenen Gebiet liegt. Liegt sie woanders, steht eine Zeile im Chat (nicht im Kampf). Das Protokoll steht nach einem /reload in den SavedVariables (`SarevocSoftGuiderDB.navlog`) und dient der Fehlersuche bei der Navigation.
-- **Mit anderen Addons:** Leder, Stoff und Gold brauchen **Tnny's Mob Loot** nicht mehr: Ein Auszug seiner Daten steckt im SoftGuider (`MobData.lua`). Ist Tnny's Mob Loot installiert, nimmt der SoftGuider dessen volle Daten und lässt seinen eigenen Beute-Betrachter (Doppelklick auf einen Gegner) aus. Gold rechnet mit den Preisen, die der SoftGuider im Auktionshaus gelesen hat. Was er dort noch nie gesehen hat, nimmt er von Auctionator, wenn es da ist. Ausrüstung nutzt **Polestars Ausrüstungsdaten**, wenn Polestar sie hat. Fehlt etwas davon, erscheint ein Hinweis im Chat, sonst passiert nichts.
+- **Mit anderen Addons:** Leder, Stoff und Gold brauchen **Tnny's Mob Loot** nicht mehr: Ein Auszug seiner Daten steckt im SoftGuider (`MobData.lua`). Ist Tnny's Mob Loot installiert, nimmt der SoftGuider dessen volle Daten und lässt seinen eigenen Beute-Betrachter (Doppelklick auf einen Gegner) aus. Gold rechnet mit den Preisen, die der SoftGuider im Auktionshaus gelesen oder aus dem Netz bekommen hat. Was darin noch nie vorkam, nimmt er von Auctionator, wenn es da ist. Ausrüstung nutzt **Polestars Ausrüstungsdaten**, wenn Polestar sie hat. Fehlt etwas davon, erscheint ein Hinweis im Chat, sonst passiert nichts.
 - **Bestand und Bank:** Bei jedem Bankabruf merkt sich der SoftGuider, was auf der Bank liegt (gilt bis zum nächsten Abruf). Leder, Kräuter, Erz, Stoff, Freitext und Ausrüstung nennen den Bestand in Taschen, Bank und bei deinen anderen Charakteren.
 - **Knopf Gruppe:** Führt zu einem Gruppenmitglied. Im selben Gebiet folgt Polestars Pfeil ihm, sonst führt Polestar zu der Stelle, an der es beim Klick war. Bei mehreren Mitgliedern erscheint eine Liste.
 - **Knopf "Zum Gruppenmitglied im Ziel":** Steht immer ganz hinten in der Reihe und führt zu dem Mitglied, das du als Ziel angewählt hast, sonst wie der Knopf Gruppe. Ohne Gruppe meldet der Klick das im Chat.
@@ -155,7 +158,7 @@ Die meisten Zeilen gibt es je Spielweise einzeln, in drei Spalten **Solo**, **Gr
 | Polestar | Profil je Spielweise; was Polestar mit Gruppenquests und abgebrochenen Quests tut |
 
 Je Charakter: die Knopfzeile (automatisch oder von Hand gewählt). Für alle gemeinsam: Dungeon-Vorquests im Gebiet zeigen, Reiter automatisch schließen (fertige Guides, höchstens zwei Reiter, Gebietswechsel), dabei die Levelroute behalten, doppelte Reiter beim
-Einloggen schließen, Merkliste, Questie-Fokus, Knopfleiste anzeigen, Zeichen und Pings anzeigen, Kanalknöpfe am Chatfenster, Emote- und Textknöpfe am Chatfenster samt ihren Bildern und Texten, Preise im Auktionshaus lesen, Händler oder Auktionshaus im Tooltip und wie viele Meldungen im Chat erscheinen.
+Einloggen schließen, Merkliste, Questie-Fokus, Knopfleiste anzeigen, Zeichen und Pings anzeigen, Kanalknöpfe am Chatfenster, Emote- und Textknöpfe am Chatfenster samt ihren Bildern und Texten, Preise im Auktionshaus lesen, Händler oder Auktionshaus im Tooltip, Preise aus dem Netz übernehmen und wie viele Meldungen im Chat erscheinen.
 
 ## Voraussetzungen
 
@@ -163,6 +166,7 @@ Einloggen schließen, Merkliste, Questie-Fokus, Knopfleiste anzeigen, Zeichen un
 - [Polestar](https://github.com/fitzforge/polestar) (Pflicht)
 - Questie (freiwillig, für den Questie-Fokus)
 - Tnny's Mob Loot ist nicht mehr nötig (ein Auszug seiner Daten ist eingebaut; ist das Addon da, hat es Vorrang), Auctionator (freiwillig, die Preise im Auktionshaus liest der SoftGuider selbst)
+- SoftGuider Preisholer (freiwillig, für Preise aus dem Netz; Windows 10 oder 11 mit 64 Bit)
 
 ## Installation
 
@@ -216,6 +220,30 @@ Anleitung installieren. Danach liegt in `AddOns` ein Ordner `Polestar`.
    "Veraltete AddOns laden" anhaken.
 4. Einloggen. Unter dem Polestar-Fenster erscheinen die Knöpfe des SoftGuiders.
 
+### Preise aus dem Netz (freiwillig)
+
+Ein Addon kommt nicht selbst ins Netz. Das übernimmt der **SoftGuider Preisholer**, ein kleines Programm für Windows:
+
+1. WoW beenden.
+2. **[SoftGuider-Preisholer.zip herunterladen](https://github.com/Nitrolaus/SarevocSoftGuider/releases/download/v1.40.0/SoftGuider-Preisholer.zip)** (57 MB), doppelt anklicken und den Ordner
+   `SoftGuider-Preisholer` dorthin ziehen, wo er bleiben soll, nicht nach `AddOns`.
+3. Darin `SoftGuider-Preisholer.exe` starten. Windows warnt beim ersten Mal, weil die Datei nicht signiert ist:
+   "Weitere Informationen", dann "Trotzdem ausführen".
+4. Er findet den WoW-Ordner selbst, holt die Preise und legt sie als kleines Addon `SarevocSoftGuider_Preise` neben
+   den SoftGuider. Danach WoW starten.
+
+Ab dann holt er jede Stunde neue Preise, solange WoW läuft. Im Spiel gelten sie nach `/reload` oder dem nächsten
+Einloggen, im Chat steht dann "Preise aus dem Netz übernommen". Schließt du sein Fenster, arbeitet er neben der Uhr
+weiter. Schaltest du "Mit Windows starten" ein, musst du nicht mehr an ihn denken.
+
+Welches Auktionshaus das richtige ist, sagt ihm der SoftGuider ab dem ersten Ausloggen oder `/reload`; bis dahin nimmt
+er EU, Normal, Allianz. Unter "Erweitert:" kannst du es selbst festlegen, ebenso den WoW-Ordner. Für Hardcore gibt es
+keine Liste, dort gelten nur deine eigenen Preise.
+
+Die Preise stammen von einem privaten Dienst, der Blizzards Auktionsdaten für WoW Forever stündlich aufbereitet:
+**[Data by Umbral Market](https://umbralmarket.com/forever)**. Der Preisholer fragt ihn höchstens einmal je Stunde und
+schickt nur Region, Realm-Art und Fraktion mit, keinen Namen und kein Konto.
+
 ### Update
 
 1. WoW beenden.
@@ -227,7 +255,8 @@ Merkliste und Einstellungen bleiben erhalten: Sie liegen nicht im Addon-Ordner, 
 
 ### Entfernen
 
-Den Ordner `AddOns\SarevocSoftGuider` löschen. Die Polestar-Profile "Gilde" und "Gruppe", die der
+Den Ordner `AddOns\SarevocSoftGuider` löschen, mit dem Preisholer auch `AddOns\SarevocSoftGuider_Preise`. Im Preisholer vorher
+"Mit Windows starten" ausschalten und ihn beenden, dann seinen Ordner löschen. Die Polestar-Profile "Gilde" und "Gruppe", die der
 SoftGuider angelegt hat, bleiben in Polestar und lassen sich dort löschen.
 
 ### Wenn es nicht klappt
@@ -236,6 +265,9 @@ SoftGuider angelegt hat, bleiben in Polestar und lassen sich dort löschen.
   eine Ebene zu tief (Schritt 4), oder WoW lief beim Hineinziehen noch.
 - **Keine Knöpfe unter dem Polestar-Fenster:** Ist Polestar eingeschaltet? Die Knöpfe erscheinen, sobald
   das Polestar-Fenster offen ist.
+- **Keine Preise aus dem Netz:** In der Addon-Liste muss "Sarevoc's PoleStar SoftGuider - Preise" stehen und
+  angehakt sein. Fehlt es, lief WoW beim ersten Holen schon: einmal ganz beenden und neu starten. `/softguider ah`
+  sagt, von wann die Preise sind und woher.
 - **Eine Lua-Fehlermeldung:** bitte unter [Issues](../../issues/new/choose) melden, siehe unten.
 
 ## Was beim ersten Start eingestellt wird
@@ -264,7 +296,7 @@ du kannst alles in Polestars Einstellungen wieder ändern.
 | `/softguider gebiete` | Wie der Knopf "Nächstes Gebiet" |
 | `/softguider leeren` | Vergisst alle gemerkten abgebrochenen und wiederholbaren Quests |
 | `/softguider minimap` | Blendet den Knopf an der Minimap aus oder ein |
-| `/softguider ah` | Sagt, wie viele Preise aus dem Auktionshaus gemerkt sind und von wann |
+| `/softguider ah` | Sagt, wie viele Preise aus dem Auktionshaus gemerkt sind, von wann und ob sie aus dem Netz kommen |
 
 ## Gut zu wissen
 
@@ -272,7 +304,8 @@ du kannst alles in Polestars Einstellungen wieder ändern.
 - Der SoftGuider verändert Polestar nicht, er benutzt nur dessen Schnittstellen. Er spielt nicht selbst und
   nimmt keine Quests an; das Führen übernimmt Polestar.
 - Gespeichert wird nur in WoWs eigenen SavedVariables (`SarevocSoftGuiderDB` je Konto,
-  `SarevocSoftGuiderCharDB` je Charakter).
+  `SarevocSoftGuiderCharDB` je Charakter). Der Preisholer schreibt im Spielordner nur in
+  `AddOns\SarevocSoftGuider_Preise`, seine Einstellungen liegen unter `%APPDATA%\SoftGuider Preisholer`.
 
 ## Fehler melden
 
@@ -286,4 +319,4 @@ Code von Claude (Anthropic) nach Sarevocs Vorgaben.
 ## Lizenz
 
 GPLv3, siehe [LICENSE](LICENSE). Polestar gehört seinen Autoren und steht ebenfalls unter der GPLv3. Einzelne
-Prüfungen des SoftGuiders, etwa ob eine Quest eine Gruppe braucht, sind Polestars freiem Modus nachempfunden. Die Ausrüstungsbewertung in `Bewertung.lua` ist von Polestar 0.4.5.2 abgeleitet (GPLv3), die Gewichte von PoleSim und wowsims (MIT); Einzelheiten in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Die Bilder der Textknöpfe (`Bilder.tga`) sind selbst gezeichnet und stehen unter derselben Lizenz wie der SoftGuider.
+Prüfungen des SoftGuiders, etwa ob eine Quest eine Gruppe braucht, sind Polestars freiem Modus nachempfunden. Die Ausrüstungsbewertung in `Bewertung.lua` ist von Polestar 0.4.5.2 abgeleitet (GPLv3), die Gewichte von PoleSim und wowsims (MIT); Einzelheiten in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Die Bilder der Textknöpfe (`Bilder.tga`) sind selbst gezeichnet und stehen unter derselben Lizenz wie der SoftGuider. Der Preisholer im Ordner `preisholer` steht ebenfalls unter der GPLv3, seine Oberfläche Glasdesign unter Apache-2.0.

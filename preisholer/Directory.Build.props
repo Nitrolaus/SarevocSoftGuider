@@ -1,0 +1,19 @@
+<!-- SoftGuider Preisholer - Lizenz: GPLv3, siehe LICENSE -->
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <Deterministic>true</Deterministic>
+    <Company>Sarevoc</Company>
+    <Authors>Sarevoc</Authors>
+    <Copyright>Sarevoc, GPL-3.0</Copyright>
+    <Product>SoftGuider Preisholer</Product>
+    <Version>1.0.0</Version>
+    <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
+    <!-- Neutrale Baupfade: PDB und Quellpfade zeigen nicht auf den Rechner, der gebaut hat. -->
+    <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/_/</PathMap>
+  </PropertyGroup>
+</Project>

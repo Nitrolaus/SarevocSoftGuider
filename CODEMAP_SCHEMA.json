@@ -19,11 +19,16 @@
     "patterns": [
       "*.lua",
       "*.toc",
-      "*.ps1"
+      "*.ps1",
+      "*.cs",
+      "*.xaml"
     ],
     "exclude": [
       "\\.git\\",
-      "\\dist\\"
+      "\\dist\\",
+      "\\bin\\",
+      "\\obj\\",
+      "\\extern\\"
     ]
   },
   "columns": [

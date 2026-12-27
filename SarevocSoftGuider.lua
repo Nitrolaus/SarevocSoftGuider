@@ -58,7 +58,7 @@ local DEFAULTS = {
 			profile = "Gilde", psGroup = "do", psLost = "skip" },
 	},
 	closeTabs = true, keepRoute = false, tidyLogin = true, rememberDropped = true, rememberRepeat = true,
-	questieFocus = true, showBar = true, markBar = true, chanBar = true, textBar = true, ahRead = true, ahTip = true, chat = "important", prequestZone = true, specAuto = true,
+	questieFocus = true, showBar = true, markBar = true, chanBar = true, textBar = true, ahRead = true, ahTip = true, ahNet = true, chat = "important", prequestZone = true, specAuto = true,
 }
 
 local function acct()
@@ -5941,9 +5941,12 @@ end
 -- Gerechnet wird nur ausserhalb des Kampfs, hoechstens alle 30 Sekunden, die Quests in einer Coroutine mit etwa
 -- 40 Eintraegen je Bild. Innerhalb der Coroutine steht kein pcall um eine Abgabe (Lua 5.1 erlaubt das nicht);
 -- geschuetzt wird sie als Ganzes durch coroutine.resume.
+-- Ein Ergebnis gilt nur fuer die Talentlinie, mit der es gerechnet ist (st.line, ab 1.40.0). Wechselt sie - andere Skillung oder
+-- umgelernt -, verschwindet es sofort, und die neue Rechnung beginnt gleich, ohne die 30 Sekunden Abstand.
 ---------------------------------------------------------------------------
 
 Find.AUSR_WAIT = 30 -- Sekunden zwischen zwei Rechnungen
+Find.AUSR_LOOK = { 0.3, 2, 6 } -- so viele Sekunden nach einem Talentereignis wird die Linie geprueft (Bewertung liest bei 1.5 und 5 nach)
 Find.AUSR_TALENTS = { ACTIVE_TALENT_GROUP_CHANGED = true, TRAIT_CONFIG_UPDATED = true, CHARACTER_POINTS_CHANGED = true, PLAYER_TALENT_UPDATE = true }
 Find.ausr = { last = -1000, stamp = -1000, retries = 0, lit = {}, labels = {} }
 
@@ -6302,7 +6305,42 @@ function Find.ausrWork(st)
 	end
 	local okK, rec2 = pcall(Find.stockRec)
 	st.next = { rows = rows, pending = pending, noGear = noGear,
-		bankSeen = okK and rec2.bankTime ~= nil or false }
+		bankSeen = okK and rec2.bankTime ~= nil or false, line = state and state.line or nil }
+end
+
+-- Alles Gerechnete verwerfen, auch eine laufende Rechnung.
+function Find.ausrDrop()
+	local st = Find.ausr
+	st.co, st.next, st.running = nil, nil, false
+	if Find.ausrDriver then Find.ausrDriver:Hide() end
+	st.rows, st.pending, st.noGear, st.bankSeen, st.tries = nil, nil, nil, nil, nil
+	st.lit, st.labels, st.stamp, st.retries = {}, {}, -1000, 0
+end
+
+-- Gilt das Ergebnis noch fuer die Talentlinie? Sonst weg damit und sofort neu rechnen -> true, wenn gewechselt wurde.
+function Find.ausrTurn()
+	local st, V = Find.ausr, Find.V
+	local line = st.line and V and V.Line()
+	if not line or line == st.line then return false end
+	Find.ausrDrop()
+	st.line = line
+	Find.ausrRequest(0, true)
+	if not InCombatLockdown() then pcall(Find.iconsRefresh) end
+	pcall(Find.ausrFill)
+	return true
+end
+
+-- Nach einem Talentereignis dreimal pruefen; ein neues Ereignis beginnt von vorn. Haben beide Skillungen dieselbe Linie, bleibt das
+-- Ergebnis stehen, und nur die Kopfzeile wechselt.
+function Find.ausrTalents()
+	local st = Find.ausr
+	local mine = {}
+	st.look = mine
+	for _, s in ipairs(Find.AUSR_LOOK) do
+		C_Timer.After(s, function()
+			if st.look == mine then pcall(function() return Find.ausrTurn() or Find.ausrFill() end) end
+		end)
+	end
 end
 
 -- Ein Schritt der Rechnung (je Bild einmal, nicht im Kampf). Fertig oder gescheitert: Treiber aus.
@@ -6315,6 +6353,9 @@ function Find.ausrStep()
 	if Find.ausrDriver then Find.ausrDriver:Hide() end
 	local nxt = ok and st.next or nil
 	st.next = nil
+	-- Mitten in der Rechnung gewechselt: Das Ergebnis gehoert noch zur alten Linie.
+	if nxt and nxt.line then st.line = nxt.line end
+	if Find.ausrTurn() then return end
 	if nxt then
 		st.rows, st.pending, st.noGear, st.bankSeen = nxt.rows, nxt.pending, nxt.noGear, nxt.bankSeen
 		st.lit, st.labels = Find.A.lit(nxt.rows), Find.A.litLabels(nxt.rows)
@@ -6336,6 +6377,9 @@ function Find.ausrStart()
 	local st = Find.ausr
 	if st.running or not Find.A then return end
 	if InCombatLockdown() then st.waitCombat = true; return end
+	local line = Find.V and Find.V.Line() or nil
+	if st.line and line ~= st.line then Find.ausrDrop() end
+	st.line = line
 	st.dirty, st.waitCombat, st.running, st.last = false, false, true, GetTime()
 	st.mark = Find.V and Find.V.Mark() or nil
 	st.co = coroutine.create(function() Find.ausrWork(st) end)
@@ -6346,22 +6390,25 @@ function Find.ausrStart()
 	Find.ausrDriver:Show()
 end
 
--- Eine Rechnung anfordern: fruehestens nach `delay` Sekunden und nie naeher als 30 Sekunden an der letzten.
-function Find.ausrRequest(delay)
+-- Eine Rechnung anfordern: fruehestens nach `delay` Sekunden und nie naeher als 30 Sekunden an der letzten. soon (neue
+-- Talentlinie): ohne diesen Abstand, auch wenn schon eine spaetere Rechnung wartet.
+function Find.ausrRequest(delay, soon)
 	local st = Find.ausr
 	st.dirty = true
-	if st.timer then return end
-	local wait = math.max(delay or 0, Find.AUSR_WAIT - (GetTime() - st.last))
-	st.timer = true
+	if st.timer and not soon then return end
+	local wait = math.max(delay or 0, soon and 0 or Find.AUSR_WAIT - (GetTime() - st.last))
+	local mine = {}
+	st.timer = mine
 	C_Timer.After(math.max(wait, 0), function()
+		if st.timer ~= mine then return end
 		st.timer = nil
 		if st.running then return end
 		pcall(Find.ausrStart)
 	end)
 end
 
--- Etwas am Getragenen neu verzaubert oder die Talentlinie gewechselt? Dann neu rechnen. Geprueft wird hoechstens je Sekunde
--- einmal, denn das Ereignis kommt auch fuer Haltbarkeit und Munition.
+-- Etwas am Getragenen neu verzaubert? Dann neu rechnen. Geprueft wird hoechstens je Sekunde einmal, denn das Ereignis kommt
+-- auch fuer Haltbarkeit und Munition.
 function Find.ausrCheck()
 	local st, V = Find.ausr, Find.V
 	if not V or st.markTimer then return end
@@ -6412,7 +6459,7 @@ function Find.ausrInit()
 			end
 			Find.ausrCheck()
 		elseif Find.AUSR_TALENTS[event] then
-			Find.ausrCheck()
+			Find.ausrTalents()
 		elseif event == "BANKFRAME_CLOSED" or event == "PLAYER_EQUIPMENT_CHANGED" then
 			Find.ausrRequest(1)
 		else
@@ -6450,7 +6497,7 @@ end
 
 -- Verzauberung in der Spalte "Getragen": "Verzaubert:" (bei einem Ruestungsset "Ruestungsset:", per label) golden und fett
 -- (zweimal gezeichnet, um einen Bildpunkt versetzt), dahinter der Text in Gruen. Ohne Text und ohne miss bleibt alles aus.
--- miss ({ icon, text, tips } aus A.missing): statt dessen Symbol und oranger fetter Melder in Zeile 2, die Tipps im Tooltip.
+-- miss ({ icon, text, tips } aus A.missing): statt dessen Symbol und roter fetter Melder in Zeile 2, die Tipps im Tooltip.
 function Find.ausrEnchShow(cell, text, label, miss)
 	local px = Find.ausrPixel(cell)
 	cell.labBold:ClearAllPoints()
@@ -6708,7 +6755,7 @@ function Find.ausrBuild()
 				for _, fs in ipairs({ c.miss, c.missBold }) do
 					fs:SetWidth(Find.AUSR_W[k + 1] - 20)
 					fs:SetJustifyH("LEFT")
-					fs:SetTextColor(1, 0.62, 0.26)
+					fs:SetTextColor(1, 0.125, 0.125) -- rot wie "nicht verzaubert", Jus Wunsch
 					if fs.SetWordWrap then fs:SetWordWrap(false) end
 					fs:Hide()
 				end
@@ -6756,6 +6803,7 @@ end
 function Find.ausrFill()
 	local f = Find.ausrWin
 	if not (f and f:IsShown()) then return end
+	if Find.ausrTurn() then return end -- fuellt selbst
 	local st = Find.ausr
 	local eq = Find.ausrEquipped()
 	local bagKits = Find.ausrBagKits()
@@ -6763,8 +6811,10 @@ function Find.ausrFill()
 	local level = UnitLevel("player") or 1
 	local okC, class = pcall(UnitClass, "player")
 	local state = Find.V and Find.V.State() or nil
+	local line, skill = nil, nil
+	if state then line, skill = Find.A.line(state.c.spec, state.guessed), Find.A.skill(state.group, state.groups) end
 	f.info:SetText("Stufe " .. level .. " - " .. tostring(okC and class or "?")
-		.. (state and " (" .. Find.A.line(state.c.spec, state.guessed) .. ")" or "") .. " - Vorschläge bis Stufe "
+		.. (line and " (|cffffffff" .. line .. (skill and ", " .. skill or "") .. "|r)" or "") .. " - Vorschläge bis Stufe "
 		.. (level + Find.AUSR_AHEAD) .. " - Beute ab " .. Find.A.MIN_CHANCE .. " % Chance")
 	local counted, wait = {}, false
 	for i, r in ipairs(f.rows) do
@@ -6809,7 +6859,8 @@ function Find.ausrFill()
 		f.ench:Hide()
 	end
 	local msg
-	if st.running then msg = "Rechnet im Hintergrund ..."
+	if st.running or (not st.rows and st.dirty) then
+		msg = "Rechnet " .. (InCombatLockdown() and "nach dem Kampf" or "im Hintergrund") .. (line and " für " .. line or "") .. " ..."
 	elseif st.noGear then msg = "Polestars Ausrüstungsdaten fehlen - Besitz und Belohnungen lassen sich nicht vergleichen."
 	elseif st.pending then msg = PENDING_HINT:gsub("^%s*%((.*)%)$", "%1")
 	elseif state then
@@ -9324,6 +9375,10 @@ local GENERAL = {
 	{ key = "specAuto", label = "Spezialisierung automatisch erkennen",
 		tip = "Polestar bewertet Ausrüstung und wählt Talente nach dem Talentbaum mit den meisten Punkten. Einmal je Charakter und Profil auf 'automatisch' gestellt, danach folgt Polestar selbst jeder Änderung. Wählst du danach in Polestar selbst etwas, bleibt das stehen.",
 		rec = "an" },
+	-- Steht mit Absicht zuletzt: Darunter folgt die Quellenangabe.
+	{ key = "ahNet", label = "Preise aus dem Netz übernehmen",
+		tip = "Das kleine Programm SoftGuider Preisholer holt die Preise des Auktionshauses auf deinen PC, stündlich, solange WoW läuft. Der SoftGuider übernimmt sie beim Einloggen und bei /reload, ohne dass du zum Auktionshaus gehst. Du findest das Programm auf GitHub beim SoftGuider.",
+		rec = "an" },
 }
 local CHAT_TIP = { title = "Chatmeldungen",
 	text = "Welche Meldungen SoftGuider im Chat zeigt: Wichtige (Ergebnisse und Fehler), Alle oder Keine (dann nur Fehler).",
@@ -9514,7 +9569,7 @@ local function buildSettings()
 	y = y - 8
 	label("Allgemein", 8, y, 260, "GameFontNormal")
 	y = y - 24
-	local half = math.ceil(#GENERAL / 2)
+	local half = math.floor(#GENERAL / 2) -- bei ungerader Zahl steht rechts eine mehr
 	for i, g in ipairs(GENERAL) do
 		local right = i > half
 		local x = right and 350 or 8
@@ -9527,7 +9582,10 @@ local function buildSettings()
 			settingsChanged()
 		end, tip)
 	end
-	y = y - half * ROWH
+	-- Die Quelle der Preise zu nennen ist die Bedingung dafuer, sie zu benutzen
+	y = y - (#GENERAL - half) * ROWH
+	label(Find.P and Find.P.CREDIT or "", 378, y + 2, 318, "GameFontDisableSmall")
+	y = y - 14
 	local chatTip = CHAT_TIP
 	hitFrame(0, y, 690, chatTip)
 	label("Chatmeldungen", 8, y - 8, 260)

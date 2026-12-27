@@ -1,12 +1,13 @@
 -- Preise.lua - Haendler oder Auktionshaus (Lua 5.1): merkt sich die Preise des Auktionshauses und sagt am Gegenstand,
 -- wo er mehr bringt.
 --
--- Geteilt ueber den privaten Namensraum des Addons (priv.Preise), keine Globals. Vier Teile:
+-- Geteilt ueber den privaten Namensraum des Addons (priv.Preise), keine Globals. Fuenf Teile:
 --   1. Rechnung ohne Client: Gebuehr, Vergleich mit dem Haendler, Alter eines Preises in Worten, Zeilen fuer den Tooltip.
 --   2. Speicher: SarevocSoftGuiderDB.ah[<Haus>], ein Haus je Regelwerk und Fraktion (A.store).
---   3. Lesen: Ist das Auktionshaus offen, wird die ganze Angebotsliste einmal geholt, hoechstens alle 15 Minuten. Sucht,
+--   3. Netz: Liste eines kleinen PC-Programms (Ordner preisholer) beim Einloggen uebernehmen (A.load, A.pull).
+--   4. Lesen: Ist das Auktionshaus offen, wird die ganze Angebotsliste einmal geholt, hoechstens alle 15 Minuten. Sucht,
 --      kauft oder verkauft der Spieler selbst, haelt das Lesen an; Blizzards Liste zeigt immer nur seine eigene Suche.
---   4. Tooltip: ein Block unter dem Gegenstand, dafuer faellt die Zeile "Verkaufspreis" des Spiels weg.
+--   5. Tooltip: ein Block unter dem Gegenstand, dafuer faellt die Zeile "Verkaufspreis" des Spiels weg.
 -- Das Beutefenster (Beute.lua) und die Gold-Suche fragen A.market. Ein Preis ist immer der des guenstigsten Angebots, das
 -- beim letzten Lesen im Auktionshaus stand, kein erzielter Verkaufspreis.
 -- Lizenz: GPLv3, siehe LICENSE.
@@ -26,7 +27,8 @@ A.GREEN = { 0.36, 0.9, 0.36 }
 A.GOLD = { 1, 0.82, 0 }
 A.ORANGE = { 1, 0.6, 0.2 }
 
--- Einstellung an? (ahRead: beim Oeffnen lesen, ahTip: Zeilen im Tooltip); ohne A.S gilt alles als an
+-- Einstellung an? (ahRead: beim Oeffnen lesen, ahNet: Liste aus dem Netz uebernehmen, ahTip: Zeilen im Tooltip); ohne A.S gilt
+-- alles als an
 function A.on(key) return not A.S or A.S(key) ~= false end
 
 -- Verborgene Werte (Kampf, Dungeon) darf man weder vergleichen noch rechnen: Zahl oder nil
@@ -63,6 +65,9 @@ function A.when(seen, now)
 	if d.year == y.year and d.yday == y.yday then return "von gestern, " .. date("%H:%M", seen) end
 	return "vom " .. d.day .. "." .. d.month .. "." .. (d.year ~= n.year and d.year or "")
 end
+
+-- Dasselbe nach "Stand": "heute, 18:42", "gestern, 18:42", "am 21.12."
+function A.stand(seen, now) return (A.when(seen, now):gsub("^von ", ""):gsub("^vom ", "am ")) end
 
 -- Vergleich fuer count Stueck; vendor ist der Haendlerpreis fuer alle zusammen. Liefert Urteil und Vorsprung in Kupfer:
 -- "ah", "vendor", "same" oder "depends" (Gegenstand mit Zufallswerten: je nach Zusatz lohnt sich das eine oder das andere)
@@ -128,31 +133,35 @@ end
 -- ---------------------------------------------------------------------------------------------------------------------
 -- 2. Speicher
 
+-- Regelwerk dieses Realms: "normal", "pvp", "rp", "pvprp", "hc"; nil, wenn der Client es nicht sagt
+function A.rules()
+	local is = C_GameRules and C_GameRules.IsGameRuleActive
+	local G = Enum and Enum.GameRule
+	if not (is and G) then return nil end
+	local rules, known = "", false
+	for _, k in ipairs({ { "PvPRuleset", "pvp" }, { "RPRuleset", "rp" }, { "HardcoreRuleset", "hc" } }) do
+		if G[k[1]] then
+			known = true
+			local ok, on = pcall(is, G[k[1]])
+			if ok and A.yes(on) then rules = rules .. k[2] end
+		end
+	end
+	if rules ~= "" then return rules end
+	return known and "normal" or nil
+end
+
 -- Schluessel des Auktionshauses: Alle Charaktere desselben Regelwerks und derselben Fraktion teilen sich eines. Kennt der
 -- Client die Regelwerke nicht, gilt der Name des Realms.
 function A.house()
-	local rules = ""
-	local is = C_GameRules and C_GameRules.IsGameRuleActive
-	local G = Enum and Enum.GameRule
-	if is and G then
-		local known = false
-		for _, k in ipairs({ { "PvPRuleset", "pvp" }, { "RPRuleset", "rp" }, { "HardcoreRuleset", "hc" } }) do
-			if G[k[1]] then
-				known = true
-				local ok, on = pcall(is, G[k[1]])
-				if ok and A.yes(on) then rules = rules .. k[2] end
-			end
-		end
-		if known and rules == "" then rules = "normal" end
-	end
-	if rules == "" then rules = GetRealmName and GetRealmName() or "?" end
+	local rules = A.rules() or GetRealmName and GetRealmName() or "?"
 	local faction = UnitFactionGroup and UnitFactionGroup("player") or "?"
 	return tostring(rules) .. "-" .. tostring(faction)
 end
 
 -- Ein Haus: full = Zeit des letzten vollen Lesens, n = Zahl der Gegenstaende dabei, last = letzte Aenderung,
--- p[id] = niedrigster Preis je Stueck, v[id] = { [Fassung] = Preis } nur bei Zufallswerten oder mehreren Fassungen,
--- t[id] = zuletzt gesehen, nur wenn das nicht full ist, log = die letzten Laeufe. create legt es an, sonst nil.
+-- p[id] = niedrigster Preis je Stueck, v[id] = { [Fassung] = Preis } nur bei Zufallswerten oder mehreren Fassungen (aus dem
+-- Netz als Text, siehe A.versions), t[id] = zuletzt gesehen, nur wenn das nicht full ist, log = die letzten Laeufe, net = Zeit
+-- der letzten Liste aus dem Netz, from = "netz", wenn full von ihr kommt. create legt es an, sonst nil.
 function A.store(create)
 	local db = A.acct and A.acct()
 	if type(db) ~= "table" then return nil end
@@ -177,18 +186,44 @@ end
 -- Fassung eines Gegenstands (Stufe und Zusatz), so wie das Auktionshaus sie auseinanderhaelt
 function A.version(key) return (key.itemLevel or 0) .. ":" .. (key.itemSuffix or 0) end
 
+-- Preise je Fassung als Tabelle. Aus dem Netz stehen sie als Text da ("12718=5000,12719=6100", vorn die Bonuskennung des
+-- Zusatzes) und werden erst zerlegt, wenn jemand fragt; ihre Fassungen heissen "b12718".
+function A.versions(h, id)
+	local v = h.v[id]
+	if type(v) == "string" then
+		local set = {}
+		for b, p in v:gmatch("(%d+)=(%d+)") do set["b" .. b] = tonumber(p) end
+		h.v[id], v = set, set
+	end
+	return v
+end
+
+-- Bonuskennungen aus einem Gegenstandslink, als Fassungen "b<Kennung>": Feld 13 nennt ihre Zahl, danach folgen sie
+function A.bonus(link)
+	local out, f = {}, {}
+	local body = type(link) == "string" and link:match("item:([%-%d:]+)")
+	if not body then return out end
+	for part in (body .. ":"):gmatch("([^:]*):") do f[#f + 1] = part end
+	for i = 14, 13 + (tonumber(f[13]) or 0) do out[#out + 1] = "b" .. (f[i] or "") end
+	return out
+end
+
 -- Preis je Stueck: { low, high, seen, gone, exact } oder nil. low und high unterscheiden sich nur, wenn es mehrere
--- Fassungen gibt und version keine davon nennt. gone: beim letzten vollen Lesen war kein Angebot mehr da.
-function A.lookup(id, version)
+-- Fassungen gibt und weder version noch link eine davon nennt. gone: beim letzten vollen Lesen war kein Angebot mehr da.
+function A.lookup(id, version, link)
 	local h = A.store()
 	local low = h and h.p[id]
 	if not low then return nil end
 	local seen = h.t[id] or h.full or 0
 	local rec = { low = low, high = low, seen = seen, gone = h.full ~= nil and seen < h.full }
-	local v = h.v[id]
+	local v = A.versions(h, id)
 	if v then
-		if version and v[version] then
-			rec.low, rec.high, rec.exact = v[version], v[version], true
+		local one = version and v[version]
+		if not one then
+			for _, b in ipairs(A.bonus(link)) do one = one or v[b] end
+		end
+		if one then
+			rec.low, rec.high, rec.exact = one, one, true
 		else
 			for _, p in pairs(v) do if p > rec.high then rec.high = p end end
 		end
@@ -230,7 +265,8 @@ function A.stamp()
 end
 
 -- Gelesenes ablegen. run = { low = { [id] = Preis }, ver = { [id] = { [Fassung] = Preis } } }. complete: Es war die ganze
--- Liste, was darin fehlt, wird gerade nicht angeboten. Sonst nur ein Teil: ergaenzen, nichts folgern.
+-- Liste, was darin fehlt, wird gerade nicht angeboten. Sonst nur ein Teil: ergaenzen, nichts folgern. now ist die Zeit des
+-- Lesens; bei einer Liste aus dem Netz (run.from) liegt sie zurueck, und was seither selbst gesehen wurde, bleibt stehen.
 function A.save(run, complete, now)
 	local h = A.store(true)
 	if not h then return end
@@ -241,16 +277,16 @@ function A.save(run, complete, now)
 		for id, t in pairs(h.t) do
 			if now - t > A.KEEP then h.p[id], h.v[id], h.t[id] = nil, nil, nil end
 		end
-		h.full, h.n = now, 0
+		h.full, h.n, h.from = now, 0, run.from
 	end
-	h.last = now
+	h.last = math.max(h.last or 0, now)
 	for id, low in pairs(run.low) do
 		local ver = run.ver[id]
 		if complete then
-			h.p[id], h.v[id], h.t[id] = low, ver, nil
+			if (h.t[id] or 0) <= now then h.p[id], h.v[id], h.t[id] = low, ver, nil end
 			h.n = h.n + 1
 		else
-			local old = h.v[id]
+			local old = A.versions(h, id)
 			if old then
 				-- Eine Suche nach "des Adlers" zeigt nur diese Fassung; die anderen behalten ihren Preis
 				if ver then for k, p in pairs(ver) do old[k] = p end else old[run.one[id]] = low end
@@ -264,7 +300,68 @@ function A.save(run, complete, now)
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- 3. Lesen
+-- 3. Netz (seit 1.40.0). Ein Addon kommt nicht selbst ins Netz: Der Preisholer, ein kleines Programm fuer den PC, holt die
+-- Angebote stuendlich und legt sie als eigenes Addon daneben (SarevocSoftGuider_Preise mit der Globalen
+-- SarevocSoftGuider_Netzpreise). Der Client liest sie beim Einloggen und bei /reload. Eine Liste gilt wie ein volles Lesen zu
+-- der Zeit, zu der Blizzard sie veroeffentlicht hat. Die Daten kommen von Umbral Market; dass die Quelle auf der
+-- Einstellungsseite und in der Beschreibung steht, ist die Bedingung dafuer.
+
+A.CREDIT = "Data by Umbral Market - https://umbralmarket.com/forever"
+A.REGIONS = { "us", "kr", "eu", "tw", "cn" } -- GetCurrentRegion
+A.SETS = { normal = "B", pvp = "A", rp = "D", pvprp = "E" } -- Regelwerk -> Haus in der Liste
+
+-- Haus dieses Charakters in den Worten der Liste; was der Client nicht sagt, fehlt. "-": dafuer gibt es keine Liste
+function A.home()
+	local region, rules = GetCurrentRegion and GetCurrentRegion(), A.rules()
+	local faction = UnitFactionGroup and UnitFactionGroup("player")
+	return { region = region and A.REGIONS[region], set = rules and (A.SETS[rules] or "-"),
+		faction = type(faction) == "string" and faction:lower() or nil }
+end
+
+-- Liste uebernehmen: Zahl der Gegenstaende, oder nil und der Grund ("other": anderes Haus, "old": schon bekannt oder aelter als
+-- das letzte volle Lesen, "bad": unbrauchbar). Zeile: id:Preis oder id:Preis:Bonuskennung=Preis,...
+function A.pull(web)
+	if type(web.data) ~= "string" or type(web.ts) ~= "number" then return nil, "bad" end
+	for k, v in pairs(A.home()) do if web[k] ~= v then return nil, "other" end end
+	local h = A.store(true)
+	if not h then return nil, "bad" end
+	local at = math.min(web.ts, time()) -- geht die Uhr des PCs nach, laege die Liste sonst in der Zukunft
+	if h.net == web.ts or at <= (h.full or 0) then return nil, "old" end
+	local run, n = A.newRun(), 0
+	for id, low, ver in web.data:gmatch("(%d+):(%d+):?([%d=,]*)") do
+		id = tonumber(id)
+		run.low[id], n = tonumber(low), n + 1
+		if ver ~= "" then run.ver[id] = ver end
+	end
+	if n < A.FEWEST or n > A.MOST then return nil, "bad" end
+	run.from = "netz"
+	A.save(run, true, at)
+	h.net, h.few = web.ts, nil
+	return n
+end
+
+-- Beim Einloggen: dem Preisholer sagen, welches Haus gebraucht wird (er liest es aus den gespeicherten Daten), und seine Liste
+-- uebernehmen
+function A.load()
+	local db = A.acct()
+	if type(db) ~= "table" then return end
+	db.ahHome = A.home()
+	local web = SarevocSoftGuider_Netzpreise
+	if type(web) ~= "table" or not A.on("ahNet") then return end
+	SarevocSoftGuider_Netzpreise = nil -- der lange Text wird danach nicht mehr gebraucht
+	local n, why = A.pull(web)
+	A.webWhy = why
+	if n then
+		local msg = "Preise aus dem Netz übernommen: " .. A.dots(n) .. " Gegenstände, Stand " .. A.stand(web.ts, time())
+		C_Timer.After(A.LATE, function() A.tell(msg .. (msg:sub(-1) == "." and "" or ".")) end)
+	end
+end
+
+A.MOST = 60000 -- mehr hat kein Auktionshaus; uebergrosse Tabellen kann der Client womoeglich nicht wieder laden
+A.LATE = 7 -- die Meldung kommt so lange nach dem Einloggen, sonst geht sie zwischen denen des Spiels unter (Sekunden)
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 4. Lesen
 
 A.EVERY = 900 -- die ganze Liste hoechstens alle 15 Minuten (Sekunden)
 A.START = 1 -- so lange nach dem Oeffnen warten: Dann laufen Blizzards eigene Abfragen
@@ -561,7 +658,7 @@ function A.note(err)
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- 4. Tooltip
+-- 5. Tooltip
 
 -- Hier hilft der Vergleich nicht: Ware beim Haendler, Aktionsleiste, Makros
 A.SKIP = { GetMerchantItem = true, GetMerchantCostItem = true, GetBuybackItem = true, GetAction = true, GetMacroItem = true,
@@ -593,6 +690,15 @@ end
 function A.versionAt(bag, slot)
 	local ok, key = pcall(function() return C_AuctionHouse.GetItemKeyFromItem(ItemLocation:CreateFromBagAndSlot(bag, slot)) end)
 	return ok and type(key) == "table" and A.version(key) or nil
+end
+
+-- Link des gezeigten Gegenstands, bestimmt wie in Blizzards TooltipUtil: Daran haengt der Zusatz ("des Adlers")
+function A.link(data)
+	local ok, link = pcall(function()
+		return data.guid and C_Item.GetItemLinkByGUID(data.guid) or data.hyperlink
+	end)
+	if not ok or (issecretvalue and issecretvalue(link)) then return nil end
+	return link
 end
 
 -- Was zeigt der Tooltip, wie viel davon, und ist es gebunden? price = Verkaufspreis aus der Zeile des Spiels, falls er schon
@@ -630,7 +736,10 @@ function A.about(info, data, price)
 	if it.count == 1 and price and price > 0 then it.vendor = price end
 	local h = A.store()
 	it.read = h and h.full ~= nil or false
-	if not it.bound then it.rec = A.lookup(id, inBag and h and h.v[id] and A.versionAt(a[1], a[2]) or nil) end
+	if not it.bound then
+		local many = h and h.v[id] -- nur bei mehreren Fassungen lohnt die Frage, welche das ist
+		it.rec = A.lookup(id, many and inBag and A.versionAt(a[1], a[2]) or nil, many and A.link(data) or nil)
+	end
 	return it
 end
 
@@ -678,6 +787,8 @@ function A.init(o)
 	if A.ready or not (C_AuctionHouse and C_AuctionHouse.SendBrowseQuery) then return end
 	A.ready = true
 	A.acct, A.S, A.say, A.changed = o.acct, o.S, o.say, o.changed
+	local fine, bad = pcall(A.load)
+	if not fine then A.note(bad) end
 	local P, T = TooltipDataProcessor, Enum and Enum.TooltipDataType
 	if P and P.AddTooltipPostCall and T and T.Item then
 		P.AddTooltipPostCall(T.Item, function(tip, data)
@@ -717,8 +828,10 @@ function A.report()
 	local n = 0
 	for _ in pairs(h.p) do n = n + 1 end
 	local s = "Auktionshaus: Preise für " .. A.dots(n) .. " Gegenstände, " ..
-		(h.full and ("zuletzt ganz gelesen " .. A.when(h.full, time()):gsub("^von ", ""):gsub("^vom ", "am ")) or "bisher nur teilweise gelesen")
+		(h.full and ((h.from and "aus dem Netz, Stand " or "zuletzt ganz gelesen ") .. A.stand(h.full, time())) or "bisher nur teilweise gelesen")
 	if s:sub(-1) ~= "." then s = s .. "." end -- ein Datum endet schon mit Punkt
+	if h.from then s = s .. " " .. A.CREDIT .. "." end
+	if A.webWhy == "other" then s = s .. " Die Liste aus dem Netz gehört zu einem anderen Auktionshaus." end
 	local l = h.log[1]
 	if l then
 		s = s .. " Letzter Lauf: " .. tostring(l.s):gsub("%.", ",") .. " s, " .. l.asked .. (l.asked == 1 and " Abruf (" or " Abrufe (") .. tostring(l.how) .. ")."

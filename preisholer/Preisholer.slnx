@@ -1,0 +1,12 @@
+<!-- SoftGuider Preisholer - Lizenz: GPLv3, siehe LICENSE -->
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Preisholer/Preisholer.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Preisholer.Tests/Preisholer.Tests.csproj" />
+  </Folder>
+  <Folder Name="/extern/">
+    <Project Path="extern/Glasdesign/Glasdesign.csproj" />
+  </Folder>
+</Solution>

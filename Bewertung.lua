@@ -1361,6 +1361,18 @@ function Client.TalentsLoaded()
 	return v
 end
 
+-- -> die aktive Skillung (1 oder 2), wie viele es gibt | nil, wenn der Client es nicht sagt
+function Client.SpecGroup()
+	local S = C_SpecializationInfo
+	if not (S and S.GetActiveSpecGroup) then return nil end
+	local ok, g = pcall(S.GetActiveSpecGroup)
+	g = ok and readable(g) or nil
+	if type(g) ~= "number" then return nil end
+	local ok2, n = pcall(function() return GetNumSpecGroups() end)
+	n = ok2 and readable(n) or nil
+	return g, type(n) == "number" and n or 1
+end
+
 function Client.NumSpecs(classID)
 	local S = C_SpecializationInfo
 	if classID and S and S.GetNumSpecializationsForClassID then
@@ -2461,14 +2473,26 @@ end
 local B = { MIN_PCT = MIN_PCT }
 priv.Bewertung = B
 
--- Der Stand fuer viele Vergleiche hintereinander -> { c, link, info, main, alone, guessed } | nil, true solange etwas laedt.
--- main = Gewichte der Talentlinie fuer Dungeons, alone = dieselbe Linie allein beim Questen (nil, wenn es sie nicht gibt),
--- guessed: noch keine Talente gelesen, gerechnet wird mit der ueblichen Linie der Klasse.
+-- Wonach gerechnet wird: Talentlinie und Modus in einem Wort. Ein anderes heisst: Alle Ergebnisse von vorher gelten nicht mehr.
+local function lineOf(spec, mode) return tostring(spec) .. " " .. tostring(mode) end
+
+function B.Line()
+	return unwrap(pcall(function()
+		local class, classID, level = player()
+		return class and CLASSES[class] and lineOf(currentSpec(class, classID, level), modeOf(class)) or nil
+	end))
+end
+
+-- Der Stand fuer viele Vergleiche hintereinander -> { c, line, group, groups, link, info, main, alone, guessed } | nil, true
+-- solange etwas laedt. main = Gewichte der Talentlinie fuer Dungeons, alone = dieselbe Linie allein beim Questen (nil, wenn es
+-- sie nicht gibt), guessed: noch keine Talente gelesen, gerechnet wird mit der ueblichen Linie der Klasse; group von groups: die
+-- aktive Skillung.
 function B.State()
 	return unwrap(pcall(function()
 		local c = context()
 		if not c then return nil end
-		local st, wait = { c = c, guessed = not (specCache and specCache.read) }, nil
+		local st, wait = { c = c, line = lineOf(c.spec, c.mode), guessed = not (specCache and specCache.read) }, nil
+		st.group, st.groups = Client.SpecGroup()
 		st.link, st.info, wait = wornItems()
 		if wait then
 			waiting = true
@@ -2514,11 +2538,8 @@ function B.Alone(st, link, plan, slot)
 	end))
 end
 
--- Kennzeichen des Stands: ein anderer Wert heisst, dass am Getragenen, an einer Verzauberung oder an der Talentlinie etwas neu ist.
-function B.Mark()
-	local class, classID, level = player()
-	return wornMark() .. " " .. tostring(class and currentSpec(class, classID, level))
-end
+-- Kennzeichen des Getragenen: Ein anderer Wert heisst, dass ein Teil oder eine Verzauberung neu ist (die Talentlinie prueft B.Line).
+function B.Mark() return wornMark() end
 
 -- Der Rechenweg eines Teils auf seinem Platz -> { parts = { { key, value, points }, ... }, sum, ench, borrowed } | nil;
 -- groesster Beitrag zuerst. ench = Verzauberung, die mitzaehlt oder nicht zaehlen kann ({ id, counts }), borrowed: die des
@@ -2550,6 +2571,26 @@ end
 
 local lastMark
 
+-- Nach einem Talentereignis wird noch zweimal nachgelesen: Beim Wechsel der Skillung liefert der Client die Talente der anderen
+-- vielleicht erst nach dem Ereignis, und die zuerst gelesene Linie bliebe sonst stehen.
+local LOOK = { 1.5, 5 }
+local looks = 0
+
+local function look()
+	local before = specCache and specCache.key
+	specCache = nil
+	local class, classID, level = player()
+	if class and before and currentSpec(class, classID, level) ~= before then fire() end
+end
+
+local function lookLater()
+	looks = looks + 1
+	local mine = looks
+	for _, s in ipairs(LOOK) do
+		pcall(function() C_Timer.After(s, function() if looks == mine then pcall(look) end end) end)
+	end
+end
+
 local function onEvent(_, event)
 	if event == "UNIT_INVENTORY_CHANGED" then
 		-- kommt auch fuer Haltbarkeit und Munition; nur eine neue Verzauberung am selben Platz hat kein eigenes Ereignis
@@ -2566,7 +2607,12 @@ local function onEvent(_, event)
 		fire()
 		return
 	end
-	if event == "PLAYER_EQUIPMENT_CHANGED" then lastMark = wornMark() else specCache = nil end
+	if event == "PLAYER_EQUIPMENT_CHANGED" then
+		lastMark = wornMark()
+	else
+		specCache = nil
+		lookLater()
+	end
 	fire()
 end
 
