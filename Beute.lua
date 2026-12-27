@@ -161,7 +161,8 @@ function B.sortKey(col, r, inf)
 	if col == "level" then return inf.minLevel or 0 end
 	if col == "chance" then return r.pct end
 	if col == "kills" then return r.pct > 0 and math.floor(100 / r.pct + 0.5) or 0 end
-	if col == "value" then return (inf.price or 0) * r.pct / 100 end
+	if col == "vendor" then return (inf.price or 0) * r.pct / 100 end
+	if col == "ah" then return inf.market and inf.market.net and inf.market.net * r.pct / 100 or nil end -- ohne Preis immer hinten
 	if col == "source" then return r.drops and 0 or 1 end
 	return nil
 end
@@ -364,13 +365,14 @@ end
 -- Fenstermasse: Zeilenhoehen je Art, Spalten (x = Beginn im Zeilenbereich, w = Breite)
 B.H = { item = 36, prof = 30, line = 10, head = 24, note = 24 }
 B.COLS = {
-	{ key = "name", label = "Gegenstand", x = 44, w = 256, left = true, defDesc = false },
-	{ key = "quality", label = "Seltenheit", x = 305, w = 95, defDesc = true },
-	{ key = "level", label = "Stufe", x = 405, w = 55, defDesc = true },
-	{ key = "chance", label = "Chance", x = 465, w = 65, defDesc = true },
-	{ key = "kills", label = "Kills", x = 535, w = 65, defDesc = true },
-	{ key = "value", label = "Wert", x = 605, w = 110, defDesc = true },
-	{ key = "source", label = "Quelle", x = 720, w = 78, defDesc = false },
+	{ key = "name", label = "Gegenstand", x = 44, w = 218, left = true, defDesc = false },
+	{ key = "quality", label = "Seltenheit", x = 266, w = 102, defDesc = true },
+	{ key = "level", label = "Stufe", x = 370, w = 44, defDesc = true },
+	{ key = "chance", label = "Chance", x = 416, w = 58, defDesc = true },
+	{ key = "kills", label = "Kills", x = 476, w = 48, defDesc = true },
+	{ key = "vendor", label = "Händler", x = 530, w = 96, left = true, defDesc = true },
+	{ key = "ah", label = "Auktionshaus", x = 630, w = 100, left = true, defDesc = true },
+	{ key = "source", label = "Quelle", x = 732, w = 68, defDesc = false },
 }
 B.COLBY = {}
 for _, c in ipairs(B.COLS) do B.COLBY[c.key] = c end
@@ -380,25 +382,40 @@ B.HINT = "Umschalt: vergleichen  -  Umschalt-Klick: Link  -  Strg-Klick: anprobi
 B.state = { sort = "chance", desc = true, minQuality = 1, typ = nil, search = "" }
 B.requested = {}
 
--- Geld als "1g 2s 50c" (Farben des Spiels); plain = ohne Farbcodes; "-" bei 0
-function B.money(c, plain)
+-- Geld als "1g 2s 50c" (Farben des Spiels, dim = dieselben matt); plain = ohne Farbcodes; "-" bei 0
+function B.money(c, plain, dim)
 	c = math.floor(tonumber(c) or 0)
 	if c <= 0 then return "-" end
 	local parts = {}
 	local function put(n, unit, col)
 		if n > 0 then parts[#parts + 1] = plain and (n .. unit) or ("|cff" .. col .. n .. unit .. "|r") end
 	end
-	put(math.floor(c / 10000), "g", "ffd700")
-	put(math.floor(c % 10000 / 100), "s", "c7c7cf")
-	put(c % 100, "c", "eda55f")
+	put(math.floor(c / 10000), "g", dim and "856f00" or "ffd700")
+	put(math.floor(c % 10000 / 100), "s", dim and "67676b" or "c7c7cf")
+	put(c % 100, "c", dim and "7b5531" or "eda55f")
 	return table.concat(parts, " ")
 end
 
--- Wert je Kill einer Zeile als Text ("-/Kill" unter 1c)
-function B.perKill(price, pct, plain)
-	local v = math.floor((price or 0) * pct / 100)
-	if v < 1 then return "-/Kill" end
-	return B.money(v, plain) .. "/Kill"
+-- Texte der beiden Preisspalten: Haendler, sein Wert je Kill, Auktionshaus, dessen Wert je Kill. Ein Haken steht hinter dem
+-- besseren Erloes, der andere ist matt. In der Spalte Auktionshaus steht das guenstigste Angebot; der Wert je Kill und der
+-- Vergleich rechnen mit dem, was nach der Gebuehr bleibt (inf.market aus Preise.lua). Ab 100 Gold ohne Kupfer.
+B.TICK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14:3:0|t"
+function B.priceCells(inf, pct)
+	local m = inf.market
+	local function text(c, good, bad)
+		if c >= 1000000 then c = c - c % 100 end
+		return B.money(c, false, bad) .. (good and B.TICK or "")
+	end
+	local function kill(c, bad, late)
+		local v = math.floor(c * pct / 100)
+		return (v < 1 and "-" or B.money(v, false, bad)) .. "|cff" .. (late and "ff9933" or bad and "5f5f5f" or "b2b2b2") .. "/Kill|r"
+	end
+	local best, price = m and m.best, inf.price or 0
+	local v1, v2 = text(price, best == "vendor", best == "ah"), price > 0 and kill(price, best == "ah") or ""
+	if not m then return v1, v2, "", "" end
+	if m.bound then return v1, v2, "-", "gebunden" end
+	if not m.ah then return v1, v2, "?", "kein Preis" end
+	return v1, v2, text(m.ah, best == "ah", best == "vendor"), m.depends and "je nach Zusatz" or kill(m.net, best == "vendor", m.gone)
 end
 
 function B.killsText(pct)
@@ -410,9 +427,10 @@ end
 function B.itemInfo(id)
 	local gi = GetItemInfo or (C_Item and C_Item.GetItemInfo)
 	if not gi then return nil end
-	local name, link, quality, _, minLevel, _, subType, _, _, tex, price = gi(id)
+	local name, link, quality, _, minLevel, _, subType, _, _, tex, price, _, _, bind = gi(id)
 	if not name then return nil end
-	return { name = name, link = link, quality = quality or 1, minLevel = minLevel or 0, subType = subType, icon = tex, price = price or 0 }
+	return { name = name, link = link, quality = quality or 1, minLevel = minLevel or 0, subType = subType, icon = tex, price = price or 0,
+		market = B.market and B.market(id, price or 0, bind) or nil } -- B.market setzt SarevocSoftGuider.lua (Preise.lua)
 end
 
 function B.iconOf(id)
@@ -427,13 +445,14 @@ local function colorOf(quality)
 	return 1, 1, 1
 end
 
--- Summe Verkaufspreis mal Chance ueber alle Gegenstaende des Modells (nur solche mit Infos), in Kupfer je Kill
+-- Summe Erloes mal Chance ueber alle Gegenstaende des Modells (nur solche mit Infos), in Kupfer je Kill. Es zaehlt, was mehr
+-- bringt: der Haendler oder das Auktionshaus nach der Gebuehr.
 function B.modelValue(model, info)
 	local sum = 0
 	for _, set in ipairs({ model.rows, model.skin }) do
 		for _, r in ipairs(set) do
 			local inf = info(r.id)
-			if inf then sum = sum + (inf.price or 0) * r.pct / 100 end
+			if inf then sum = sum + (inf.market and inf.market.value or inf.price or 0) * r.pct / 100 end
 		end
 	end
 	return sum
@@ -469,6 +488,8 @@ function B.infoLine(model, shown, total, value)
 		p[#p + 1] = "Stufe " .. (model.lo == model.hi and model.lo or (model.lo .. "-" .. model.hi))
 	end
 	p[#p + 1] = "Wert ~" .. B.money(value) .. "/Kill"
+	local state = B.priceState and B.priceState()
+	if state then p[#p + 1] = state end
 	p[#p + 1] = "zeige " .. shown .. " von " .. total
 	return table.concat(p, "  -  ")
 end
@@ -551,8 +572,10 @@ function B.makeRow(parent)
 	r.lvl = mk("GameFontHighlight", c.level.x, c.level.w)
 	r.chance = mk("GameFontHighlight", c.chance.x, c.chance.w)
 	r.kills = mk("GameFontHighlight", c.kills.x, c.kills.w)
-	r.val = mk("GameFontHighlight", c.value.x, c.value.w, -5)
-	r.val2 = mk("GameFontNormalSmall", c.value.x, c.value.w, -20)
+	r.val = mk("GameFontHighlight", c.vendor.x, c.vendor.w, -5, "LEFT")
+	r.val2 = mk("GameFontNormalSmall", c.vendor.x, c.vendor.w, -20, "LEFT")
+	r.ah = mk("GameFontHighlight", c.ah.x, c.ah.w, -5, "LEFT")
+	r.ah2 = mk("GameFontNormalSmall", c.ah.x, c.ah.w, -20, "LEFT")
 	r.src = mk("GameFontHighlight", c.source.x, c.source.w, -5)
 	r.src2 = mk("GameFontNormalSmall", c.source.x, c.source.w, -20)
 	-- Berufskopf: Symbol 24x24 mit 1 px Rand
@@ -580,7 +603,7 @@ end
 function B.clearRow(r)
 	r.itemId, r.link = nil, false
 	for _, k in ipairs({ "bg", "band", "iconBd", "icon", "pBd", "pIcon", "hline" }) do r[k]:Hide() end
-	for _, k in ipairs({ "name", "sub", "q", "lvl", "chance", "kills", "val", "val2", "src", "src2", "pname", "text" }) do r[k]:SetText("") end
+	for _, k in ipairs({ "name", "sub", "q", "lvl", "chance", "kills", "val", "val2", "ah", "ah2", "src", "src2", "pname", "text" }) do r[k]:SetText("") end
 end
 
 -- Zeilen aus f.lines auf die gepoolten Zeilen legen; Gegenstaende ausserhalb des Caches zeigen "Lade ..."
@@ -634,9 +657,13 @@ function B.fill()
 				r.q:SetText(_G["ITEM_QUALITY" .. (inf.quality or 1) .. "_DESC"] or "")
 				r.q:SetTextColor(cr, cg, cb)
 				r.lvl:SetText((inf.minLevel or 0) > 0 and tostring(inf.minLevel) or "-")
-				r.val:SetText(B.money(inf.price))
-				r.val2:SetText(B.perKill(inf.price, l.pct))
+				local v1, v2, a1, a2 = B.priceCells(inf, l.pct)
+				r.val:SetText(v1)
+				r.val2:SetText(v2)
+				r.ah:SetText(a1)
+				r.ah2:SetText(a2)
 				r.val2:SetTextColor(0.7, 0.7, 0.7)
+				r.ah2:SetTextColor(0.7, 0.7, 0.7)
 			else
 				r.iconBd:SetColorTexture(0.4, 0.4, 0.4, 1)
 				r.name:SetText("Lade ...")
@@ -1054,7 +1081,7 @@ end
 -- Die Idee, den Client vergleichen zu lassen, stammt aus Questie (siehe THIRD-PARTY-NOTICES.md); Code ist nicht uebernommen.
 
 B.HROWS = 10 -- sichtbare Zeilen, alle gleich hoch (B.H.item); geblaettert wird zeilenweise
-B.CELLS = { "icon", "name", "sub", "q", "lvl", "chance", "kills", "val", "val2", "src", "src2", "pname", "text" }
+B.CELLS = { "icon", "name", "sub", "q", "lvl", "chance", "kills", "val", "val2", "ah", "ah2", "src", "src2", "pname", "text" }
 B.HINT_HIDDEN = "Dungeon: Das Spiel verbirgt den Gegner vor Addons, deshalb gibt es hier keine Tooltips und keine Links."
 B.NODATA_HIDDEN = "Für diesen Gegner gibt es noch keine Beutedaten, oder sein deutscher Name ist noch nicht bekannt."
 B.NOPLACE = "Für diesen Ort kennt Polestar keine Gegner, deshalb lässt sich die Beute hier nicht zuordnen."
@@ -1199,8 +1226,8 @@ function B.cells(l, infoFn)
 		c.sub = { hex, inf.subType or "" }
 		c.q = { hex, _G["ITEM_QUALITY" .. (inf.quality or 1) .. "_DESC"] or "" }
 		c.lvl = { WHITE, (inf.minLevel or 0) > 0 and tostring(inf.minLevel) or "-" }
-		c.val = { WHITE, B.money(inf.price) }
-		c.val2 = { SOFT, B.perKill(inf.price, l.pct) }
+		local v1, v2, a1, a2 = B.priceCells(inf, l.pct)
+		c.val, c.val2, c.ah, c.ah2 = { WHITE, v1 }, { SOFT, v2 }, { WHITE, a1 }, { SOFT, a2 }
 	else
 		c.name = { GREY, "Lade ..." }
 		c.lvl = { WHITE, "-" }
@@ -1343,9 +1370,12 @@ function B.makeHiddenRow(parent, i)
 	mk("lvl", "GameFontHighlight", c.level.x, c.level.w, 0, h)
 	mk("chance", "GameFontHighlight", c.chance.x, c.chance.w, 0, h)
 	mk("kills", "GameFontHighlight", c.kills.x, c.kills.w, 0, h)
-	mk("val", "GameFontHighlight", c.value.x, c.value.w, -4, 16)
-	mk("val2", "GameFontNormalSmall", c.value.x, c.value.w, -19, 14)
-	r.val2:SetTextColor(0.7, 0.7, 0.7) -- fuer "/Kill" hinter den Farben des Geldes
+	mk("val", "GameFontHighlight", c.vendor.x, c.vendor.w, -4, 16, "LEFT")
+	mk("val2", "GameFontNormalSmall", c.vendor.x, c.vendor.w, -19, 14, "LEFT")
+	mk("ah", "GameFontHighlight", c.ah.x, c.ah.w, -4, 16, "LEFT")
+	mk("ah2", "GameFontNormalSmall", c.ah.x, c.ah.w, -19, 14, "LEFT")
+	r.val2:SetTextColor(0.7, 0.7, 0.7)
+	r.ah2:SetTextColor(0.7, 0.7, 0.7)
 	mk("src", "GameFontHighlight", c.source.x, c.source.w, -4, 16)
 	mk("src2", "GameFontNormalSmall", c.source.x, c.source.w, -19, 14)
 	mk("pname", "GameFontNormalLarge", 4, 640, 0, h, "LEFT")

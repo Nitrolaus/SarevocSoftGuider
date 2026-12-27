@@ -1,5 +1,15 @@
 # Änderungen
 
+## 1.39.0 - 2026-12-27
+- Neu: Händler oder Auktionshaus? Fährst du mit der Maus über einen Gegenstand, steht unten im Tooltip, was der Händler zahlt, was im Auktionshaus nach 5 % Gebühr übrig bleibt und was mehr bringt, etwa "Besser ins Auktionshaus +1g 74s 20c". Das gibt es in der Tasche (für den ganzen Stapel), bei der Beute, beim Würfeln und bei Links im Chat. Bei Gebundenem heißt es "Nur zum Händler, weil gebunden".
+- Auktionshaus: Die Preise liest der SoftGuider von selbst, sobald du das Auktionshaus öffnest, höchstens alle 15 Minuten. Lass es beim ersten Mal offen, bis im Chat "Auktionshaus gelesen" steht. Suchst, kaufst oder verkaufst du selbst, hält das Lesen solange an. Ein weiteres Addon braucht es dafür nicht.
+- Beute: Das Fenster vom Doppelklick zeigt jetzt den Preis beim Händler und den im Auktionshaus nebeneinander. Beim besseren steht ein grüner Haken, der andere ist matt. "Wert ~X/Kill" rechnet mit dem besseren, und nach beiden Spalten kannst du sortieren.
+- Gold-Suche: Sie rechnet mit denselben Preisen. Die von Auctionator nimmt sie nur noch für Gegenstände, die der SoftGuider im Auktionshaus noch nie gesehen hat.
+- Gut zu wissen: Der Preis ist das günstigste Angebot bei deinem letzten Besuch, kein erzielter Verkaufspreis. Von wann er ist, steht immer dabei. Das neutrale Auktionshaus, etwa in Beutebucht, liest der SoftGuider nicht: Es hat eigene Preise und nimmt 15 %.
+- Einstellungen: zwei neue Schalter, "Preise im Auktionshaus lesen" und "Händler oder Auktionshaus im Tooltip", beide ab Werk an. `/softguider ah` sagt, wie viele Preise gemerkt sind und von wann.
+- Technik: neu ist `Preise.lua`. Gemerkt wird je Regelwerk und Fraktion in `SarevocSoftGuiderDB.ah`, alle Charaktere eines Kontos teilen sich die Preise. Geprüft im Nachbau, im Spiel noch nicht.
+- Update: Diese Fassung bringt eine neue Datei mit. Beende WoW einmal ganz und starte es neu, ein /reload reicht nicht.
+
 ## 1.38.4 - 2026-12-26
 - Beute: Der Doppelklick auf einen Gegner darf jetzt langsamer sein. Zwischen den zwei Klicks dürfen 0,7 Sekunden liegen, bisher waren es 0,4. Wer gemütlicher klickte, bekam oft kein Fenster.
 - Beute: Auch Klicks auf den Lebensbalken über dem Gegner zählen jetzt, genau wie Klicks auf die Figur.

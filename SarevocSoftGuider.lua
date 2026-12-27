@@ -11,7 +11,7 @@
 -- 7. Dungeon-Vorquests: Knopf "Vorquests" im Dungeon-Fenster (Planer "sgprequest") und, wenn eingestellt, im Gebiet-Reiter;
 --    je Dungeon als erledigt markierbar (SarevocSoftGuiderCharDB.dungeonDone).
 -- 8. Suchfeld: vierte Reihe der Knopfleiste (vorher die dritte). Ein Wort und Enter: flug, gasthaus, gear, leder, gold; alles andere geht
---    an Polestars Suche (Lookup). Leder und Gold brauchen Tnny's Mob Loot (Gold nimmt Auctionator-Preise, wenn da).
+--    an Polestars Suche (Lookup). Leder und Gold brauchen die Mobdaten (Gold rechnet mit den Preisen aus Preise.lua, sonst mit denen von Auctionator).
 -- 9. Knopfzeile: bis zu 10 Symbolknoepfe je Reihe (was nicht passt, steht in einer zweiten Reihe darunter) unter den Modusknoepfen, links daneben gross die Figur fuer die Ausruestung (Leveln, Flugmeister, Gasthaus,
 --    Klassenquest, Leder, Kraeuter, Erz, Fischschwaerme, Stoff, Gold), je Charakter automatisch nach Klasse und Berufen
 --    oder von Hand gewaehlt (Einstellungsseite, SarevocSoftGuiderCharDB.iconBar). Das Suchfeld kennt dazu leveln, klasse, kraeuter,
@@ -58,7 +58,7 @@ local DEFAULTS = {
 			profile = "Gilde", psGroup = "do", psLost = "skip" },
 	},
 	closeTabs = true, keepRoute = false, tidyLogin = true, rememberDropped = true, rememberRepeat = true,
-	questieFocus = true, showBar = true, markBar = true, chanBar = true, textBar = true, chat = "important", prequestZone = true, specAuto = true,
+	questieFocus = true, showBar = true, markBar = true, chanBar = true, textBar = true, ahRead = true, ahTip = true, chat = "important", prequestZone = true, specAuto = true,
 }
 
 local function acct()
@@ -982,7 +982,7 @@ end
 -- Find steht ab 1.10.0 hier oben (frueher vor der Suche), weil der feste Weg (Find.lock*) auch von den frueheren Teilen
 -- der Datei aus geloescht und abgefragt wird (openZone, setMode, checkZone, goDungeon ...).
 local Find = { mem = {}, prices = {}, version = "1.1.16", A = (select(2, ...) or {}).Ausruestung, B = (select(2, ...) or {}).Beute,
-	V = (select(2, ...) or {}).Bewertung } -- V fehlt, wenn das echte Forever Leveling BiS rechnet
+	V = (select(2, ...) or {}).Bewertung, P = (select(2, ...) or {}).Preise } -- V fehlt, wenn das echte Forever Leveling BiS rechnet
 local focus = {} -- Questie-Fokus und Hilfen der Vorquest-Reiter; hier oben, weil prequestGuide sie braucht
 local Hand = {} -- Abgaberunde (Planer sghandin); der Code steht vor Find.BTN, hier oben, weil openZone und activeTask sie brauchen
 
@@ -3405,6 +3405,15 @@ function Find.beuteInit()
 	end
 end
 
+-- Preise des Auktionshauses (Preise.lua): lesen, Tooltip, zweite Preisspalte im Beutefenster.
+function Find.priceInit()
+	local P, B = Find.P, Find.B
+	if not (P and P.init) then return end
+	P.init({ acct = acct, S = function(key) return S()[key] end, say = say,
+		changed = function() if B and B.refreshSoon then B.refreshSoon() end end })
+	if B then B.market, B.priceState = P.market, P.state end
+end
+
 -- Hoechste Mobstufe, die der Skill haeutet; ohne Skill die Stufe des Spielers. Zweiter Wert: Skill vorhanden.
 function Find.skinCap()
 	local skill = Find.skinSkill()
@@ -3498,19 +3507,32 @@ function Find.computeSkin(ns)
 	return picks
 end
 
--- Preis in Kupfer: Auktionsscan, sonst Haendlerpreis (Auctionator), sonst der Verkaufspreis aus dem Spiel; einmal je
--- Rechnung gemerkt. Zweiter Wert: Auctionator ist da.
-function Find.hasAH()
+-- Erloes in Kupfer: was mehr bringt, der Haendler oder das Auktionshaus nach der Gebuehr (Preise.lua). Ist der Gegenstand
+-- dort noch nie gesehen worden, zaehlt der Auktionsscan oder Haendlerpreis von Auctionator, sonst der Verkaufspreis aus dem
+-- Spiel. Einmal je Rechnung gemerkt.
+function Find.auctionator()
 	local A = Auctionator
 	return (type(A) == "table" and type(A.API) == "table" and type(A.API.v1) == "table"
 		and A.API.v1.GetAuctionPriceByItemID and A.API.v1.GetVendorPriceByItemID) and true or false
 end
 
+function Find.priceStamp() return Find.P and Find.P.stamp and Find.P.stamp() or nil end
+
+function Find.hasAH() return Find.priceStamp() ~= nil or Find.auctionator() end
+
 function Find.price(itemID)
 	local hit = Find.prices[itemID]
 	if hit ~= nil then return hit end
+	local ok, sell, bind = pcall(function()
+		local s, _, _, b = select(11, GetItemInfo(itemID))
+		return s, b
+	end)
+	sell = ok and type(sell) == "number" and sell or 0
 	local price = 0
-	if Find.hasAH() then
+	local m = Find.P and Find.P.market and Find.P.market(itemID, sell, ok and bind or nil)
+	if m and m.ah then
+		price = m.value
+	elseif Find.auctionator() then
 		local v1 = Auctionator.API.v1
 		local ok, p = pcall(v1.GetAuctionPriceByItemID, "SarevocSoftGuider", itemID)
 		if ok and type(p) == "number" and p > 0 then
@@ -3520,10 +3542,7 @@ function Find.price(itemID)
 			if ok2 and type(vp) == "number" and vp > 0 then price = vp end
 		end
 	end
-	if price == 0 then
-		local ok, sell = pcall(function() return select(11, GetItemInfo(itemID)) end)
-		if ok and type(sell) == "number" then price = sell end
-	end
+	if price == 0 then price = sell end
 	Find.prices[itemID] = price
 	return price
 end
@@ -3608,7 +3627,7 @@ function Find.computeGold(ns)
 	return picks
 end
 
--- Schluessel der Rechnung: aendert sich er, gilt der Merker nicht mehr (Stufe, Skill, Auctionator ja/nein, Version).
+-- Schluessel der Rechnung: aendert sich er, gilt der Merker nicht mehr (Stufe, Skill, Stand der AH-Preise, Version).
 function Find.key(kind)
 	if kind == "skin" then return "skin:" .. Find.skinCap() .. ":" .. Find.version end
 	if kind ~= "gold" then
@@ -3616,7 +3635,7 @@ function Find.key(kind)
 		local rank = word == "skin" and (Find.skinSkill() or 0) or (Find.KIND[word] and Find.rank(Find.KIND[word].line)) or 0
 		return kind .. ":" .. (UnitLevel("player") or 1) .. ":" .. rank .. ":" .. Find.version
 	end
-	return "gold:" .. (UnitLevel("player") or 1) .. ":" .. (Find.hasAH() and "a" or "v") .. ":" .. Find.version
+	return "gold:" .. (UnitLevel("player") or 1) .. ":" .. (Find.priceStamp() or (Find.auctionator() and "a" or "v")) .. ":" .. Find.version
 end
 
 -- Treffer fuer "skin" oder "gold". Je Sitzung im Speicher gemerkt; der Planer (nach /reload) nimmt auch den Merker
@@ -3727,7 +3746,7 @@ function Find.gold()
 		return
 	end
 	if not Find.hasAH() then
-		say("important", "Auctionator fehlt - die Gold-Schätzung nimmt nur Händlerpreise.")
+		say("important", "Noch keine Preise aus dem Auktionshaus - die Gold-Schätzung nimmt nur Händlerpreise. Öffne es einmal, dann rechnet sie damit.")
 	end
 	local picks = Find.get(ns, "gold")
 	if not picks then
@@ -3740,7 +3759,7 @@ function Find.gold()
 	end
 	if not Find.said then
 		Find.said = true
-		say("important", "Gold ist eine Schätzung aus Dropraten und deinen Auktionsscans.")
+		say("important", "Gold ist eine Schätzung aus Dropraten und den Preisen im Auktionshaus.")
 	end
 	local gid, err = Find.open(ns, "sgfind", "gold", nil, nil, { map = picks[1].map })
 	if not gid then Find.fail(err, "Gold-Suche") end
@@ -9293,6 +9312,12 @@ local GENERAL = {
 	{ key = "textBar", label = "Emote- und Textknöpfe am Chatfenster",
 		tip = "Zeigt oben am Chatfenster rechts neben den Reitern bis zu 12 kleine Bilder. Ein Klick sendet das Emote oder den Text dahinter; unter der Maus steht, was und wohin. Rechtsklick auf ein Bild oder \"Bilder und Texte festlegen\" weiter unten: Bild und Text selbst wählen.",
 		rec = "an" },
+	{ key = "ahRead", label = "Preise im Auktionshaus lesen",
+		tip = "Öffnest du das Auktionshaus, liest der SoftGuider im Hintergrund einmal alle Angebote, höchstens alle 15 Minuten. Er hält an, sobald du selbst suchst, kaufst oder verkaufst. Mit den Preisen rechnen der Tooltip, das Beutefenster und die Gold-Suche.",
+		rec = "an" },
+	{ key = "ahTip", label = "Händler oder Auktionshaus im Tooltip",
+		tip = "Zeigt an jedem Gegenstand, was der Händler zahlt, was im Auktionshaus nach der Gebühr übrig bleibt und was mehr bringt: in der Tasche, bei der Beute, beim Würfeln und bei Links im Chat.",
+		rec = "an" },
 	{ key = "prequestZone", label = "Dungeon-Vorquests im Gebiet zeigen",
 		tip = "Der Gebiet-Reiter nimmt offene Vorquests für Dungeons deiner Stufe mit, deren Geber hier steht - auch über der üblichen Stufengrenze. Erledigt markierte Dungeons zählen nicht.",
 		rec = "an" },
@@ -10052,6 +10077,7 @@ setup:SetScript("OnEvent", function(_, event, name)
 		pcall(Find.ausrInit)
 		pcall(Find.recipesInit)
 		pcall(Find.beuteInit)
+		pcall(Find.priceInit)
 		C_Timer.After(4, function() pcall(Find.naviInit) end)
 		C_Timer.After(15, startBookWatch)
 		C_Timer.After(8, Spec.notice)
@@ -10114,6 +10140,7 @@ SlashCmdList.SOFTGUIDER = function(msg)
 		print(TAG .. (M.toggleButton() and "Minimap-Knopf aus - zurück mit /softguider minimap." or "Minimap-Knopf an."))
 		return
 	end
+	if msg == "ah" and Find.P then print(TAG .. Find.P.report()); return end
 	if msg == "leeren" then
 		local d = db()
 		d.dropped, d.repeatDone = {}, {}
