@@ -78,10 +78,11 @@
             <Border Style="{StaticResource Trennlinie}" />
 
             <ToggleButton x:Name="MitWindows" Content="Mit Windows starten" Style="{StaticResource Glas.Schalter}" HorizontalAlignment="Left"
-                          Click="MitWindowsGeklickt" />
+                          Checked="MitWindowsGeschaltet" Unchecked="MitWindowsGeschaltet" />
             <TextBlock Style="{StaticResource Leise}" Margin="0,8,0,0" Text="Dann sind die Preise immer frisch, ohne dass du daran denken musst." />
 
-            <ToggleButton x:Name="Erweitert" Content="Erweitert:" Style="{StaticResource Aufklappen}" Margin="0,18,0,0" Click="ErweitertGeklickt" />
+            <ToggleButton x:Name="Erweitert" Content="Erweitert:" Style="{StaticResource Aufklappen}" Margin="0,18,0,0"
+                          Checked="ErweitertGeschaltet" Unchecked="ErweitertGeschaltet" />
             <Grid x:Name="Feineinstellung" Margin="22,10,0,0" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />

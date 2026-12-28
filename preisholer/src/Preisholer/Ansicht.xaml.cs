@@ -34,11 +34,7 @@ public partial class Ansicht : UserControl
     public bool ErweitertOffen
     {
         get => Erweitert.IsChecked == true;
-        set
-        {
-            Erweitert.IsChecked = value;
-            Feineinstellung.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
-        }
+        set => Erweitert.IsChecked = value;
     }
 
     public void Zeigen(Ansichtsdaten daten)
@@ -57,9 +53,9 @@ public partial class Ansicht : UserControl
         });
         Holen.IsEnabled = a.KnopfAktiv;
         Hinweis.Text = a.Knopfhinweis;
-        MitWindows.IsChecked = daten.Autostart;
         Ordner.Text = daten.Ordner ?? "Noch nicht gefunden";
         _fuellt = true;
+        MitWindows.IsChecked = daten.Autostart;
         Fuellen(Region, Haus.Regionen, daten.Erkannt.Region, daten.Wahl.Region);
         Fuellen(Art, Haus.Saetze, daten.Erkannt.Satz, daten.Wahl.Satz);
         Fuellen(Fraktion, Haus.Fraktionen, daten.Erkannt.Fraktion, daten.Wahl.Fraktion);
@@ -94,9 +90,14 @@ public partial class Ansicht : UserControl
 
     private void AendernGeklickt(object sender, RoutedEventArgs e) => OrdnerAendern?.Invoke();
 
-    private void MitWindowsGeklickt(object sender, RoutedEventArgs e) => AutostartGeschaltet?.Invoke(MitWindows.IsChecked == true);
+    // Checked und Unchecked statt Click: Bedienungshilfen schalten um, ohne zu klicken.
+    private void MitWindowsGeschaltet(object sender, RoutedEventArgs e)
+    {
+        if (!_fuellt) AutostartGeschaltet?.Invoke(MitWindows.IsChecked == true);
+    }
 
-    private void ErweitertGeklickt(object sender, RoutedEventArgs e) => ErweitertOffen = Erweitert.IsChecked == true;
+    private void ErweitertGeschaltet(object sender, RoutedEventArgs e) =>
+        Feineinstellung.Visibility = ErweitertOffen ? Visibility.Visible : Visibility.Collapsed;
 
     private void LinkGeklickt(object sender, RoutedEventArgs e)
     {
