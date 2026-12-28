@@ -8,8 +8,9 @@
 --   4. Lesen: Ist das Auktionshaus offen, wird die ganze Angebotsliste einmal geholt, hoechstens alle 15 Minuten. Sucht,
 --      kauft oder verkauft der Spieler selbst, haelt das Lesen an; Blizzards Liste zeigt immer nur seine eigene Suche.
 --   5. Tooltip: ein Block unter dem Gegenstand, dafuer faellt die Zeile "Verkaufspreis" des Spiels weg.
--- Das Beutefenster (Beute.lua) und die Gold-Suche fragen A.market. Ein Preis ist immer der des guenstigsten Angebots, das
--- beim letzten Lesen im Auktionshaus stand, kein erzielter Verkaufspreis.
+-- Das Beutefenster (Beute.lua) fragt A.market, die Bestenliste (Gold.lua) und die Beutemeldung (Melder.lua) A.worth. Ein Preis
+-- ist immer der des guenstigsten Angebots, das beim letzten Lesen im Auktionshaus stand; was wirklich gezahlt wird, weiss nur
+-- die Liste aus dem Netz (A.sale).
 -- Lizenz: GPLv3, siehe LICENSE.
 
 local _, priv = ...
@@ -160,8 +161,9 @@ end
 
 -- Ein Haus: full = Zeit des letzten vollen Lesens, n = Zahl der Gegenstaende dabei, last = letzte Aenderung,
 -- p[id] = niedrigster Preis je Stueck, v[id] = { [Fassung] = Preis } nur bei Zufallswerten oder mehreren Fassungen (aus dem
--- Netz als Text, siehe A.versions), t[id] = zuletzt gesehen, nur wenn das nicht full ist, log = die letzten Laeufe, net = Zeit
--- der letzten Liste aus dem Netz, from = "netz", wenn full von ihr kommt. create legt es an, sonst nil.
+-- Netz als Text, siehe A.versions), t[id] = zuletzt gesehen, nur wenn das nicht full ist, q[id] = true: weniger als A.MANY
+-- Stueck im Angebot (nur bei selbst Gelesenem bekannt), log = die letzten Laeufe, net = Zeit der letzten Liste aus dem Netz,
+-- from = "netz", wenn full von ihr kommt. create legt es an, sonst nil.
 function A.store(create)
 	local db = A.acct and A.acct()
 	if type(db) ~= "table" then return nil end
@@ -177,7 +179,7 @@ function A.store(create)
 		db.ah[A.key] = h
 	end
 	if A.checked ~= h then
-		for _, k in ipairs({ "p", "v", "t", "log" }) do if type(h[k]) ~= "table" then h[k] = {} end end
+		for _, k in ipairs({ "p", "v", "t", "q", "log" }) do if type(h[k]) ~= "table" then h[k] = {} end end
 		A.checked = h
 	end
 	return h
@@ -231,7 +233,33 @@ function A.lookup(id, version, link)
 	return rec
 end
 
--- Fuer Beutefenster und Gold-Suche, je Stueck: value = besserer Erloes in Kupfer, best = "ah", "vendor" oder nil (kein
+-- Was ein Gegenstand vorsichtig gerechnet bringt, je Stueck und vor der Gebuehr: { price, low, usual, rare, few, blind } oder nil ohne
+-- Preis. price ist das guenstigste Angebot (low), aber hoechstens das, was wirklich gezahlt wird (A.sale; dann usual = true).
+-- Der Durchschnitt gilt fuer alle Fassungen zusammen, eine einzelne darf deshalb das Dreifache wert sein. rare: verkauft sich
+-- kaum oder nie. Ohne Verkaufszahlen zaehlt allein das Angebot; few heisst dann: gerade kaum oder gar nicht angeboten, da
+-- stehen auch Mondpreise, die nie jemand zahlt. blind: Die letzte volle Liste kam vom Preisholer vor 1.1.0 und nennt weder
+-- Verkaeufe noch Mengen, es ist also gar nicht zu sagen, ob das je einer kauft.
+A.MANY = 20
+function A.worth(id, link)
+	local h = A.store()
+	local low = h and h.p[id]
+	if not low then return nil end
+	local many = h.v[id] ~= nil
+	if many and link then low = A.lookup(id, nil, link).low end
+	local w = { price = low, low = low }
+	if A.sale then
+		local avg = A.sale[id] or 0
+		w.rare = avg <= 0
+		avg = math.abs(avg) * (many and 3 or 1)
+		if avg > 0 and avg < low then w.price, w.usual = avg, true end
+	else
+		w.few = h.q[id] or h.full ~= nil and (h.t[id] or h.full) < h.full
+		w.blind = h.from == "netz"
+	end
+	return w
+end
+
+-- Fuer das Beutefenster, je Stueck: value = besserer Erloes in Kupfer, best = "ah", "vendor" oder nil (kein
 -- Vergleich moeglich), ah = Preis im Auktionshaus, net = davon nach der Gebuehr, bound, gone, depends.
 -- bind ist die Bindungsart aus GetItemInfo (1 beim Aufheben, 4 Questgegenstand).
 function A.market(id, vendor, bind)
@@ -258,15 +286,22 @@ function A.state(now)
 	return "noch keine AH-Preise"
 end
 
+-- Quellenangabe, solange Preise oder Verkaufszahlen aus dem Netz im Spiel sind
+function A.credit()
+	local h = A.store()
+	return (A.sale or h and h.from == "netz") and A.CREDIT or nil
+end
+
 -- Merker fuer Rechnungen, die Preise benutzen: aendert sich mit jedem vollen Lesen; nil ohne Preise
 function A.stamp()
 	local h = A.store()
 	return h and (h.full or h.last) or nil
 end
 
--- Gelesenes ablegen. run = { low = { [id] = Preis }, ver = { [id] = { [Fassung] = Preis } } }. complete: Es war die ganze
--- Liste, was darin fehlt, wird gerade nicht angeboten. Sonst nur ein Teil: ergaenzen, nichts folgern. now ist die Zeit des
--- Lesens; bei einer Liste aus dem Netz (run.from) liegt sie zurueck, und was seither selbst gesehen wurde, bleibt stehen.
+-- Gelesenes ablegen. run = { low = { [id] = Preis }, ver = { [id] = { [Fassung] = Preis } }, sum = { [id] = Stueckzahl } }.
+-- complete: Es war die ganze Liste, was darin fehlt, wird gerade nicht angeboten. Sonst nur ein Teil: ergaenzen, nichts folgern.
+-- now ist die Zeit des Lesens; bei einer Liste aus dem Netz (run.from) liegt sie zurueck, und was seither selbst gesehen wurde,
+-- bleibt stehen.
 function A.save(run, complete, now)
 	local h = A.store(true)
 	if not h then return end
@@ -277,14 +312,16 @@ function A.save(run, complete, now)
 		for id, t in pairs(h.t) do
 			if now - t > A.KEEP then h.p[id], h.v[id], h.t[id] = nil, nil, nil end
 		end
-		h.full, h.n, h.from = now, 0, run.from
+		h.full, h.n, h.from, h.q = now, 0, run.from, {}
 	end
 	h.last = math.max(h.last or 0, now)
 	for id, low in pairs(run.low) do
 		local ver = run.ver[id]
+		local few = (run.sum[id] or A.MANY) < A.MANY or nil
 		if complete then
 			if (h.t[id] or 0) <= now then h.p[id], h.v[id], h.t[id] = low, ver, nil end
 			h.n = h.n + 1
+			h.q[id] = few
 		else
 			local old = A.versions(h, id)
 			if old then
@@ -292,7 +329,7 @@ function A.save(run, complete, now)
 				if ver then for k, p in pairs(ver) do old[k] = p end else old[run.one[id]] = low end
 				for _, p in pairs(old) do if p < low then low = p end end
 			else
-				h.v[id] = ver
+				h.v[id], h.q[id] = ver, few
 			end
 			h.p[id], h.t[id] = low, now
 		end
@@ -340,6 +377,18 @@ function A.pull(web)
 	return n
 end
 
+-- Verkaufszahlen der Liste (Feld sale, seit Preisholer 1.1.0), je Zeile id:Durchschnittserloes:Verkaeufe je Tag in Zehnteln,
+-- als { [id] = Erloes }; negativ, wenn sich der Gegenstand seltener als alle drei Tage verkauft. nil ohne brauchbare Zahlen.
+A.SELLS = 3
+function A.sales(text)
+	local out, n = {}, 0
+	for id, avg, rate in (type(text) == "string" and text or ""):gmatch("(%d+):(%d+):(%d+)") do
+		out[tonumber(id)] = tonumber(avg) * (tonumber(rate) >= A.SELLS and 1 or -1)
+		n = n + 1
+	end
+	return n >= A.FEWEST and out or nil
+end
+
 -- Beim Einloggen: dem Preisholer sagen, welches Haus gebraucht wird (er liest es aus den gespeicherten Daten), und seine Liste
 -- uebernehmen
 function A.load()
@@ -351,6 +400,7 @@ function A.load()
 	SarevocSoftGuider_Netzpreise = nil -- der lange Text wird danach nicht mehr gebraucht
 	local n, why = A.pull(web)
 	A.webWhy = why
+	if n or why == "old" then A.sale = A.sales(web.sale) end -- sie stehen nur in der Liste und gelten auch neben eigenen Preisen
 	if n then
 		local msg = "Preise aus dem Netz übernommen: " .. A.dots(n) .. " Gegenstände, Stand " .. A.stand(web.ts, time())
 		C_Timer.After(A.LATE, function() A.tell(msg .. (msg:sub(-1) == "." and "" or ".")) end)
@@ -380,8 +430,9 @@ A.EVENTS = { "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", A.LIST[1], A.LIST[2],
 A.sent = 0 -- eigene Nachrichten, deren Versand der Client noch nicht gemeldet hat
 
 -- Leere Sammlung fuer einen Lauf: low = niedrigster Preis, one = erste Fassung, ver = Preise je Fassung (ab der zweiten; mit
--- Zufallswerten schon ab der ersten, sonst hielte die naechste Suche nach einer anderen Fassung sie fuer denselben Gegenstand)
-function A.newRun() return { low = {}, one = {}, ver = {}, n = 0 } end
+-- Zufallswerten schon ab der ersten, sonst hielte die naechste Suche nach einer anderen Fassung sie fuer denselben Gegenstand),
+-- sum = Stueckzahl ueber alle Fassungen
+function A.newRun() return { low = {}, one = {}, ver = {}, sum = {}, n = 0 } end
 
 -- Angebote ab Stelle from uebernehmen (Haustiere und Leerzeilen nicht)
 function A.take(run, rows, from)
@@ -392,6 +443,7 @@ function A.take(run, rows, from)
 		local price, amount = A.num(r and r.minPrice), A.num(r and r.totalQuantity)
 		if id and price and price > 0 and (amount or 1) > 0 and (key.battlePetSpeciesID or 0) == 0 then
 			local low, one, ver = run.low[id], run.one[id], A.version(key)
+			run.sum[id] = (run.sum[id] or 0) + (amount or 1)
 			if not low then
 				run.low[id], run.one[id] = price, ver
 				if (key.itemSuffix or 0) ~= 0 then run.ver[id] = { [ver] = price } end
@@ -729,7 +781,7 @@ function A.about(info, data, price)
 	it.count = math.max(1, it.count)
 	local gi = GetItemInfo or (C_Item and C_Item.GetItemInfo)
 	local name, _, quality, _, _, _, _, _, _, _, sell, class, _, bind = gi(id)
-	if not name or class == 12 then return nil end
+	if not name then return nil end
 	it.quality = quality or 1
 	it.bound = it.bound or bind == 1 or bind == 4 or A.boundLine(data)
 	it.vendor = it.worthless and 0 or (sell or 0) * it.count
@@ -740,6 +792,9 @@ function A.about(info, data, price)
 		local many = h and h.v[id] -- nur bei mehreren Fassungen lohnt die Frage, welche das ist
 		it.rec = A.lookup(id, many and inBag and A.versionAt(a[1], a[2]) or nil, many and A.link(data) or nil)
 	end
+	-- Klasse 12 sind die Questgegenstaende. Manche davon sind trotzdem Handelsware (Boeses Fledermausauge, Schwarzer Diamant),
+	-- erkennbar an ihrem Preis; zu allen anderen gibt es nichts zu sagen.
+	if class == 12 and not it.rec then return nil end
 	return it
 end
 

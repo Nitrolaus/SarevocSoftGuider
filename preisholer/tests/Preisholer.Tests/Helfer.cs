@@ -12,13 +12,17 @@ internal static class Helfer
     public static readonly DateTimeOffset Jetzt = new(2026, 12, 28, 0, 0, 0, TimeSpan.Zero);
     public static readonly long Ts = Jetzt.AddHours(-1).ToUnixTimeSeconds();
 
-    /// <summary>Spalten absichtlich vertauscht; <paramref name="zusatz"/> sind weitere Zeilen [name, minp, id, bkey].</summary>
-    public static byte[] Antwort(Haus? haus = null, long? ts = null, int anzahl = 500, params string[] zusatz)
+    /// <summary>
+    /// Spalten absichtlich vertauscht; <paramref name="zusatz"/> sind weitere Zeilen [name, minp, id, bkey].
+    /// <paramref name="spalten"/> hängt Spaltennamen an; nur die Zusatzzeilen bringen dafür Werte mit.
+    /// </summary>
+    public static byte[] Antwort(Haus? haus = null, long? ts = null, int anzahl = 500, string[]? spalten = null, params string[] zusatz)
     {
         haus ??= Haus.Vorgabe;
         var zeilen = Enumerable.Range(1000, anzahl).Select(i => $"[\"x\",{i},{i},\"\"]").Concat(zusatz);
         var text = $"{{\"region\":\"{haus.Region}\",\"set\":\"{haus.Satz}\",\"faction\":\"{haus.Fraktion}\",\"ts\":{ts ?? Ts}," +
-                   "\"fields\":[\"name\",\"minp\",\"id\",\"bkey\"],\"rows\":[" + string.Join(',', zeilen) + "]}";
+                   "\"fields\":[\"name\",\"minp\",\"id\",\"bkey\"" + string.Concat((spalten ?? []).Select(s => $",\"{s}\"")) +
+                   "],\"rows\":[" + string.Join(',', zeilen) + "]}";
         return Encoding.UTF8.GetBytes(text);
     }
 

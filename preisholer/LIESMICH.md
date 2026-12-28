@@ -1,8 +1,8 @@
-# SoftGuider Preisholer 1.0.0
+# SoftGuider Preisholer 1.1.0
 
 Ein WoW-Addon kommt nicht selbst ins Netz. Der Preisholer holt einmal je Stunde die Preisliste deines Auktionshauses
 von WoW Forever und schreibt sie als kleines Addon `SarevocSoftGuider_Preise` neben den SoftGuider. WoW liest sie beim
-Einloggen und bei `/reload`.
+Einloggen und bei `/reload`. Seit 1.1.0 sagt die Liste auch, was sich wirklich verkauft.
 
 Data by Umbral Market: https://umbralmarket.com/forever
 
@@ -21,6 +21,9 @@ Gebraucht werden Windows 10 oder 11 (64 Bit) und der SoftGuider ab 1.40.0. .NET 
 - Schließt du das Fenster, arbeitet er neben der Uhr weiter. "Mit Windows starten" ist aus, bis du es einschaltest.
 - Dein Auktionshaus sagt ihm der SoftGuider ab dem ersten Ausloggen oder `/reload`, bis dahin nimmt er EU, Normal,
   Allianz. Unter "Erweitert:" kannst du Region, Realm-Art, Fraktion und WoW-Ordner selbst wählen.
+
+Von 1.0.0 auf 1.1.0: Rechtsklick auf das Zeichen neben der Uhr, "Beenden", dann den alten Ordner durch den neuen
+ersetzen und ihn wieder starten. Die Einstellungen bleiben, WoW darf dabei laufen.
 
 ## Was er sendet und speichert
 

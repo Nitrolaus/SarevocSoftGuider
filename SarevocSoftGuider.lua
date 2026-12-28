@@ -11,7 +11,7 @@
 -- 7. Dungeon-Vorquests: Knopf "Vorquests" im Dungeon-Fenster (Planer "sgprequest") und, wenn eingestellt, im Gebiet-Reiter;
 --    je Dungeon als erledigt markierbar (SarevocSoftGuiderCharDB.dungeonDone).
 -- 8. Suchfeld: vierte Reihe der Knopfleiste (vorher die dritte). Ein Wort und Enter: flug, gasthaus, gear, leder, gold; alles andere geht
---    an Polestars Suche (Lookup). Leder und Gold brauchen die Mobdaten (Gold rechnet mit den Preisen aus Preise.lua, sonst mit denen von Auctionator).
+--    an Polestars Suche (Lookup). Leder und Gold brauchen die Mobdaten; Gold oeffnet die Liste "Beste Beute" (Gold.lua).
 -- 9. Knopfzeile: bis zu 10 Symbolknoepfe je Reihe (was nicht passt, steht in einer zweiten Reihe darunter) unter den Modusknoepfen, links daneben gross die Figur fuer die Ausruestung (Leveln, Flugmeister, Gasthaus,
 --    Klassenquest, Leder, Kraeuter, Erz, Fischschwaerme, Stoff, Gold), je Charakter automatisch nach Klasse und Berufen
 --    oder von Hand gewaehlt (Einstellungsseite, SarevocSoftGuiderCharDB.iconBar). Das Suchfeld kennt dazu leveln, klasse, kraeuter,
@@ -58,7 +58,7 @@ local DEFAULTS = {
 			profile = "Gilde", psGroup = "do", psLost = "skip" },
 	},
 	closeTabs = true, keepRoute = false, tidyLogin = true, rememberDropped = true, rememberRepeat = true,
-	questieFocus = true, showBar = true, markBar = true, chanBar = true, textBar = true, ahRead = true, ahTip = true, ahNet = true, chat = "important", prequestZone = true, specAuto = true,
+	questieFocus = true, showBar = true, markBar = true, chanBar = true, textBar = true, ahRead = true, ahTip = true, ahNet = true, lootNote = true, farmNote = true, chat = "important", prequestZone = true, specAuto = true,
 }
 
 local function acct()
@@ -981,8 +981,9 @@ end
 
 -- Find steht ab 1.10.0 hier oben (frueher vor der Suche), weil der feste Weg (Find.lock*) auch von den frueheren Teilen
 -- der Datei aus geloescht und abgefragt wird (openZone, setMode, checkZone, goDungeon ...).
-local Find = { mem = {}, prices = {}, version = "1.1.16", A = (select(2, ...) or {}).Ausruestung, B = (select(2, ...) or {}).Beute,
-	V = (select(2, ...) or {}).Bewertung, P = (select(2, ...) or {}).Preise } -- V fehlt, wenn das echte Forever Leveling BiS rechnet
+local Find = { mem = {}, version = "1.1.16", A = (select(2, ...) or {}).Ausruestung, B = (select(2, ...) or {}).Beute,
+	V = (select(2, ...) or {}).Bewertung, P = (select(2, ...) or {}).Preise, -- V fehlt, wenn das echte Forever Leveling BiS rechnet
+	G = (select(2, ...) or {}).Gold }
 local focus = {} -- Questie-Fokus und Hilfen der Vorquest-Reiter; hier oben, weil prequestGuide sie braucht
 local Hand = {} -- Abgaberunde (Planer sghandin); der Code steht vor Find.BTN, hier oben, weil openZone und activeTask sie brauchen
 
@@ -1888,6 +1889,23 @@ function Find.entPoint(key)
 	return e
 end
 
+-- Der Weg zu einem Dungeon in Worten: sein Name, der gewaehlte Eingang (nil ohne Wahl), dessen Punkt und die Zeile fuer den Chat
+function Find.entTold(key)
+	local ns = Polestar
+	local d = ns.Dungeons.Get and ns.Dungeons.Get(key)
+	local name, e = tostring((d and d.name) or key), Find.entPoint(key)
+	local en = Find.entLabel(key, e)
+	local line = name .. ": Polestar führt dich zum Eingang" .. (en and (" (" .. en .. ")") or "") .. "."
+	local o = Find.ENT[key]
+	o = o and o[Find.entIndex(key)]
+	local gic = (ns.Compat and ns.Compat.GetItemCount) or (C_Item and C_Item.GetItemCount) or GetItemCount
+	if o and o.key and gic then
+		local ok, cnt = pcall(gic, o.key, true)
+		if ok and tonumber(cnt) == 0 then line = line .. " Du brauchst dafür den Schlüssel zur Stadt." end
+	end
+	return name, en, e, line
+end
+
 -- Ein Dungeon ohne Quests zum Einsammeln: ein Reiter mit dem Weg zum Eingang (Planer, wie der des Gebiets).
 -- Seit 1.11.0 ist das der einzige Weg des Dungeon-Knopfs: nur zum (gewaehlten) Eingang, keine Quest-Runde.
 local function dungeonGuide(key)
@@ -2533,18 +2551,7 @@ local function goDungeon()
 		say("error", "Zum Dungeon ging nicht (" .. tostring(why) .. ").")
 		return nil
 	end
-	local d0 = Dg.Get and Dg.Get(keys[1])
-	local dname = tostring((d0 and d0.name) or keys[1])
-	local e0 = Find.entPoint(keys[1])
-	local en = Find.entLabel(keys[1], e0) -- nil, wenn der Dungeon nur einen Eingang hat
-	local line = dname .. ": Polestar führt dich zum Eingang" .. (en and (" (" .. en .. ")") or "") .. "."
-	local o = Find.ENT[keys[1]]
-	o = o and o[Find.entIndex(keys[1])]
-	local gic = (ns.Compat and ns.Compat.GetItemCount) or (C_Item and C_Item.GetItemCount) or GetItemCount
-	if o and o.key and gic then
-		local okC, cnt = pcall(gic, o.key, true)
-		if okC and tonumber(cnt) == 0 then line = line .. " Du brauchst dafür den Schlüssel zur Stadt." end
-	end
+	local dname, en, e0, line = Find.entTold(keys[1])
 	say("important", line)
 	if ns.Set then pcall(ns.Set, "ui.shown", true) end
 	closeOtherTabs(gid, true)
@@ -3084,15 +3091,6 @@ function Find.levels(lo, hi)
 	return tostring(hi or lo or "?")
 end
 
-function Find.coin(copper)
-	copper = math.floor(tonumber(copper) or 0)
-	if GetCoinTextureString then
-		local ok, text = pcall(GetCoinTextureString, copper)
-		if ok and text then return text end
-	end
-	return copper .. " Kupfer"
-end
-
 -- Flugmeister und Gasthaus: erste Zeile der Gebietsquellen, die Polestar fuehren kann und die dir offensteht.
 function Find.service(kind)
 	local ns = Find.ready()
@@ -3410,8 +3408,20 @@ function Find.priceInit()
 	local P, B = Find.P, Find.B
 	if not (P and P.init) then return end
 	P.init({ acct = acct, S = function(key) return S()[key] end, say = say,
-		changed = function() if B and B.refreshSoon then B.refreshSoon() end end })
+		changed = function()
+			if B and B.refreshSoon then B.refreshSoon() end
+			if Find.G and Find.G.changed then Find.G.changed() end
+		end })
 	if B then B.market, B.priceState = P.market, P.state end
+end
+
+-- Liste "Beste Beute" (Gold.lua), mit der auch die Meldungen rechnen (Melder.lua); dazu ihr Knopf im Lootanzeiger
+function Find.goldInit()
+	if not (Find.G and Find.P and Find.B) then return end
+	Find.G.init({ say = say, mobData = Find.mobData, codex = function() return Polestar and Polestar.Codex end, auctionator = Find.auctionator,
+		skinCap = Find.skinCap, homeMap = Find.homeMap, place = Find.goldPlace, go = Find.goldGo })
+	Find.B.toBest = function() Find.gold(true) end
+	if Find.Menu.startNotes then Find.Menu.startNotes() end
 end
 
 -- Hoechste Mobstufe, die der Skill haeutet; ohne Skill die Stufe des Spielers. Zweiter Wert: Skill vorhanden.
@@ -3507,138 +3517,25 @@ function Find.computeSkin(ns)
 	return picks
 end
 
--- Erloes in Kupfer: was mehr bringt, der Haendler oder das Auktionshaus nach der Gebuehr (Preise.lua). Ist der Gegenstand
--- dort noch nie gesehen worden, zaehlt der Auktionsscan oder Haendlerpreis von Auctionator, sonst der Verkaufspreis aus dem
--- Spiel. Einmal je Rechnung gemerkt.
-function Find.auctionator()
+-- Der Preis eines Gegenstands bei Auctionator, nil ohne; ohne itemID nur, ob es ihn gibt
+function Find.auctionator(itemID)
 	local A = Auctionator
-	return (type(A) == "table" and type(A.API) == "table" and type(A.API.v1) == "table"
-		and A.API.v1.GetAuctionPriceByItemID and A.API.v1.GetVendorPriceByItemID) and true or false
+	local v1 = type(A) == "table" and type(A.API) == "table" and A.API.v1
+	if type(v1) ~= "table" or not v1.GetAuctionPriceByItemID then return nil end
+	if not itemID then return true end
+	local ok, p = pcall(v1.GetAuctionPriceByItemID, "SarevocSoftGuider", itemID)
+	return ok and type(p) == "number" and p > 0 and p or nil
 end
 
-function Find.priceStamp() return Find.P and Find.P.stamp and Find.P.stamp() or nil end
-
-function Find.hasAH() return Find.priceStamp() ~= nil or Find.auctionator() end
-
-function Find.price(itemID)
-	local hit = Find.prices[itemID]
-	if hit ~= nil then return hit end
-	local ok, sell, bind = pcall(function()
-		local s, _, _, b = select(11, GetItemInfo(itemID))
-		return s, b
-	end)
-	sell = ok and type(sell) == "number" and sell or 0
-	local price = 0
-	local m = Find.P and Find.P.market and Find.P.market(itemID, sell, ok and bind or nil)
-	if m and m.ah then
-		price = m.value
-	elseif Find.auctionator() then
-		local v1 = Auctionator.API.v1
-		local ok, p = pcall(v1.GetAuctionPriceByItemID, "SarevocSoftGuider", itemID)
-		if ok and type(p) == "number" and p > 0 then
-			price = p
-		else
-			local ok2, vp = pcall(v1.GetVendorPriceByItemID, "SarevocSoftGuider", itemID)
-			if ok2 and type(vp) == "number" and vp > 0 then price = vp end
-		end
-	end
-	if price == 0 then price = sell end
-	Find.prices[itemID] = price
-	return price
-end
-
--- Wert eines Kills in Kupfer. Forever-Raten (ab 20 Kills, Name muss zum Starter-Eintrag passen), sonst die Starter-Raten.
-function Find.npcValue(id, raw, forever)
-	local total = 0
-	local f = forever and forever[id]
-	if type(f) == "table" and type(f[1]) == "string" and type(raw[4]) == "string" and type(f[2]) == "string"
-		and f[1]:lower() == raw[4]:lower() then
-		local kills, rates = 0, {}
-		for part in f[2]:gmatch("[^,]+") do
-			local item, pct, _, k = part:match("^(%d+):([%d%.]+):(%d+):(%d+)$")
-			if item then
-				k = tonumber(k)
-				if k > kills then kills = k end
-				rates[#rates + 1] = { tonumber(item), tonumber(pct) }
-			end
-		end
-		if kills >= 20 then
-			for _, r in ipairs(rates) do total = total + r[2] / 100 * Find.price(r[1]) end
-			return total
-		end
-	end
-	for part in raw[1]:gmatch("[^,]+") do
-		local item, pct, flag = part:match("^(%d+):([%d%.]+):?(%a*)$")
-		if item and flag ~= "q" then total = total + tonumber(pct) / 100 * Find.price(tonumber(item)) end
-	end
-	return total
-end
-
--- Gold: die drei Mobs mit dem besten Wert je Kill, gewichtet mit ihren Spawns (hoechstens 20 zaehlen).
-function Find.computeGold(ns)
-	local C = ns.Codex
-	local lvl = UnitLevel("player") or 1
-	local st, fo = Find.mobData()
-	local forever = fo and fo.npc
-	Find.prices = {}
-	local cands = {}
-	for id, raw in pairs(st.npc) do
-		local drops, hi = raw[1], raw[6]
-		if type(drops) == "string" and drops ~= "" and type(hi) == "number" and hi <= lvl and hi >= lvl - 6 then
-			local v = Find.npcValue(id, raw, forever)
-			if v > 0 then cands[#cands + 1] = { id = id, raw = raw, v = v } end
-		end
-	end
-	table.sort(cands, function(a, b)
-		if a.v ~= b.v then return a.v > b.v end
-		return a.id < b.id
-	end)
-	local scored = {}
-	for i = 1, math.min(#cands, 300) do
-		local cand = cands[i]
-		local rec = Find.plainNpc(C, cand.id)
-		if rec then
-			local per = Find.spawnsByMap(rec)
-			local bestMap, bestN
-			for map, e in pairs(per) do
-				if not bestN or e.n > bestN or (e.n == bestN and map < bestMap) then bestMap, bestN = map, e.n end
-			end
-			if bestMap then
-				local e = per[bestMap]
-				scored[#scored + 1] = { score = cand.v * math.min(rec.spawnCount or #rec.spawns, 20), id = cand.id,
-					value = cand.v, map = bestMap, zone = zoneName(bestMap), x = e.s.x, y = e.s.y,
-					f = e.s.f == "e" and "e" or nil, lead = rec.name or cand.raw[4] or ("#" .. cand.id),
-					lo = cand.raw[5], hi = cand.raw[6] }
-			end
-		end
-	end
-	table.sort(scored, function(a, b)
-		if a.score ~= b.score then return a.score > b.score end
-		return a.id < b.id
-	end)
-	local picks = {}
-	for i = 1, math.min(3, #scored) do
-		local e = scored[i]
-		e.score = nil
-		e.value = math.floor(e.value)
-		picks[#picks + 1] = e
-	end
-	if #picks == 0 then return nil, "noguide" end
-	return picks
-end
-
--- Schluessel der Rechnung: aendert sich er, gilt der Merker nicht mehr (Stufe, Skill, Stand der AH-Preise, Version).
+-- Schluessel der Rechnung: aendert sich er, gilt der Merker nicht mehr (Stufe, Skill, Version).
 function Find.key(kind)
 	if kind == "skin" then return "skin:" .. Find.skinCap() .. ":" .. Find.version end
-	if kind ~= "gold" then
-		local word = kind:match("^%a+")
-		local rank = word == "skin" and (Find.skinSkill() or 0) or (Find.KIND[word] and Find.rank(Find.KIND[word].line)) or 0
-		return kind .. ":" .. (UnitLevel("player") or 1) .. ":" .. rank .. ":" .. Find.version
-	end
-	return "gold:" .. (UnitLevel("player") or 1) .. ":" .. (Find.priceStamp() or (Find.auctionator() and "a" or "v")) .. ":" .. Find.version
+	local word = kind:match("^%a+")
+	local rank = word == "skin" and (Find.skinSkill() or 0) or (Find.KIND[word] and Find.rank(Find.KIND[word].line)) or 0
+	return kind .. ":" .. (UnitLevel("player") or 1) .. ":" .. rank .. ":" .. Find.version
 end
 
--- Treffer fuer "skin" oder "gold". Je Sitzung im Speicher gemerkt; der Planer (nach /reload) nimmt auch den Merker
+-- Treffer fuer "skin", "cloth" oder einen Beruf im Gebiet. Je Sitzung im Speicher gemerkt; der Planer (nach /reload) nimmt auch den Merker
 -- aus SarevocSoftGuiderCharDB.find, damit der Wiederaufbau des Reiters nicht alle Mobs neu durchgeht.
 function Find.get(ns, kind, fromSaved)
 	local key = Find.key(kind)
@@ -3654,8 +3551,6 @@ function Find.get(ns, kind, fromSaved)
 	local picks, why
 	if kind == "skin" then
 		picks, why = Find.computeSkin(ns)
-	elseif kind == "gold" then
-		picks, why = Find.computeGold(ns)
 	else
 		local ok, a, b = pcall(Find.computeNew, ns, kind)
 		if ok then
@@ -3672,7 +3567,8 @@ function Find.get(ns, kind, fromSaved)
 	return picks
 end
 
--- Planer "sgfind" (arg "skin" oder "gold"): bis zu drei Schritte, je ein goto zum ersten Spawn.
+-- Planer "sgfind": arg "skin" hat bis zu drei Schritte, je ein goto zum ersten Spawn; "mob<Kennung>" fuehrt zu einem Gegner
+-- (Beste Beute), die uebrigen stehen bei der Knopfzeile.
 function Find.guide(arg)
 	local ns = Polestar
 	arg = tostring(arg or "")
@@ -3684,6 +3580,10 @@ function Find.guide(arg)
 		if not ok then say("error", "Klassenquest-Führung ging nicht: " .. tostring(def)); return nil, "error" end
 		return def, why
 	end
+	if word == "mob" and num ~= "" then
+		if not (ns and ns.Codex) then return nil, "missing" end
+		return Find.mobGuide(tonumber(num))
+	end
 	if word and ns and ns.Codex and ns.Compat and ((word == "skin" and num ~= "") or (word == "cloth")
 		or (Find.KIND[word] and num ~= "")) then
 		if word == "cloth" and not (Find.mobData() and (Find.mobData()).npc) then return nil, "missing" end
@@ -3692,28 +3592,19 @@ function Find.guide(arg)
 		return def, why
 	end
 	if not (ns and ns.Codex and ns.Compat and Find.mobData() and (Find.mobData()).npc) then return nil, "missing" end
-	if arg ~= "skin" and arg ~= "gold" then return nil, "unknown" end
+	if arg ~= "skin" then return nil, "unknown" end
 	local picks, why = Find.get(ns, arg, true)
 	if not picks then return nil, why or "noguide" end
 	local steps = {}
 	for i, p in ipairs(picks) do
 		if i > 3 then break end
-		local lv = Find.levels(p.lo, p.hi)
-		local note, title
-		if arg == "skin" then
-			title = p.zone
-			note = "Häutbar: " .. p.names .. " (Stufe " .. lv .. ")."
-				.. ((p.leather and p.leather ~= "") and (" Leder: " .. p.leather .. ".") or "")
-		else
-			title = p.lead
-			note = "Schätzung: etwa " .. Find.coin(p.value) .. " pro Kill (Preise: Auktionsscans/Händler). "
-				.. p.lead .. " Stufe " .. lv .. "."
-		end
-		steps[#steps + 1] = { title = title, note = note,
+		steps[#steps + 1] = { title = p.zone,
+			note = "Häutbar: " .. p.names .. " (Stufe " .. Find.levels(p.lo, p.hi) .. ")."
+				.. ((p.leather and p.leather ~= "") and (" Leder: " .. p.leather .. ".") or ""),
 			goals = { { t = "goto", text = p.lead, map = p.map, x = p.x, y = p.y, f = p.f == "e" and "e" or nil } } }
 	end
 	if #steps == 0 then return nil, "noguide" end
-	return { title = arg == "skin" and "Leder: beste Gebiete" or "Gold: Farmplätze (Schätzung)", steps = steps }
+	return { title = "Leder: beste Gebiete", steps = steps }
 end
 
 function Find.skin()
@@ -3738,31 +3629,90 @@ function Find.skin()
 	if not gid then Find.fail(err, "Leder-Suche") end
 end
 
-function Find.gold()
-	local ns = Find.ready()
-	if not ns then return end
+-- Beste Beute (Gold.lua): die Liste oeffnen, oder mit show immer zeigen
+function Find.gold(show)
+	if not Find.ready() then return end
 	if not (Find.mobData() and (Find.mobData()).npc) then
-		say("important", "Für die Gold-Suche fehlen die Beutedaten. Starte WoW einmal ganz neu.")
+		say("important", "Für \"Beste Beute\" fehlen die Beutedaten. Starte WoW einmal ganz neu.")
 		return
 	end
-	if not Find.hasAH() then
-		say("important", "Noch keine Preise aus dem Auktionshaus - die Gold-Schätzung nimmt nur Händlerpreise. Öffne es einmal, dann rechnet sie damit.")
+	if show then Find.G.show() else Find.G.toggle() end
+end
+
+-- Karte, auf der die meisten Exemplare eines Gegners stehen
+function Find.homeMap(id)
+	local rec = Polestar.Codex.Npc(id)
+	local best, n
+	for map, e in pairs(rec and rec.spawns and Find.spawnsByMap(rec) or {}) do
+		if not n or e.n > n or (e.n == n and map < best) then best, n = map, e.n end
 	end
-	local picks = Find.get(ns, "gold")
-	if not picks then
-		say("important", "Keine Mobs mit verwertbaren Drops für deine Stufe gefunden.")
-		return
+	return best
+end
+
+-- Wo man ihn am besten sucht: auf dieser Karte der Platz mit den meisten Nachbarn (im Umkreis von 4 Hundertsteln der Karte).
+-- Dazu sein Eintrag.
+function Find.mobSpot(id)
+	local rec, map = Polestar.Codex.Npc(id), Find.homeMap(id)
+	local here, best, most = {}, nil, 0
+	for _, s in ipairs(map and rec.spawns or {}) do
+		if s.map == map and s.x and s.y then here[#here + 1] = s end
 	end
-	for _, p in ipairs(picks) do
-		say("important", "Gold: " .. p.lead .. " (Stufe " .. Find.levels(p.lo, p.hi) .. ", " .. p.zone .. ") - etwa "
-			.. Find.coin(p.value) .. " pro Kill.")
+	for _, a in ipairs(here) do
+		local n = 0
+		for _, b in ipairs(here) do
+			if a.f == b.f and (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 <= 16 then n = n + 1 end
+		end
+		if n > most then best, most = a, n end
 	end
-	if not Find.said then
-		Find.said = true
-		say("important", "Gold ist eine Schätzung aus Dropraten und den Preisen im Auktionshaus.")
+	return best, rec
+end
+
+function Find.mobGuide(id)
+	local s, rec = Find.mobSpot(id)
+	if not s then return nil, "noguide" end
+	local name = rec.name or ("#" .. id)
+	return { title = "Farmen: " .. name, steps = { { title = name,
+		note = "Stufe " .. Find.levels(rec.level, rec.levelMax) .. "." .. (Find.G and Find.G.hint(id) or ""),
+		goals = { { t = "goto", text = name, map = s.map, x = s.x, y = s.y, f = s.f == "e" and "e" or nil } } } } }
+end
+
+-- Ort einer Zeile der Bestenliste: Gebiet und Stufe, oder der Dungeon, bei mehreren Fluegeln mit dem richtigen
+function Find.goldPlace(row)
+	if not row.inst then return zoneName(row.map) .. ", Stufe " .. Find.levels(row.lo, row.hi) end
+	local Dg = Polestar.Dungeons
+	local d = Dg and Dg.Load and Dg.Load() and Dg.Get(row.inst) or Polestar.Codex.Instance(row.inst)
+	local name = d and d.name or row.inst
+	for _, o in ipairs(row.wing and Find.ENT[row.inst] or {}) do
+		if o.wing == row.wing then return name .. " (" .. o.name .. ")" end
 	end
-	local gid, err = Find.open(ns, "sgfind", "gold", nil, nil, { map = picks[1].map })
-	if not gid then Find.fail(err, "Gold-Suche") end
+	return name
+end
+
+-- Zu einer Zeile der Bestenliste fuehren: zum Gegner, im Dungeon zum Eingang (mit Fluegel zu dem, in dem er steht)
+function Find.goldGo(row)
+	local ns = Find.ready()
+	if not ns then return false end
+	local gid, err, line
+	if row.inst then
+		for i, o in ipairs(row.wing and Find.ENT[row.inst] or {}) do
+			if o.wing == row.wing then
+				local d = db()
+				d.entrance = type(d.entrance) == "table" and d.entrance or {}
+				d.entrance[row.inst] = i
+			end
+		end
+		local name, en, e
+		name, en, e, line = Find.entTold(row.inst)
+		e = e or {}
+		gid, err = Find.open(ns, DUNGEON_PLANNER, row.inst, nil, nil,
+			{ title = "Dungeon: " .. name .. (en and (" (" .. en .. ")") or ""), map = e.map, x = e.x, y = e.y, f = e.f, inst = true })
+	else
+		local s = Find.mobSpot(row.id) or {}
+		gid, err = Find.open(ns, "sgfind", "mob" .. row.id, nil, nil, { title = row.name, map = s.map, x = s.x, y = s.y, f = s.f })
+		line = "Polestar führt dich zu " .. row.name .. " (" .. Find.goldPlace(row) .. ")."
+	end
+	if gid then say("important", line) else Find.fail(err, "Der Weg zu " .. row.name) end
+	return gid ~= nil
 end
 
 ---------------------------------------------------------------------------
@@ -4340,7 +4290,7 @@ function Find.gatherPicks(ns, word, map)
 end
 
 -- Stoff: Mobs der Stufe [Stufe - 6, Stufe] mit Stoffdrops (Tnny-Daten). Punkte = Summe der Stoffprozente mal
--- Zahl der Spawns (hoechstens 20) wie computeGold. Mit `zone`: nur Spawns dort, Stoffchance mindestens 5 Prozent;
+-- Zahl der Spawns (hoechstens 20). Mit `zone`: nur Spawns dort, Stoffchance mindestens 5 Prozent;
 -- ohne: das beste Gebiet je Mob.
 function Find.clothPicks(ns, zone)
 	local C = ns.Codex
@@ -5298,7 +5248,7 @@ Find.BTN = {
 		icon = function() return Find.itemIcon(2589) end,
 		-- Bei jedem Beruf (1.17.1), wie die Liste "Deine Berufe" im Menue; bis 1.17.0 nur Schneiderei oder Erste Hilfe.
 		auto = function() return #Find.craftProfs(Find.rank) > 0 end, run = function(owner) Find.craftMenu(owner) end },
-	{ key = "gold", title = "Gold", tip = "Mobs, bei denen sich das Töten am meisten lohnt (Schätzung aus Dropraten und Preisen).",
+	{ key = "gold", title = "Gold", tip = "Öffnet die Liste \"Beste Beute\": was auf deiner Stufe gerade das meiste Gold bringt, allein und im Dungeon, gerechnet mit den Preisen im Auktionshaus. Ein Klick auf eine Zeile führt dich hin.",
 		icon = function() return "Interface\\MoneyFrame\\UI-GoldIcon", true end, auto = Find.yes, run = function() Find.gold() end },
 	-- Ganz hinten (last = true: behaelt seinen Platz auch bei voller Reihe), immer da; ohne Gruppe meldet der Klick das im Chat.
 	{ key = "partygo", title = "Zum Gruppenmitglied im Ziel", last = true,
@@ -9114,7 +9064,7 @@ local function makeBar()
 		GameTooltip:AddLine("gasthaus - nächstes Gasthaus", 1, 1, 1)
 		GameTooltip:AddLine("gear - Quest mit Ausrüstungs-Upgrade", 1, 1, 1)
 		GameTooltip:AddLine("leder - bestes Kürschner-Gebiet", 1, 1, 1)
-		GameTooltip:AddLine("gold - Goldspot (Schätzung)", 1, 1, 1)
+		GameTooltip:AddLine("gold - beste Beute für deine Stufe", 1, 1, 1)
 		GameTooltip:AddLine("leveln - bestes Gebiet zum Leveln", 1, 1, 1)
 		GameTooltip:AddLine("klasse - offene Klassenquests", 1, 1, 1)
 		GameTooltip:AddLine("kräuter, erz, fisch - Fundstellen im Gebiet", 1, 1, 1)
@@ -9277,6 +9227,7 @@ local function settingsChanged()
 	if Find.Menu.marksRefresh then Find.Menu.marksRefresh() end -- Zeichen.lua
 	if Find.Menu.chanRefresh then Find.Menu.chanRefresh() end -- Chat.lua
 	if Find.Menu.textRefresh then Find.Menu.textRefresh() end -- Texte.lua
+	if Find.Menu.notesRefresh then Find.Menu.notesRefresh() end -- Melder.lua
 end
 
 -- Ein Polestar-Wert einer Spalte wurde geaendert: Merkzeichen ihres Profils loeschen, bei aktivem Profil gleich setzen.
@@ -9364,7 +9315,7 @@ local GENERAL = {
 		tip = "Zeigt oben am Chatfenster rechts neben den Reitern bis zu 12 kleine Bilder. Ein Klick sendet das Emote oder den Text dahinter; unter der Maus steht, was und wohin. Rechtsklick auf ein Bild oder \"Bilder und Texte festlegen\" weiter unten: Bild und Text selbst wählen.",
 		rec = "an" },
 	{ key = "ahRead", label = "Preise im Auktionshaus lesen",
-		tip = "Öffnest du das Auktionshaus, liest der SoftGuider im Hintergrund einmal alle Angebote, höchstens alle 15 Minuten. Er hält an, sobald du selbst suchst, kaufst oder verkaufst. Mit den Preisen rechnen der Tooltip, das Beutefenster und die Gold-Suche.",
+		tip = "Öffnest du das Auktionshaus, liest der SoftGuider im Hintergrund einmal alle Angebote, höchstens alle 15 Minuten. Er hält an, sobald du selbst suchst, kaufst oder verkaufst. Mit den Preisen rechnen der Tooltip, das Beutefenster, die Liste \"Beste Beute\" und die beiden Meldungen.",
 		rec = "an" },
 	{ key = "ahTip", label = "Händler oder Auktionshaus im Tooltip",
 		tip = "Zeigt an jedem Gegenstand, was der Händler zahlt, was im Auktionshaus nach der Gebühr übrig bleibt und was mehr bringt: in der Tasche, bei der Beute, beim Würfeln und bei Links im Chat.",
@@ -9374,6 +9325,12 @@ local GENERAL = {
 		rec = "an" },
 	{ key = "specAuto", label = "Spezialisierung automatisch erkennen",
 		tip = "Polestar bewertet Ausrüstung und wählt Talente nach dem Talentbaum mit den meisten Punkten. Einmal je Charakter und Profil auf 'automatisch' gestellt, danach folgt Polestar selbst jeder Änderung. Wählst du danach in Polestar selbst etwas, bleibt das stehen.",
+		rec = "an" },
+	{ key = "lootNote", label = "Wertvolle Beute melden",
+		tip = "Findest du etwas, das nach der Gebühr mindestens 1 Gold einbringt, erscheint oben eine große Meldung und eine Zeile im Chat; in der Gruppe schon beim Auswürfeln. Die Grenze und den Platz stellst du weiter unten bei \"Meldungen\" ein.",
+		rec = "an" },
+	{ key = "farmNote", label = "Lohnende Gegner melden",
+		tip = "Kommst du an einem Gegner vorbei, der viel mehr einbringt als auf deiner Stufe üblich, erscheint oben eine Meldung. Dieselbe Art meldet er erst wieder, wenn du ihr 15 Minuten lang nicht begegnet bist; in Dungeons bleibt er still. Grenze und Platz: weiter unten bei \"Meldungen\".",
 		rec = "an" },
 	-- Steht mit Absicht zuletzt: Darunter folgt die Quellenangabe.
 	{ key = "ahNet", label = "Preise aus dem Netz übernehmen",
@@ -9600,6 +9557,16 @@ local function buildSettings()
 	texts:SetPoint("TOPLEFT", content, "TOPLEFT", COLX[1], y - 2)
 	texts:SetText("Bilder und Texte festlegen ...")
 	texts:SetScript("OnClick", function() Find.Menu.openTexts() end)
+	y = y - ROWH
+	label("Meldungen", 8, y - 8, 260)
+	local notes = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+	notes:SetSize(230, 24)
+	notes:SetPoint("TOPLEFT", content, "TOPLEFT", COLX[1], y - 2)
+	notes:SetText("Grenzen und Platz festlegen ...")
+	notes:SetScript("OnClick", function()
+		if not InCombatLockdown() then HideUIPanel(SettingsPanel) end -- sonst verdeckt sie die Muster
+		Find.Menu.openNotes()
+	end)
 	y = y - ROWH - 12
 
 	-- Knopfzeile: gilt je Charakter (SarevocSoftGuiderCharDB.iconBar), nicht fuer das Konto.
@@ -10136,6 +10103,7 @@ setup:SetScript("OnEvent", function(_, event, name)
 		pcall(Find.recipesInit)
 		pcall(Find.beuteInit)
 		pcall(Find.priceInit)
+		pcall(Find.goldInit)
 		C_Timer.After(4, function() pcall(Find.naviInit) end)
 		C_Timer.After(15, startBookWatch)
 		C_Timer.After(8, Spec.notice)
@@ -10149,7 +10117,7 @@ setup:SetScript("OnEvent", function(_, event, name)
 end)
 
 -- Ausfuhr fuer Zeichen.lua (haengt marksRefresh an), Chat.lua (haengt chanRefresh an), Texte.lua (haengt textRefresh und
--- openTexts an) und SarevocSoftGuider_Minimap.lua (Knopf am Minimap-Rand mit Menue; haengt toggleButton an): eine Tabelle im
+-- openTexts an), Melder.lua (haengt openNotes, notesRefresh und startNotes an) und SarevocSoftGuider_Minimap.lua (Knopf am Minimap-Rand mit Menue; haengt toggleButton an): eine Tabelle im
 -- Addon-Namespace, kein neues Top-Level-local, weil die Hauptfunktion nahe an der 200-local-Grenze ist. Die Funktionen tun,
 -- was die Knoepfe der Knopfleiste tun.
 Find.Menu = {
@@ -10180,6 +10148,7 @@ Find.Menu = {
 	toggleChan = function() S().chanBar = not S().chanBar; settingsChanged() end,
 	showText = function() return S().textBar and true or false end, -- Emote- und Textknoepfe am Chatfenster (Texte.lua)
 	toggleText = function() S().textBar = not S().textBar; settingsChanged() end,
+	setOn = function(key, on) S()[key] = on; settingsChanged() end,
 }
 if select(2, ...) then select(2, ...).Menu = Find.Menu end
 

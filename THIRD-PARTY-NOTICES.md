@@ -65,7 +65,7 @@ Nichts aus dem Addon ForeverLevelingBiS ist enthalten oder kopiert. `Bewertung.l
 
 - Quelle: Umbral Market, WoW Forever Price API (https://umbralmarket.com/forever, Beschreibung: https://github.com/umbral-market/wow-forever-price-api), ein privater Dienst, der Blizzards Auktionsdaten aufbereitet
 - Nutzung: kostenlos und ohne Anmeldung zu den Bedingungen des Anbieters. Wo die Preise stehen, steht sichtbar "Data by Umbral Market" mit der Adresse; höchstens eine Anfrage je Auktionshaus und Stunde; die Daten werden nicht verkauft und nicht als eigener Dienst weitergegeben.
-- Was daraus stammt: Gegenstandsnummern und Preise, die der Preisholer auf dem Rechner des Nutzers selbst lädt. Weder die Pakete noch das Repository enthalten Daten von Umbral Market.
+- Was daraus stammt: Gegenstandsnummern, Preise und Verkaufszahlen, die der Preisholer auf dem Rechner des Nutzers selbst lädt. Weder die Pakete noch das Repository enthalten Daten von Umbral Market.
 
 ## Preisholer: Glasdesign - Apache-2.0
 

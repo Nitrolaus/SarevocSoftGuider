@@ -18,7 +18,7 @@ public sealed record Abrufergebnis(Abrufart Art, byte[]? Daten = null, TimeSpan?
 /// <summary>Die eine Anfrage an Umbral Market: ohne Anmeldung, ohne Kennung, ohne Weiterleitung.</summary>
 public sealed class Abruf : IDisposable
 {
-    public const string Kennzeichen = "Preisholer/1.0 (WoW Forever price loader)";
+    public const string Kennzeichen = "Preisholer/1.1 (WoW Forever price loader)";
     public const int Hoechstgroesse = 24 * 1024 * 1024;
     public static readonly TimeSpan Zeitlimit = TimeSpan.FromSeconds(60);
 

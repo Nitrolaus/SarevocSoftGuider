@@ -454,27 +454,41 @@ local function winRow(i)
 	return r
 end
 
--- Der Regler fuer den Hintergrund, wie im Fenster der Zeichenleiste.
-local function slider(w)
+-- Ein Regler von low bis high, zum Ziehen und mit dem Mausrad; auch fuer Zeichen.lua und Melder.lua. fn bekommt den Wert.
+function K.track(w, width, low, high, step, fn)
 	local s = CreateFrame("Slider", nil, w)
-	w.slider = s
 	s:SetOrientation("HORIZONTAL")
-	s:SetSize(230, 16)
+	s:SetSize(width, 16)
 	local rail = s:CreateTexture(nil, "BACKGROUND")
 	rail:SetColorTexture(0.35, 0.35, 0.35, 1)
-	rail:SetSize(230, 4)
+	rail:SetSize(width, 4)
 	rail:SetPoint("CENTER", s, "CENTER", 0, 0)
 	s:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
 	local thumb = s:GetThumbTexture()
 	thumb:SetSize(8, 16)
 	thumb:SetVertexColor(0.94, 0.78, 0.27, 1)
-	s:SetMinMaxValues(0, 100)
-	s:SetValueStep(5)
+	s:SetMinMaxValues(low, high)
+	s:SetValueStep(step)
 	s:SetObeyStepOnDrag(true)
-	s:SetScript("OnValueChanged", function(_, v) K.setFade(v) end)
+	s:SetScript("OnValueChanged", function(_, v) fn(v) end)
 	s:EnableMouseWheel(true)
-	s:SetScript("OnMouseWheel", function(self, delta) self:SetValue(self:GetValue() + delta * 5) end)
-	w.value = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	s:SetScript("OnMouseWheel", function(self, delta) self:SetValue(self:GetValue() + delta * step) end)
+	return s
+end
+
+-- Eine Zeile zum Anklicken in einem Fenster aus K.window, y unter der Oberkante, Text ab x; auch fuer Zeichen.lua und Melder.lua.
+function K.row(w, y, text, fn, x)
+	local r = CreateFrame("Button", nil, w)
+	r:SetSize(w:GetWidth() - 8, 20)
+	r:SetPoint("TOPLEFT", w, "TOPLEFT", 4, y)
+	local hl = r:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(1, 1, 1, 0.12)
+	local t = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	t:SetPoint("LEFT", r, "LEFT", x or 6, 0)
+	t:SetText(text)
+	r:SetScript("OnClick", fn)
+	return r
 end
 
 function K.fillWin()
@@ -579,7 +593,8 @@ function K.toggleWin()
 	if not K.win then
 		K.win = K.window("SarevocSoftGuiderKanalFenster", 250)
 		K.win.rows = {}
-		slider(K.win)
+		K.win.slider = K.track(K.win, 230, 0, 100, 5, K.setFade)
+		K.win.value = K.win:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	end
 	if K.win:IsShown() then K.win:Hide(); return end
 	if X.texte and X.texte.win then X.texte.win:Hide() end

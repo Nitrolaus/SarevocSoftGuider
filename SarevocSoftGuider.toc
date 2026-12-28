@@ -2,7 +2,7 @@
 ## Title: Sarevoc's PoleStar SoftGuider
 ## Notes: Sanfte Führung für Polestar: Gebiete, Quests, Dungeons, Suchfeld, Knopfzeile und Bestand je Charakter. Auktionspreise aus dem Netz: Data by Umbral Market (https://umbralmarket.com/forever).
 ## Author: Sarevoc
-## Version: 1.40.0
+## Version: 1.41.0
 ## Dependencies: Polestar
 ## OptionalDeps: Questie, TnnysMobLoot
 ## SavedVariables: SarevocSoftGuiderDB
@@ -11,10 +11,12 @@
 MobData.lua
 Beute.lua
 Preise.lua
+Gold.lua
 Bewertung.lua
 Ausruestung.lua
 SarevocSoftGuider.lua
 Zeichen.lua
 Chat.lua
 Texte.lua
+Melder.lua
 SarevocSoftGuider_Minimap.lua

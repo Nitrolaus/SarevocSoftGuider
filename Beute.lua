@@ -444,6 +444,7 @@ local function colorOf(quality)
 	if c then return c.r, c.g, c.b end
 	return 1, 1, 1
 end
+B.colorOf = colorOf
 
 -- Summe Erloes mal Chance ueber alle Gegenstaende des Modells (nur solche mit Infos), in Kupfer je Kill. Es zaehlt, was mehr
 -- bringt: der Haendler oder das Auktionshaus nach der Gebuehr.
@@ -844,7 +845,8 @@ B.TITLE = "Sarevoc's und Sirefan's Mob Loot Inspector"
 
 -- Goldrahmen und Marmor des Spiels, dazu das Titelschild. Das Schild besteht aus drei Stuecken des Dialogkopfs (links,
 -- Mitte, rechts): So wird nur die Mitte breiter und die Enden verzerren sich nicht. Die Farbe macht aus dem Grau ein Gold.
-function B.frameArt(f)
+-- title ist die Ueberschrift, least die kleinste Breite ihres Schilds; ohne beides das des Lootanzeigers.
+function B.frameArt(f, title, least)
 	if f.SetBackdrop then
 		f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border",
 			edgeSize = 32, insets = { left = 11, right = 12, top = 12, bottom = 11 } })
@@ -860,9 +862,9 @@ function B.frameArt(f)
 		f.marble:SetVertexColor(0.8, 0.8, 0.85)
 	end
 	f.titleText = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	f.titleText:SetText(B.TITLE)
+	f.titleText:SetText(title or B.TITLE)
 	local w = f.titleText:GetStringWidth()
-	if type(w) ~= "number" or w < 100 then w = 360 end
+	if type(w) ~= "number" or w < (least or 100) then w = least or 360 end
 	local function piece(left, right, width)
 		local x = f:CreateTexture(nil, "ARTWORK")
 		x:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Header")
@@ -881,10 +883,10 @@ function B.frameArt(f)
 	if f.SetClampRectInsets then f:SetClampRectInsets(0, 0, 14, 0) end -- das Schild bleibt auf dem Bildschirm
 end
 
-function B.build_window()
-	if B.win then return B.win end
-	local f = CreateFrame("Frame", B.NAME, UIParent, "BackdropTemplate")
-	f:SetSize(860, 560)
+-- Ein leeres Fenster in diesem Kleid, auch fuer die Bestenliste (Gold.lua): verschiebbar, Esc und das rote X schliessen es
+function B.newWindow(name, height, title, least)
+	local f = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
+	f:SetSize(860, height)
 	f:SetPoint("CENTER")
 	f:SetFrameStrata("DIALOG")
 	f:SetClampedToScreen(true)
@@ -893,10 +895,16 @@ function B.build_window()
 	f:RegisterForDrag("LeftButton")
 	f:SetScript("OnDragStart", f.StartMoving)
 	f:SetScript("OnDragStop", f.StopMovingOrSizing)
-	B.frameArt(f)
-	tinsert(UISpecialFrames, B.NAME) -- Esc schliesst
+	B.frameArt(f, title, least)
+	tinsert(UISpecialFrames, name)
 	f.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
 	f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -6)
+	return f
+end
+
+function B.build_window()
+	if B.win then return B.win end
+	local f = B.newWindow(B.NAME, 560)
 	f.mob = f:CreateFontString(nil, "OVERLAY", _G.GameFontNormalHuge and "GameFontNormalHuge" or "GameFontNormalLarge")
 	f.mob:SetPoint("TOPLEFT", f, "TOPLEFT", 20, -30)
 	f.mob:SetWidth(780)
@@ -936,6 +944,12 @@ function B.build_window()
 	end)
 	f.search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 	f.search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+	f.best = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	f.best:SetSize(140, 24)
+	f.best:SetPoint("TOPRIGHT", f, "TOPRIGHT", -36, -86)
+	f.best:SetText("Beste Beute")
+	f.best:SetScript("OnClick", function() B.hide(); B.toBest() end) -- B.toBest setzt SarevocSoftGuider.lua (Gold.lua)
+	f.best:SetShown(B.toBest ~= nil)
 	-- Spaltenkoepfe
 	f.heads = {}
 	for _, c in ipairs(B.COLS) do
@@ -1520,17 +1534,20 @@ function B.onWorld(focus)
 	return ok and yes
 end
 
+-- Der oberste Rahmen unter der Maus
+function B.focus()
+	if GetMouseFoci then
+		local t = GetMouseFoci()
+		return t and t[1]
+	end
+	return GetMouseFocus and GetMouseFocus()
+end
+
 -- Linksklick: nur auf die Spielwelt samt Lebensbalken (nicht auf Oberflaeche), Einheit unter der Maus.
 function B.mouseDown(button)
 	if button ~= "LeftButton" then return end
 	B.wait = nil
-	local focus
-	if GetMouseFoci then
-		local t = GetMouseFoci()
-		focus = t and t[1]
-	elseif GetMouseFocus then
-		focus = GetMouseFocus()
-	end
+	local focus = B.focus()
 	if not B.onWorld(focus) then B.last = nil; return end
 	if B.yes(UnitIsFriend and UnitIsFriend("player", "mouseover")) then B.last = nil; return end -- Freundliche (Haendler, Wachen) nicht
 	local guid = UnitGUID and UnitGUID("mouseover")

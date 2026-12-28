@@ -17,6 +17,13 @@ public sealed class PreislisteUngueltigException : Exception
 public sealed class Eintrag
 {
     public long Preis { get; set; } = long.MaxValue;
+
+    /// <summary>Durchschnittlicher wirklicher Erlös je Stück in Kupfer; 0 heißt unbekannt.</summary>
+    public long Erloes { get; set; }
+
+    /// <summary>Verkäufe je Tag in Zehnteln; 0 heißt unbekannt.</summary>
+    public int Absatz { get; set; }
+
     public SortedDictionary<int, long> Fassungen { get; } = [];
 }
 
@@ -74,6 +81,7 @@ public sealed class Preisliste
             throw new PreislisteUngueltigException("Spaltennamen fehlen.");
         var namen = felder.EnumerateArray().Select(f => f.ValueKind == JsonValueKind.String ? f.GetString() : null).ToList();
         int idSpalte = namen.IndexOf("id"), bkeySpalte = namen.IndexOf("bkey"), preisSpalte = namen.IndexOf("minp"), marktSpalte = namen.IndexOf("mkt");
+        int erloesSpalte = namen.IndexOf("avg_sale"), absatzSpalte = namen.IndexOf("sold_per_day");
         if (idSpalte < 0 || bkeySpalte < 0 || preisSpalte < 0) throw new PreislisteUngueltigException("Eine Spalte fehlt.");
         var breite = Math.Max(idSpalte, Math.Max(bkeySpalte, preisSpalte)) + 1;
 
@@ -91,6 +99,8 @@ public sealed class Preisliste
                 && preis * 2 < markt) preis = markt;
             if (!liste.TryGetValue((int)id, out var eintrag)) liste.Add((int)id, eintrag = new Eintrag());
             eintrag.Preis = Math.Min(eintrag.Preis, preis);
+            if (eintrag.Absatz == 0 && Verkauf(zeile, erloesSpalte, absatzSpalte, out var erloes, out var absatz))
+                (eintrag.Erloes, eintrag.Absatz) = (erloes, absatz);
             if (fassung is { } f && (!eintrag.Fassungen.TryGetValue(f, out var alt) || preis < alt)) eintrag.Fassungen[f] = preis;
         }
         if (liste.Count < mindestens || liste.Count > Hoechstanzahl || liste.Values.Sum(e => e.Fassungen.Count) > Hoechstfassungen)
@@ -108,6 +118,26 @@ public sealed class Preisliste
     {
         wert = 0;
         return e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out wert) && wert >= von && wert <= bis;
+    }
+
+    /// <summary>Beide Spalten sind freiwillig; nur ein vollständiges, brauchbares Paar zählt.</summary>
+    private static bool Verkauf(JsonElement zeile, int erloesSpalte, int absatzSpalte, out long erloes, out int absatz)
+    {
+        erloes = 0;
+        absatz = 0;
+        if (erloesSpalte < 0 || absatzSpalte < 0 || Math.Max(erloesSpalte, absatzSpalte) >= zeile.GetArrayLength()) return false;
+        if (!Kommazahl(zeile[erloesSpalte], 99_999_999_999, out var kupfer) || !Kommazahl(zeile[absatzSpalte], 1_000_000, out var jeTag))
+            return false;
+        erloes = (long)Math.Round(kupfer, MidpointRounding.AwayFromZero);
+        absatz = (int)Math.Round(jeTag * 10, MidpointRounding.AwayFromZero);
+        return erloes > 0 && absatz > 0;
+    }
+
+    /// <summary>Null und Negatives fallen erst nach dem Runden heraus, in <see cref="Verkauf"/>.</summary>
+    private static bool Kommazahl(JsonElement e, double bis, out double wert)
+    {
+        wert = 0;
+        return e.ValueKind == JsonValueKind.Number && e.TryGetDouble(out wert) && wert <= bis;
     }
 
     /// <summary>Leer heißt keine Fassung; sonst 1 bis 7 ASCII-Ziffern. Alles andere verwirft die Zeile.</summary>
@@ -147,7 +177,15 @@ public sealed class Preisliste
             }
             s.Append('\n');
         }
-        s.Append("]],\n}\n");
+        s.Append("]],\n");
+        var verkauft = Gegenstaende.Where(g => g.Value.Absatz > 0).ToList();
+        if (verkauft.Count > 0)
+        {
+            s.Append("\tsale = [[\n");
+            foreach (var (id, eintrag) in verkauft) s.Append(k, $"{id}:{eintrag.Erloes}:{eintrag.Absatz}\n");
+            s.Append("]],\n");
+        }
+        s.Append("}\n");
         return s.ToString();
     }
 }
