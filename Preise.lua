@@ -490,7 +490,9 @@ function A.mute(on)
 	A.muted = on
 end
 
--- Kauft oder verkauft der Spieler gerade etwas? Dann gehoert die Leitung ihm.
+-- Kauft oder verkauft der Spieler gerade etwas? Dann gehoert die Leitung ihm. Ebenso auf der Seite eines anderen Addons, dort
+-- zeigt Blizzards Fenster keinen eigenen Teil: Solche Seiten stellen nur ein, wenn die Leitung frei ist, und waehrend des
+-- Lesens ist sie das fast nie (gemessen am 28.12.2026: 58 Abrufe in 202 Sekunden).
 function A.busy()
 	local f = AuctionHouseFrame
 	if type(f) ~= "table" then return false end
@@ -499,8 +501,9 @@ function A.busy()
 		if type(s) == "table" and s.GetItem and s.IsVisible and s:IsVisible() and s:GetItem() then return true end
 	end
 	local M = AuctionHouseFrameDisplayMode
-	local mode = f.GetDisplayMode and f:GetDisplayMode()
-	return M ~= nil and mode ~= nil and (mode == M.ItemBuy or mode == M.CommoditiesBuy)
+	if not (M and f.GetDisplayMode) then return false end
+	local mode = f:GetDisplayMode()
+	return type(mode) ~= "table" or #mode == 0 or mode == M.ItemBuy or mode == M.CommoditiesBuy
 end
 
 -- Darf ein neuer Lauf beginnen?
@@ -885,7 +888,7 @@ end
 -- /softguider ah: Stand der Preise in einem Satz
 function A.report()
 	local h = A.store()
-	if not h or not next(h.p) then return "Noch keine Preise aus dem Auktionshaus. Öffne es einmal und lass es kurz offen." end
+	if not h or not next(h.p) then return "Noch keine Preise aus dem Auktionshaus. Öffne es einmal und lass es offen, bis im Chat \"Auktionshaus gelesen\" steht." end
 	local n = 0
 	for _ in pairs(h.p) do n = n + 1 end
 	local s = "Auktionshaus: Preise für " .. A.dots(n) .. " Gegenstände, " ..
