@@ -67,14 +67,16 @@ auf dem Forever-Client; Knopfzeile (Aufbau, Zahl der Plätze, Auswahl je Charakt
 - Änderungen entstehen hier; eine private Fassung gibt es nicht mehr.
 - Vor jeder Fassung: Lua-Syntax prüfen, `tools\codemap-pruefen.ps1 -Projekt .` laufen lassen, Fassung in
   `SarevocSoftGuider.toc` und `CHANGELOG.md` nachziehen.
-- Paket mit `tools\paket.ps1`: ZIP mit dem Ordner `SarevocSoftGuider` (TOC, Lua, MobData.lua, Beute.lua, Preise.lua, Gold.lua, Bewertung.lua, Ausruestung.lua, Zeichen.lua, Chat.lua, Texte.lua, Melder.lua, Bilder.tga, SarevocSoftGuider_Minimap.lua, LICENSE, THIRD-PARTY-NOTICES.md, README.md), als
-  Release-Anhang auf GitHub. Der Anhang heißt in jedem Release `SarevocSoftGuider.zip`, ohne Fassung: Der
-  Download-Link oben im README zeigt auf `releases/latest/download/SarevocSoftGuider.zip` und findet ihn nur
-  unter diesem Namen.
-- Der Preisholer hat eine eigene Fassung (`preisholer\Directory.Build.props`) und ein eigenes Paket: `preisholer\tools\paket.ps1`
-  baut, testet und packt `dist\SoftGuider-Preisholer.zip` (eine Programmdatei mit .NET darin, Anleitung, Lizenzen). Der Anhang hängt nur an
-  dem Release, in dem er neu ist, und das README verlinkt genau diese Fassung (zweimal): `releases/latest` zeigt schon beim nächsten Release des
-  SoftGuiders auf einen ohne ihn. Bilder des Fensters ohne Bildschirm: `Preisholer.Tests.exe --bilder <Ordner>`.
+- Pakete mit `tools\paket.ps1`, zwei ZIPs. `dist\SarevocSoftGuider.zip` ist der Download und seit 1.41.1 der einzige
+  Release-Anhang (Ju, 28.12.2026: die exe "mit in den download packen", damit ein Klick auf den bekannten Link genügt): Ordner `SarevocSoftGuider`
+  (die Dateien stehen im Skript), Ordner `SoftGuider-Preisholer` (exe, Anleitung, Lizenzen) und `Zuerst lesen.txt` (Vorlage
+  `tools\zuerst-lesen.txt`). Er heißt in jedem Release gleich, ohne Fassung: Der Download-Link oben im README zeigt auf
+  `releases/latest/download/SarevocSoftGuider.zip` und findet ihn nur unter diesem Namen. `dist\nur-addon\SarevocSoftGuider.zip`
+  enthält nur das Addon und ist zum Einspielen auf dem eigenen Rechner da; sie kommt nie an ein Release.
+- Der Preisholer hat eine eigene Fassung (`preisholer\Directory.Build.props`). `preisholer\tools\paket.ps1` baut und testet ihn
+  und legt ihn nach `dist\paket\SoftGuider-Preisholer\` (eine Programmdatei mit .NET darin, Anleitung, Lizenzen). Von dort nimmt
+  ihn `tools\paket.ps1` unverändert mit und bricht ab, wenn sich sein Quelltext seitdem geändert hat: So bleibt dieselbe Fassung
+  dieselbe Datei. Erst committen, dann bauen, die Programmdatei nennt ihren Commit. Eine neue Fassung auch im README unter "Update" nennen. Bilder des Fensters ohne Bildschirm: `Preisholer.Tests.exe --bilder <Ordner>`.
   Für einen Probelauf nennt die Umgebungsvariable `PREISHOLER_EINSTELLUNGEN` eine andere Einstellungsdatei; mit `--still` startet er ohne Fenster.
   Sind die Bildschirme aus, zeichnet Windows keine WPF-Fenster (ein Fensterbild bleibt weiß, auch bei jedem anderen Programm);
   den Inhalt liest man dann über UI Automation.

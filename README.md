@@ -7,12 +7,14 @@ Gebaut für WoW Forever (Classic-Client, Interface 16001).
 
 ## Download
 
-**[SarevocSoftGuider.zip herunterladen](https://github.com/Nitrolaus/SarevocSoftGuider/releases/latest/download/SarevocSoftGuider.zip)**
+**[SarevocSoftGuider.zip herunterladen](https://github.com/Nitrolaus/SarevocSoftGuider/releases/latest/download/SarevocSoftGuider.zip)** (58 MB)
 
 Der Link lädt immer die neueste Fassung, ein Klick genügt. Dazu brauchst du Polestar. Wie du beides einbaust,
 steht unten unter [Installation](#installation).
 
-Mehr brauchst du nicht: Die Preise liest der SoftGuider selbst, sobald du das Auktionshaus öffnest. Wer sie auch ohne Besuch aktuell haben und wissen will, was sich wirklich verkauft, nimmt dazu das kleine Windows-Programm **[SoftGuider Preisholer](https://github.com/Nitrolaus/SarevocSoftGuider/releases/download/v1.41.0/SoftGuider-Preisholer.zip)** (57 MB, freiwillig). Wie es geht, steht unter [Preise aus dem Netz](#preise-aus-dem-netz-freiwillig).
+In der ZIP liegen zwei Ordner. `SarevocSoftGuider` ist das Addon, mehr brauchst du nicht: Die Preise liest es selbst, sobald du das Auktionshaus öffnest. Wer sie auch ohne Besuch aktuell haben und wissen will, was sich wirklich verkauft, startet dazu das kleine Windows-Programm aus dem Ordner `SoftGuider-Preisholer` (freiwillig). Wie es geht, steht unter [Preise aus dem Netz](#preise-aus-dem-netz-freiwillig).
+
+Weil ein Programm mit in der ZIP liegt, kann dein Browser beim Herunterladen nachfragen, ob du die Datei behalten willst.
 
 ## Was es kann
 
@@ -174,7 +176,7 @@ Einloggen schließen, Merkliste, Questie-Fokus, Knopfleiste anzeigen, Zeichen un
 - [Polestar](https://github.com/fitzforge/polestar) (Pflicht)
 - Questie (freiwillig, für den Questie-Fokus)
 - Tnny's Mob Loot ist nicht mehr nötig (ein Auszug seiner Daten ist eingebaut; ist das Addon da, hat es Vorrang), Auctionator (freiwillig, die Preise im Auktionshaus liest der SoftGuider selbst)
-- SoftGuider Preisholer (freiwillig, für Preise aus dem Netz; Windows 10 oder 11 mit 64 Bit)
+- SoftGuider Preisholer (freiwillig, für Preise aus dem Netz; liegt mit im Download, braucht Windows 10 oder 11 mit 64 Bit)
 
 ## Installation
 
@@ -205,10 +207,11 @@ Anleitung installieren. Danach liegt in `AddOns` ein Ordner `Polestar`.
    landet in deinem Download-Ordner.
    Nicht den grünen Knopf "Code" und nicht "Source code" nehmen: Darin stecken Entwicklerdateien, und der
    Ordner heißt so, dass WoW ihn nicht lädt.
-2. Die ZIP im Download-Ordner doppelt anklicken. Windows öffnet sie wie einen Ordner, darin liegt genau ein
-   Ordner `SarevocSoftGuider`.
-3. Diesen Ordner `SarevocSoftGuider` mit der Maus in den AddOns-Ordner ziehen. Am einfachsten mit zwei
-   Explorer-Fenstern nebeneinander: links die geöffnete ZIP, rechts `AddOns`.
+2. Die ZIP im Download-Ordner doppelt anklicken. Windows öffnet sie wie einen Ordner, darin liegen die
+   Ordner `SarevocSoftGuider` und `SoftGuider-Preisholer` und die Kurzanleitung `Zuerst lesen.txt`.
+3. Beide Ordner mit der Maus in den AddOns-Ordner ziehen. Am einfachsten mit zwei
+   Explorer-Fenstern nebeneinander: links die geöffnete ZIP, rechts `AddOns`. `SoftGuider-Preisholer` stört WoW
+   dort nicht. Willst du keine Preise aus dem Netz, genügt `SarevocSoftGuider`.
 4. Nachsehen, ob es stimmt. Richtig ist:
 
    ```
@@ -230,11 +233,12 @@ Anleitung installieren. Danach liegt in `AddOns` ein Ordner `Polestar`.
 
 ### Preise aus dem Netz (freiwillig)
 
-Ein Addon kommt nicht selbst ins Netz. Das übernimmt der **SoftGuider Preisholer**, ein kleines Programm für Windows:
+Ein Addon kommt nicht selbst ins Netz. Das übernimmt der **SoftGuider Preisholer**, ein kleines Programm für Windows. Es liegt mit
+im Download:
 
 1. WoW beenden.
-2. **[SoftGuider-Preisholer.zip herunterladen](https://github.com/Nitrolaus/SarevocSoftGuider/releases/download/v1.41.0/SoftGuider-Preisholer.zip)** (57 MB), doppelt anklicken und den Ordner
-   `SoftGuider-Preisholer` dorthin ziehen, wo er bleiben soll, nicht nach `AddOns`.
+2. In `AddOns` den Ordner `SoftGuider-Preisholer` öffnen, den du bei der Installation mit hineingezogen hast. Er darf auch
+   woanders liegen, nur nicht in der ZIP bleiben: Von dort findet ihn Windows später nicht wieder.
 3. Darin `SoftGuider-Preisholer.exe` starten. Windows warnt beim ersten Mal, weil die Datei nicht signiert ist:
    "Weitere Informationen", dann "Trotzdem ausführen".
 4. Er findet den WoW-Ordner selbst, holt die Preise und legt sie als kleines Addon `SarevocSoftGuider_Preise` neben
@@ -260,13 +264,14 @@ schickt nur Region, Realm-Art und Fraktion mit, keinen Namen und kein Konto.
 
 1. WoW beenden.
 2. Den Ordner `AddOns\SarevocSoftGuider` löschen.
-3. Über den Link ganz oben die neue ZIP laden und den Ordner daraus genauso nach `AddOns` ziehen wie oben.
+3. Über den Link ganz oben die neue ZIP laden und den Ordner `SarevocSoftGuider` daraus genauso nach `AddOns` ziehen wie oben.
 4. WoW starten.
 
 Merkliste und Einstellungen bleiben erhalten: Sie liegen nicht im Addon-Ordner, sondern in WoWs Ordner `WTF`.
 
-Den Preisholer brauchst du nur neu, wenn hier oben eine neuere Fassung steht (zuletzt 1.1.0). Rechtsklick auf sein Zeichen
-neben der Uhr, "Beenden", dann seinen Ordner durch den neuen ersetzen und ihn wieder starten. Seine Einstellungen bleiben.
+Den Preisholer brauchst du nur neu, wenn in `Zuerst lesen.txt` eine neuere Fassung steht als unten rechts in seinem Fenster
+(zuletzt 1.1.0). Dann Rechtsklick auf sein Zeichen neben der Uhr, "Beenden", seinen Ordner durch den neuen ersetzen und ihn
+wieder starten. Seine Einstellungen bleiben.
 
 ### Entfernen
 

@@ -1,0 +1,40 @@
+SarevocSoftGuider {SOFTGUIDER}
+
+In dieser ZIP liegen zwei Ordner:
+
+- SarevocSoftGuider: das Addon.
+- SoftGuider-Preisholer: ein kleines Windows-Programm dazu (Fassung {PREISHOLER}).
+  Es holt die Preise des Auktionshauses, auch wenn du nicht hingehst.
+
+
+SO GEHT ES
+
+1. WoW ganz beenden.
+2. Den AddOns-Ordner von WoW Forever öffnen:
+   ...\World of Warcraft\_forever_\Interface\AddOns
+   Liegt dort schon ein Ordner SarevocSoftGuider, lösche ihn. Deine Einstellungen bleiben.
+3. Beide Ordner aus dieser ZIP dorthin ziehen.
+4. Dort den Ordner SoftGuider-Preisholer öffnen und SoftGuider-Preisholer.exe starten.
+   Windows warnt beim ersten Mal, weil die Datei nicht signiert ist:
+   "Weitere Informationen", dann "Trotzdem ausführen".
+5. Sobald er die Preise geholt hat, WoW starten.
+
+Starte die exe nicht aus der geöffneten ZIP heraus, Windows findet sie dort später nicht wieder.
+Schaltest du im Preisholer "Mit Windows starten" ein, musst du nicht mehr an ihn denken.
+
+
+HAST DU DEN PREISHOLER SCHON?
+
+Unten rechts in seinem Fenster steht seine Fassung. Ist es {PREISHOLER}, lass ihn, wie er ist,
+und nimm nur den Ordner SarevocSoftGuider. Ist sie älter, beende ihn zuerst: Rechtsklick auf
+sein Zeichen neben der Uhr, "Beenden". Lag er woanders, lösche dort danach den alten Ordner.
+
+
+OHNE PREISHOLER
+
+Das Addon läuft auch allein, dann genügt sein Ordner. Die Preise liest es, sobald du im Spiel
+das Auktionshaus öffnest.
+
+
+Das Addon Polestar brauchst du immer. Alles Weitere steht hier:
+https://github.com/Nitrolaus/SarevocSoftGuider

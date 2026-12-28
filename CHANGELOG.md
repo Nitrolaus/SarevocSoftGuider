@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.41.1 - 2026-12-28
+- Ein Download für alles: Der SoftGuider Preisholer liegt jetzt mit in `SarevocSoftGuider.zip`, im Ordner `SoftGuider-Preisholer` neben dem Addon. Zieh beide Ordner nach `AddOns` und starte dort die exe. Eine Kurzanleitung liegt bei (`Zuerst lesen.txt`), die zweite ZIP entfällt. Der Download ist dadurch 58 MB groß, und weil ein Programm darin steckt, kann dein Browser nachfragen, ob du die Datei behalten willst.
+- Der Preisholer selbst ist unverändert (1.1.0). Wer ihn schon hat, braucht nur den Ordner `SarevocSoftGuider`.
+- Im Spiel nennen der Tooltip von "Preise aus dem Netz übernehmen" und der Hinweis in "Beste Beute", solange es noch keine Preise gibt, jetzt, wo das Programm liegt.
+
 ## 1.41.0 - 2026-12-28
 - Neu: Wertvolle Beute melden. Findest du etwas, das im Auktionshaus nach der Gebühr mindestens 1 Gold bringt, erscheint oben eine Meldung mit Goldrahmen, dazu eine Zeile im Chat. In der Gruppe kommt sie schon beim Würfeln, bevor du aus Versehen passt. Verkauft es sich selten, steht das dabei.
 - Neu: Lohnende Gegner melden. Kommst du an einem Gegner vorbei, der mindestens dreimal so viel einbringt wie auf deiner Stufe üblich, erscheint eine schmale Meldung mit dem Wert je Kill und dem Gegenstand, auf den es ankommt. Er erkennt ihn am Lebensbalken, unter der Maus, als Ziel oder daran, dass ein bekannter Platz höchstens 60 Meter entfernt ist. Dieselbe Art meldet er erst wieder, wenn du ihr 15 Minuten nicht begegnet bist. Seltene Gegner und Einzelgänger meldet er nur, wenn du sie wirklich siehst. In Dungeons, im Flug und als Geist bleibt er still.

@@ -268,7 +268,7 @@ G.ROW, G.BAND = 36, 22 -- Hoehe einer Zeile und einer Blockueberschrift
 G.BLOCKS = { { "open", "Allein machbar" }, { "inst", "Im Dungeon" } }
 G.X = { name = 42, net = 342, pct = 426, k = 492, who = 572 } -- Beginn der Spalten im Zeilenbereich
 G.HEADS = { { 4, "Gegenstand" }, { G.X.net, "Bringt" }, { G.X.pct, "Chance" }, { G.X.k, "je Kill" }, { G.X.who, "Gegner und Ort" } }
-G.NOPRICE = "Noch keine Preise. Öffne einmal das Auktionshaus und lass es offen, bis im Chat \"Auktionshaus gelesen\" steht, oder starte den SoftGuider Preisholer und lade danach neu (/reload)."
+G.NOPRICE = "Noch keine Preise. Öffne einmal das Auktionshaus und lass es offen, bis im Chat \"Auktionshaus gelesen\" steht. Oder starte den SoftGuider Preisholer, er liegt mit im Download, und danach WoW neu."
 G.NOSALES = "Ohne Verkaufszahlen zählt hier nur, wovon gerade mindestens " .. A.MANY .. " Stück im Auktionshaus liegen. Genauer wird es mit dem SoftGuider Preisholer ab 1.1.0, der bringt sie mit."
 G.BLIND = "Deiner Preisliste aus dem Netz fehlen noch die Verkaufszahlen. Der SoftGuider Preisholer bringt sie ab Fassung 1.1.0 beim nächsten Abruf mit. Oder öffne das Auktionshaus und lass es offen, bis im Chat \"Auktionshaus gelesen\" steht."
 G.OLD = "Deine Preise stammen noch aus der vorigen Fassung, ohne Mengen. Öffne einmal das Auktionshaus und lass es offen, bis im Chat \"Auktionshaus gelesen\" steht, dann füllt sich die Liste."

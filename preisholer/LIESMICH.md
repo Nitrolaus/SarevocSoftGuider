@@ -10,9 +10,10 @@ Data by Umbral Market: https://umbralmarket.com/forever
 
 Gebraucht werden Windows 10 oder 11 (64 Bit) und der SoftGuider ab 1.40.0. .NET musst du nicht installieren.
 
-1. WoW beenden. Den Ordner `SoftGuider-Preisholer` dorthin legen, wo er bleiben soll, nicht nach `AddOns`.
-2. `SoftGuider-Preisholer.exe` starten. Windows warnt beim ersten Mal, weil die Datei nicht signiert ist: "Weitere
-   Informationen", dann "Trotzdem ausführen".
+1. WoW beenden. Den Ordner `SoftGuider-Preisholer` aus der ZIP dorthin ziehen, wo er bleiben soll, am einfachsten nach
+   `AddOns` neben den SoftGuider. WoW stört er dort nicht.
+2. Dort `SoftGuider-Preisholer.exe` starten, nicht aus der ZIP heraus. Windows warnt beim ersten Mal, weil die Datei
+   nicht signiert ist: "Weitere Informationen", dann "Trotzdem ausführen".
 3. Den WoW-Ordner findet er selbst und holt die Preise sofort. Danach WoW starten.
 
 - Ab dann holt er jede Stunde neue Preise, solange WoW läuft. Im Spiel gelten sie nach `/reload` oder dem nächsten
@@ -46,4 +47,5 @@ Zum Bauen genügt das .NET-SDK 10, Fremdpakete gibt es keine:
     tests\Preisholer.Tests\bin\Release\net10.0-windows\Preisholer.Tests.exe
     tests\Preisholer.Tests\bin\Release\net10.0-windows\Preisholer.Tests.exe --bilder <Ordner>
 
-`tools\paket.ps1` baut, testet und packt die ZIP, `tools\symbol-bauen.ps1` zeichnet das Programmsymbol.
+`tools\paket.ps1` baut, testet und packt ihn, `tools\symbol-bauen.ps1` zeichnet das Programmsymbol. In den Download des
+SoftGuiders legt ihn `tools\paket.ps1` im Hauptordner des Repositorys.

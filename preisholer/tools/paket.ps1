@@ -1,6 +1,7 @@
 # SoftGuider Preisholer - Lizenz: GPLv3, siehe LICENSE
 <#
-    Baut dist\SoftGuider-Preisholer.zip: eine einzige Programmdatei, die .NET schon mitbringt, dazu Anleitung und Lizenzen.
+    Baut dist\paket\SoftGuider-Preisholer: eine einzige Programmdatei, die .NET schon mitbringt, dazu Anleitung und Lizenzen.
+    Von dort nimmt sie tools\paket.ps1 im Hauptordner mit in den Download. dist\SoftGuider-Preisholer.zip ist dasselbe als ZIP.
     Bricht ab, wenn die Tests nicht grün sind.
 
     Gebraucht wird das .NET-SDK (10 oder neuer). Die Laufzeit zum Einpacken holt NuGet beim ersten Mal von nuget.org

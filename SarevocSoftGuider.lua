@@ -9334,7 +9334,7 @@ local GENERAL = {
 		rec = "an" },
 	-- Steht mit Absicht zuletzt: Darunter folgt die Quellenangabe.
 	{ key = "ahNet", label = "Preise aus dem Netz übernehmen",
-		tip = "Das kleine Programm SoftGuider Preisholer holt die Preise des Auktionshauses auf deinen PC, stündlich, solange WoW läuft. Der SoftGuider übernimmt sie beim Einloggen und bei /reload, ohne dass du zum Auktionshaus gehst. Du findest das Programm auf GitHub beim SoftGuider.",
+		tip = "Das kleine Programm SoftGuider Preisholer holt die Preise des Auktionshauses auf deinen PC, stündlich, solange WoW läuft. Der SoftGuider übernimmt sie beim Einloggen und bei /reload, ohne dass du zum Auktionshaus gehst. Das Programm liegt mit im Download des SoftGuiders, im Ordner SoftGuider-Preisholer.",
 		rec = "an" },
 }
 local CHAT_TIP = { title = "Chatmeldungen",

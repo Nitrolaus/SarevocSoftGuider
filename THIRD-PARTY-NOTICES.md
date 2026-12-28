@@ -70,14 +70,14 @@ Nichts aus dem Addon ForeverLevelingBiS ist enthalten oder kopiert. `Bewertung.l
 ## Preisholer: Glasdesign - Apache-2.0
 
 - Quelle: Glasdesign 0.5.0-beta.13 von Sarevoc, aus https://github.com/Nitrolaus/JG-TacRelay, unverändert unter `preisholer/extern/Glasdesign`
-- Lizenz: Apache License 2.0, Text in `preisholer/extern/Glasdesign/LICENSE` und in der ZIP des Preisholers
+- Lizenz: Apache License 2.0, Text in `preisholer/extern/Glasdesign/LICENSE` und im Download unter `SoftGuider-Preisholer/Lizenzen`
 - Wozu: die Oberfläche des Preisholers
 
 ## Preisholer: Laufzeit von .NET 10 - MIT
 
 - Quelle: Microsoft.NETCore.App und Microsoft.WindowsDesktop.App 10.0.16 (Copyright (c) .NET Foundation and Contributors), Pakete `Microsoft.NETCore.App.Runtime.win-x64` und `Microsoft.WindowsDesktop.App.Runtime.win-x64` von nuget.org
-- Lizenz: MIT. Die Lizenztexte aus den Paketen und Microsofts Hinweise auf weitere Bestandteile liegen in der ZIP des Preisholers unter `Lizenzen`.
-- Wozu: steckt in `SoftGuider-Preisholer.exe`, damit niemand .NET installieren muss. Im Repository und im Paket des SoftGuiders ist nichts davon.
+- Lizenz: MIT. Die Lizenztexte aus den Paketen und Microsofts Hinweise auf weitere Bestandteile liegen im Download unter `SoftGuider-Preisholer/Lizenzen`.
+- Wozu: steckt in `SoftGuider-Preisholer.exe`, damit niemand .NET installieren muss. Im Repository und im Ordner des Addons ist nichts davon.
 
 ## Questie - nur die Idee, kein Code
 
