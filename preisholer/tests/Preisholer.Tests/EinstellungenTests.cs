@@ -36,10 +36,29 @@ internal static class EinstellungenTests
     }
 
     [Test]
+    static void Alte_und_ungueltige_Stufe_ergibt_jede_Stunde()
+    {
+        var pfad = Path.Combine(Ablage.Neu(), "einstellungen.json");
+        foreach (var inhalt in new[] { "{}", "{\"Stunden\":4}", "{\"Stunden\":-1}", "{\"Stunden\":\"3\"}", "{kaputt" })
+        {
+            File.WriteAllText(pfad, inhalt);
+            Pruefe.Gleich(1, Einstellungen.Laden(pfad).Stunden, inhalt);
+        }
+        File.WriteAllText(pfad, "{\"Liste\":{\"Ts\":5,\"Anzahl\":600,\"Haus\":{\"Region\":\"eu\",\"Satz\":\"B\",\"Fraktion\":\"alliance\"}}}");
+        var alt = Einstellungen.Laden(pfad).Liste;
+        Pruefe.Wahr(alt is not null && alt.Geholt is null, "alte Liste ohne Zeitpunkt");
+        foreach (var (stunden, _) in Takt.Stufen)
+        {
+            new Einstellungen { Stunden = stunden }.Speichern(pfad);
+            Pruefe.Gleich(stunden, Einstellungen.Laden(pfad).Stunden, "gespeichert");
+        }
+    }
+
+    [Test]
     static void Speichern_und_Laden()
     {
         var pfad = Path.Combine(Ablage.Neu(), "tief", "einstellungen.json");
-        var e = new Einstellungen { WowOrdner = @"C:\x", Fraktion = "horde", Liste = new Listenstand(5, 600, Haus.Vorgabe) };
+        var e = new Einstellungen { WowOrdner = @"C:\x", Fraktion = "horde", Liste = new Listenstand(5, 600, Haus.Vorgabe, Helfer.Jetzt) };
         e.Anfragen[Haus.Vorgabe.Schluessel] = Takt.Beginn(Helfer.Jetzt);
         e.Speichern(pfad);
         var g = Einstellungen.Laden(pfad);

@@ -36,7 +36,7 @@ internal static class AnzeigeTests
     [Test]
     static void Alle_Zustandssaetze()
     {
-        var basis = new Lage(true, true, false, false, false, Stoerung.Keine, Zeit(2026, 12, 28, 0, 2), Stand(Helfer.Jetzt), Haus.Vorgabe);
+        var basis = new Lage(true, true, false, false, false, Stoerung.Keine, Zeit(2026, 12, 28, 0, 2), Zeit(2026, 12, 28, 0, 2), Stand(Helfer.Jetzt), Haus.Vorgabe);
         void Satz(Lage lage, string satz, Ampel punkt)
         {
             var a = Anzeige.Aus(lage, Helfer.Jetzt, TimeZoneInfo.Utc);
@@ -48,13 +48,24 @@ internal static class AnzeigeTests
         Satz(basis with { WowLaeuft = false }, "WoW ist zu. Sobald es startet, hole ich frische Preise.", Ampel.Gelb);
         Satz(basis with { Holt = true }, "Hole Preise ...", Ampel.Gelb);
         Satz(basis with { NeustartAussteht = true }, "Fertig. Starte WoW einmal ganz neu, dann stehen die Preise im SoftGuider.", Ampel.Gruen);
-        Satz(basis with { NeuePreise = true, NaechsteAb = Zeit(2026, 12, 28, 1, 3) },
+        Satz(basis with { NeuePreise = true, VonSelbstAb = Zeit(2026, 12, 28, 1, 3) },
             "Neue Preise sind da. Sie gelten nach /reload oder dem nächsten Einloggen. Nächste Abfrage um 1:03 Uhr.", Ampel.Gruen);
-        Satz(basis with { Stoerung = Stoerung.KeinNetz, NaechsteAb = Zeit(2026, 12, 28, 0, 7) }, "Kein Netz. Nächster Versuch um 0:07 Uhr.", Ampel.Rot);
-        Satz(basis with { Stoerung = Stoerung.Server, NaechsteAb = Zeit(2026, 12, 28, 1, 3) },
+        Satz(basis with { Stoerung = Stoerung.KeinNetz, VonSelbstAb = Zeit(2026, 12, 28, 0, 7) }, "Kein Netz. Nächster Versuch um 0:07 Uhr.", Ampel.Rot);
+        Satz(basis with { Stoerung = Stoerung.Server, VonSelbstAb = Zeit(2026, 12, 28, 1, 3) },
             "Umbral Market antwortet gerade nicht. Nächster Versuch um 1:03 Uhr.", Ampel.Gelb);
         Satz(basis with { OrdnerDa = false }, "Der SoftGuider ist nicht zu finden. Wähle unter Erweitert deinen WoW-Ordner.", Ampel.Rot);
         Satz(basis with { Stoerung = Stoerung.Schreiben }, "Die Preisdatei lässt sich nicht schreiben. Ich versuche es gleich noch einmal.", Ampel.Rot);
+
+        Satz(basis with { VonSelbstAb = null }, "WoW läuft. Nächste Abfrage beim nächsten Start von WoW.", Ampel.Gruen);
+        Satz(basis with { VonSelbstAb = null, NeuePreise = true },
+            "Neue Preise sind da. Sie gelten nach /reload oder dem nächsten Einloggen. Nächste Abfrage beim nächsten Start von WoW.", Ampel.Gruen);
+
+        // Der Knopf richtet sich nach der Sperre, der Satz nach dem, was von selbst passiert.
+        var spaeter = Anzeige.Aus(basis with { VonSelbstAb = Zeit(2026, 12, 28, 3, 0) }, Helfer.Jetzt, TimeZoneInfo.Utc);
+        Pruefe.Gleich("wieder ab 0:02 Uhr", spaeter.Knopfhinweis, "Knopfhinweis");
+        Pruefe.Gleich("WoW läuft. Nächste Abfrage um 3:00 Uhr.", spaeter.Zustand, "Satz später");
+        var frei = Anzeige.Aus(basis with { NaechsteAb = null, VonSelbstAb = null }, Helfer.Jetzt, TimeZoneInfo.Utc);
+        Pruefe.Wahr(frei.KnopfAktiv && frei.Knopfhinweis == "", "Knopf frei, auch wenn von selbst nichts kommt");
 
         var a = Anzeige.Aus(basis, Helfer.Jetzt, TimeZoneInfo.Utc);
         Pruefe.Gleich("7.642 Gegenstände - EU, Normal, Allianz", a.Unterzeile, "Unterzeile");

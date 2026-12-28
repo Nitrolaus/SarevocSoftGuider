@@ -17,6 +17,9 @@ Gebraucht werden Windows 10 oder 11 (64 Bit) und der SoftGuider ab 1.40.0. .NET 
 
 - Ab dann holt er jede Stunde neue Preise, solange WoW läuft. Im Spiel gelten sie nach `/reload` oder dem nächsten
   Einloggen.
+- Wie oft er beim Spielen nachschaut, stellst du im Fenster ein: jede Stunde, alle 2, 3 oder 6 Stunden oder nur beim
+  Start von WoW. Öfter als einmal je Stunde erlaubt der Anbieter nicht. Startest du WoW und die Preise sind älter als
+  eine Stunde, holt er immer gleich neue.
 - Lief WoW beim ersten Mal schon, beende es einmal ganz und starte es neu. Ein neues Addon erkennt es nur beim Start.
 - Schließt du das Fenster, arbeitet er neben der Uhr weiter. "Mit Windows starten" ist aus, bis du es einschaltest.
 - Dein Auktionshaus sagt ihm der SoftGuider ab dem ersten Ausloggen oder `/reload`, bis dahin nimmt er EU, Normal,

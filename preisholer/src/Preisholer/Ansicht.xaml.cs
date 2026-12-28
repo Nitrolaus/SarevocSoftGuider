@@ -9,7 +9,7 @@ using Preisholer.Kern;
 namespace Preisholer;
 
 /// <summary>Was das Fenster außer den Texten zeigt.</summary>
-public sealed record Ansichtsdaten(Anzeige Anzeige, Haus Erkannt, HausWahl Wahl, string? Ordner, bool Autostart);
+public sealed record Ansichtsdaten(Anzeige Anzeige, Haus Erkannt, HausWahl Wahl, string? Ordner, bool Autostart, int Stunden);
 
 /// <summary>Der ganze Fensterinhalt. Er rechnet nichts und zeichnet auch ohne Application und Fenster.</summary>
 public partial class Ansicht : UserControl
@@ -23,6 +23,7 @@ public partial class Ansicht : UserControl
         InitializeComponent();
         var fassung = typeof(Ansicht).Assembly.GetName().Version!;
         Fassung.Text = $"Version {fassung.Major}.{fassung.Minor}.{fassung.Build}";
+        Nachschauen.ItemsSource = Takt.Stufen.Select(s => s.Name).ToList();
     }
 
     public event Action? JetztHolen;
@@ -30,6 +31,7 @@ public partial class Ansicht : UserControl
     public event Action? OrdnerAendern;
     public event Action<bool>? AutostartGeschaltet;
     public event Action<HausWahl>? WahlGeaendert;
+    public event Action<int>? StundenGeaendert;
 
     public bool ErweitertOffen
     {
@@ -56,6 +58,10 @@ public partial class Ansicht : UserControl
         Ordner.Text = daten.Ordner ?? "Noch nicht gefunden";
         _fuellt = true;
         MitWindows.IsChecked = daten.Autostart;
+        // Eine offene Liste bleibt, wie der Nutzer sie gerade sieht.
+        if (!Nachschauen.IsDropDownOpen)
+            for (var i = 0; i < Takt.Stufen.Count; i++)
+                if (Takt.Stufen[i].Stunden == daten.Stunden) Nachschauen.SelectedIndex = i;
         Fuellen(Region, Haus.Regionen, daten.Erkannt.Region, daten.Wahl.Region);
         Fuellen(Art, Haus.Saetze, daten.Erkannt.Satz, daten.Wahl.Satz);
         Fuellen(Fraktion, Haus.Fraktionen, daten.Erkannt.Fraktion, daten.Wahl.Fraktion);
@@ -82,6 +88,11 @@ public partial class Ansicht : UserControl
     {
         if (_fuellt || Region.SelectedIndex < 0 || Art.SelectedIndex < 0 || Fraktion.SelectedIndex < 0) return;
         WahlGeaendert?.Invoke(new HausWahl(Gewaehlt(Region, Haus.Regionen), Gewaehlt(Art, Haus.Saetze), Gewaehlt(Fraktion, Haus.Fraktionen)));
+    }
+
+    private void StundenGewaehlt(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_fuellt && Nachschauen.SelectedIndex >= 0) StundenGeaendert?.Invoke(Takt.Stufen[Nachschauen.SelectedIndex].Stunden);
     }
 
     private void HolenGeklickt(object sender, RoutedEventArgs e) => JetztHolen?.Invoke();

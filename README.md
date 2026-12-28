@@ -240,7 +240,8 @@ Ein Addon kommt nicht selbst ins Netz. Das übernimmt der **SoftGuider Preishole
 4. Er findet den WoW-Ordner selbst, holt die Preise und legt sie als kleines Addon `SarevocSoftGuider_Preise` neben
    den SoftGuider. Danach WoW starten.
 
-Ab dann holt er jede Stunde neue Preise, solange WoW läuft. Im Spiel gelten sie nach `/reload` oder dem nächsten
+Ab dann holt er jede Stunde neue Preise, solange WoW läuft. Seltener geht auch: Unter "Beim Spielen nachschauen" stehen
+alle 2, 3 oder 6 Stunden und nur beim Start von WoW. Im Spiel gelten die Preise nach `/reload` oder dem nächsten
 Einloggen, im Chat steht dann "Preise aus dem Netz übernommen". Schließt du sein Fenster, arbeitet er neben der Uhr
 weiter. Schaltest du "Mit Windows starten" ein, musst du nicht mehr an ihn denken.
 

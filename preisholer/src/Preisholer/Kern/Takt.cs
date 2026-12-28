@@ -11,6 +11,32 @@ public static class Takt
     public static readonly TimeSpan OhneNetz = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan Nachsehen = TimeSpan.FromSeconds(10);
 
+    /// <summary>Wie oft beim Spielen von selbst nachgeschaut wird, in Stunden; 0 heißt nur beim Start von WoW.</summary>
+    public static readonly IReadOnlyList<(int Stunden, string Name)> Stufen =
+    [
+        (1, "jede Stunde"),
+        (2, "alle 2 Stunden"),
+        (3, "alle 3 Stunden"),
+        (6, "alle 6 Stunden"),
+        (0, "nur beim Start von WoW"),
+    ];
+
+    public static int Pruefen(int stunden) => Stufen.Any(s => s.Stunden == stunden) ? stunden : 1;
+
+    /// <summary>
+    /// Ab wann beim Spielen von selbst gefragt wird; null heißt erst beim nächsten Start von WoW.
+    /// <paramref name="alter"/> ist das Alter der geschriebenen Liste dieses Hauses, gemessen ab dem Beginn ihrer Anfrage.
+    /// </summary>
+    public static DateTimeOffset? VonSelbstAb(DateTimeOffset? sperre, TimeSpan? alter, TimeSpan gespielt, int stunden, DateTimeOffset jetzt)
+    {
+        var ab = sperre ?? jetzt;
+        // Ohne Liste, oder WoW kam erst eine Stunde nach ihr: Dann zählt nur die Sperre.
+        if (alter is not { } a || a >= gespielt + Abstand) return ab;
+        if (stunden == 0) return null;
+        var voll = jetzt + TimeSpan.FromHours(stunden) - a;
+        return voll > ab ? voll : ab;
+    }
+
     /// <summary>Ab wann wieder gefragt werden darf; null, wenn sofort.</summary>
     public static DateTimeOffset? NaechsteAb(Anfrage? letzte, DateTimeOffset jetzt)
     {

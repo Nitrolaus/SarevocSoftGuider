@@ -104,7 +104,7 @@ public sealed partial class App : Application, IDisposable
     }
 
     private void Fuellen(Anzeige anzeige) =>
-        _fenster!.Ansicht.Zeigen(new Ansichtsdaten(anzeige, _dienst!.Erkannt, _dienst.Wahl, _dienst.Ordner, _autostart!.Aktiv));
+        _fenster!.Ansicht.Zeigen(new Ansichtsdaten(anzeige, _dienst!.Erkannt, _dienst.Wahl, _dienst.Ordner, _autostart!.Aktiv, _dienst.Einstellungen.Stunden));
 
     private void FensterZeigen()
     {
@@ -115,6 +115,7 @@ public sealed partial class App : Application, IDisposable
             ansicht.JetztHolen += () => Takten(vonHand: true);
             ansicht.Beenden += Shutdown;
             ansicht.WahlGeaendert += wahl => _dienst!.Waehlen(wahl);
+            ansicht.StundenGeaendert += stunden => _dienst!.StundenWaehlen(stunden);
             ansicht.AutostartGeschaltet += AutostartSchalten;
             ansicht.OrdnerAendern += OrdnerAendern;
         }

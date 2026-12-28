@@ -16,6 +16,7 @@ public sealed record Lage(
     bool NeuePreise,
     Stoerung Stoerung,
     DateTimeOffset? NaechsteAb,
+    DateTimeOffset? VonSelbstAb,
     Listenstand? Liste,
     Haus Haus);
 
@@ -55,10 +56,9 @@ public sealed record Anzeige(string Ueberschrift, string Unterzeile, string Zust
         var unterzeile = lage.Liste is { } l
             ? $"{Zahl(l.Anzahl)} Gegenstände - {l.Haus.Text}"
             : lage.Haus.Text;
-        var naechste = Uhr(lage.NaechsteAb ?? jetzt, zone);
-        var (satz, punkt) = Zustandssatz(lage, naechste);
+        var (satz, punkt) = Zustandssatz(lage, Uhr(lage.VonSelbstAb ?? jetzt, zone));
         var aktiv = lage.OrdnerDa && !lage.Holt && lage.NaechsteAb is null;
-        var hinweis = lage.OrdnerDa && !lage.Holt && lage.NaechsteAb is not null ? "wieder ab " + naechste : "";
+        var hinweis = lage.OrdnerDa && !lage.Holt && lage.NaechsteAb is not null ? "wieder ab " + Uhr(lage.NaechsteAb.Value, zone) : "";
         return new Anzeige(Datum(lage.Liste, jetzt, zone), unterzeile, satz, punkt, aktiv, hinweis);
     }
 
@@ -75,8 +75,9 @@ public sealed record Anzeige(string Ueberschrift, string Unterzeile, string Zust
             return ($"Umbral Market antwortet gerade nicht. Nächster Versuch um {naechste}.", Ampel.Gelb);
         if (!lage.WowLaeuft) return ("WoW ist zu. Sobald es startet, hole ich frische Preise.", Ampel.Gelb);
         if (lage.NeustartAussteht) return ("Fertig. Starte WoW einmal ganz neu, dann stehen die Preise im SoftGuider.", Ampel.Gruen);
+        var abfrage = lage.VonSelbstAb is null ? "Nächste Abfrage beim nächsten Start von WoW." : $"Nächste Abfrage um {naechste}.";
         if (lage.NeuePreise)
-            return ($"Neue Preise sind da. Sie gelten nach /reload oder dem nächsten Einloggen. Nächste Abfrage um {naechste}.", Ampel.Gruen);
-        return ($"WoW läuft. Nächste Abfrage um {naechste}.", Ampel.Gruen);
+            return ($"Neue Preise sind da. Sie gelten nach /reload oder dem nächsten Einloggen. {abfrage}", Ampel.Gruen);
+        return ($"WoW läuft. {abfrage}", Ampel.Gruen);
     }
 }

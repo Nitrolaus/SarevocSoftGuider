@@ -21,8 +21,13 @@ public sealed class Dienst
     private bool _wowLaeuft;
     private bool _neuePreise;
     private DateTimeOffset? _wowStart;
+    private DateTimeOffset? _wowSeit;
+    private TimeSpan? _listeSeit;
     private Stoerung _stoerung;
-    private Preisliste? _ungeschrieben;
+    private Abholung? _ungeschrieben;
+
+    /// <summary>Eine geholte Liste mit dem Beginn ihrer Anfrage nach Uhr und Laufzeit.</summary>
+    private sealed record Abholung(Preisliste Liste, DateTimeOffset Zeit, TimeSpan Beginn);
 
     /// <param name="laufzeit">Seit dem Start des Rechners vergangene Zeit, Ruhezustand eingerechnet.</param>
     public Dienst(string einstellungspfad, IRechner rechner, Abruf abruf, Func<DateTimeOffset> uhr,
@@ -59,6 +64,7 @@ public sealed class Dienst
         _neuePreise,
         _stoerung,
         NaechsteAb(Haus),
+        VonSelbstAb(Haus),
         Einstellungen.Liste,
         Haus);
 
@@ -69,6 +75,13 @@ public sealed class Dienst
         Einstellungen.Satz = Haus.Pruefen(Haus.Saetze, wahl.Satz);
         Einstellungen.Fraktion = Haus.Pruefen(Haus.Fraktionen, wahl.Fraktion);
         _stoerung = Stoerung.Keine;
+        Speichern();
+        Geaendert?.Invoke();
+    }
+
+    public void StundenWaehlen(int stunden)
+    {
+        Einstellungen.Stunden = Takt.Pruefen(stunden);
         Speichern();
         Geaendert?.Invoke();
     }
@@ -99,11 +112,12 @@ public sealed class Dienst
 
             var haus = Haus;
             // Die allererste Liste kommt sofort: WoW nimmt ein neues Addon nur auf, wenn es beim Start schon da liegt.
-            var faellig = (vonHand || _wowLaeuft || Addonordner.Fehlt(Ordner)) && NaechsteAb(haus) is null;
+            var faellig = ((vonHand || Addonordner.Fehlt(Ordner)) && NaechsteAb(haus) is null)
+                || (_wowLaeuft && VonSelbstAb(haus) <= _uhr());
             if (_ungeschrieben is { } offen)
             {
                 // Eine fertige Liste wird ohne neue Anfrage noch einmal geschrieben.
-                if (offen.Haus == haus && !faellig)
+                if (offen.Liste.Haus == haus && !faellig)
                 {
                     await SchreibenAsync(Ordner, offen);
                     return;
@@ -130,6 +144,26 @@ public sealed class Dienst
         return Takt.NaechsteAb(Einstellungen.Anfragen.GetValueOrDefault(haus.Schluessel), jetzt);
     }
 
+    /// <summary>Ab wann beim Spielen von selbst gefragt wird; null heißt erst beim nächsten Start von WoW.</summary>
+    private DateTimeOffset? VonSelbstAb(Haus haus)
+    {
+        var jetzt = _uhr();
+        var sperre = NaechsteAb(haus);
+        // Nach einem Fehlversuch geht es weiter, sobald die Sperre um ist, egal was eingestellt ist.
+        if (_stoerung is Stoerung.KeinNetz or Stoerung.Server) return sperre ?? jetzt;
+        var gespielt = _wowSeit is { } seit && jetzt > seit ? jetzt - seit : TimeSpan.Zero;
+        return Takt.VonSelbstAb(sperre, Alter(haus, jetzt), gespielt, Einstellungen.Stunden, jetzt);
+    }
+
+    /// <summary>Alter der geschriebenen Liste dieses Hauses; null, wenn es keine gibt oder der Zeitpunkt nicht taugt.</summary>
+    private TimeSpan? Alter(Haus haus, DateTimeOffset jetzt)
+    {
+        if (Einstellungen.Liste is not { } l || l.Haus != haus) return null;
+        // In diesem Lauf geschrieben: Die Laufzeit misst, eine umgestellte Uhr ändert nichts.
+        if (_listeSeit is { } seit) return _laufzeit() - seit;
+        return l.Geholt is { } geholt && jetzt >= geholt ? jetzt - geholt : null;
+    }
+
     private void Vermerken(Haus haus, Anfrage anfrage, TimeSpan beginn)
     {
         Einstellungen.Anfragen[haus.Schluessel] = anfrage;
@@ -148,6 +182,8 @@ public sealed class Dienst
         if (prozesse.Count == 0 || (start is not null && _wowStart is not null && start != _wowStart)) _neuePreise = false;
         _wowLaeuft = prozesse.Count > 0;
         _wowStart = start;
+        // Ohne Startzeit von Windows zählt, wann WoW zuerst gesehen wurde.
+        _wowSeit = _wowLaeuft ? start ?? _wowSeit ?? _uhr() : null;
         if (Einstellungen.NeustartSeit is { } seit && (!_wowLaeuft || start > seit))
         {
             Einstellungen.NeustartSeit = null;
@@ -193,7 +229,7 @@ public sealed class Dienst
             });
             if (liste is not null)
             {
-                await SchreibenAsync(ordner, liste);
+                await SchreibenAsync(ordner, new Abholung(liste, jetzt, beginn));
                 return;
             }
             if (ergebnis.Art == Abrufart.KeinNetz)
@@ -213,25 +249,27 @@ public sealed class Dienst
         }
     }
 
-    private async Task SchreibenAsync(string ordner, Preisliste liste)
+    private async Task SchreibenAsync(string ordner, Abholung abholung)
     {
+        var liste = abholung.Liste;
         var ergebnis = await Task.Run(() => Addonordner.Schreiben(ordner, liste, _warten));
         switch (ergebnis)
         {
             case Schreibergebnis.Geschrieben or Schreibergebnis.NeuAngelegt:
                 _ungeschrieben = null;
                 _stoerung = Stoerung.Keine;
-                Einstellungen.Liste = new Listenstand(liste.Ts, liste.Gegenstaende.Count, liste.Haus);
+                Einstellungen.Liste = new Listenstand(liste.Ts, liste.Gegenstaende.Count, liste.Haus, abholung.Zeit);
+                _listeSeit = abholung.Beginn;
                 if (ergebnis == Schreibergebnis.NeuAngelegt && _wowLaeuft) Einstellungen.NeustartSeit = _uhr();
                 _neuePreise = _wowLaeuft;
                 Speichern();
                 break;
             case Schreibergebnis.Fehlgeschlagen:
-                _ungeschrieben = liste;
+                _ungeschrieben = abholung;
                 _stoerung = Stoerung.Schreiben;
                 break;
             default:
-                _ungeschrieben = liste;
+                _ungeschrieben = abholung;
                 Ordner = null;
                 break;
         }
