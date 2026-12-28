@@ -16,13 +16,7 @@ public static partial class Spielstand
         ArgumentNullException.ThrowIfNull(foreverOrdner);
         try
         {
-            var konten = new DirectoryInfo(Path.Combine(foreverOrdner, "WTF", "Account"));
-            if (!konten.Exists) return new HausWahl();
-            var neueste = konten.EnumerateDirectories()
-                .Select(k => new FileInfo(Path.Combine(k.FullName, "SavedVariables", "SarevocSoftGuider.lua")))
-                .Where(f => f.Exists)
-                .MaxBy(f => f.LastWriteTimeUtc);
-            if (neueste is null || neueste.Length > Hoechstgroesse) return new HausWahl();
+            if (Neueste(foreverOrdner) is not { Length: <= Hoechstgroesse } neueste) return new HausWahl();
             using var strom = new FileStream(neueste.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var leser = new StreamReader(strom);
             return AusText(leser.ReadToEnd());
@@ -31,6 +25,33 @@ public static partial class Spielstand
         {
             return new HausWahl();
         }
+    }
+
+    /// <summary>
+    /// Wann WoW die Daten des SoftGuiders zuletzt gespeichert hat. Das tut es beim /reload und beim Ausloggen; danach liest es alle
+    /// Addons neu, auch die Preise.
+    /// </summary>
+    public static DateTime? Gespeichert(string foreverOrdner)
+    {
+        ArgumentNullException.ThrowIfNull(foreverOrdner);
+        try
+        {
+            return Neueste(foreverOrdner)?.LastWriteTimeUtc;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static FileInfo? Neueste(string foreverOrdner)
+    {
+        var konten = new DirectoryInfo(Path.Combine(foreverOrdner, "WTF", "Account"));
+        if (!konten.Exists) return null;
+        return konten.EnumerateDirectories()
+            .Select(k => new FileInfo(Path.Combine(k.FullName, "SavedVariables", "SarevocSoftGuider.lua")))
+            .Where(f => f.Exists)
+            .MaxBy(f => f.LastWriteTimeUtc);
     }
 
     /// <summary>Nur der Block ["ahHome"]; unbekannte Werte (auch "-") zählen als fehlend.</summary>

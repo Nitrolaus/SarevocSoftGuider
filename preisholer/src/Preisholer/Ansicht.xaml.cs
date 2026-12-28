@@ -45,8 +45,7 @@ public partial class Ansicht : UserControl
         var a = daten.Anzeige;
         Ueberschrift.Text = a.Ueberschrift;
         Unterzeile.Text = a.Unterzeile;
-        // Bei neuen Preisen beginnt die Uhrzeit auf eigener Zeile, statt mitten im Satz umzubrechen.
-        Zustand.Text = a.Zustand.Replace("Einloggen. Nächste", "Einloggen.\nNächste", StringComparison.Ordinal);
+        Zustand.Text = a.Zustand;
         Punkt.Fill = (Brush)FindResource(a.Punkt switch
         {
             Ampel.Gruen => "Glas.Status.Erfolg",

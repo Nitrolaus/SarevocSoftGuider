@@ -9,12 +9,55 @@ internal static class EinstellungenTests
     static void Kaputte_Datei_ergibt_Vorgaben()
     {
         var pfad = Path.Combine(Ablage.Neu(), "einstellungen.json");
-        foreach (var inhalt in new[] { "{kaputt", "null", "[]", "{\"Anfragen\":null}", "{\"Liste\":{\"Ts\":5,\"Anzahl\":1,\"Haus\":null}}" })
+        foreach (var inhalt in new[]
+        {
+            "{kaputt", "null", "[]", "{\"Anfragen\":null}", "{\"Liste\":{\"Ts\":5,\"Anzahl\":1,\"Haus\":null}}",
+            Von110(Helfer.Ts, "9999-12-31T23:59:59+00:00", "2026-12-28T00:00:00+00:00", "2026-12-28T01:01:00+00:00"),
+        })
         {
             File.WriteAllText(pfad, inhalt);
             var e = Einstellungen.Laden(pfad);
             Pruefe.Wahr(e.WowOrdner is null && e.Liste is null && e.Anfragen.Count == 0, inhalt);
         }
+    }
+
+    /// <summary>So sieht die Datei von 1.1.0 aus: Es fehlt, wann es den nächsten Stand gibt.</summary>
+    internal static string Von110(long ts, string geholt, string zeit, string wieder) =>
+        "{\"WowOrdner\":null,\"Region\":null,\"Satz\":null,\"Fraktion\":null,\"Stunden\":1," +
+        $"\"Anfragen\":{{\"eu-B-alliance\":{{\"Zeit\":\"{zeit}\",\"Wieder\":\"{wieder}\"}}}}," +
+        $"\"Liste\":{{\"Ts\":{ts},\"Anzahl\":500,\"Haus\":{{\"Region\":\"eu\",\"Satz\":\"B\",\"Fraktion\":\"alliance\"}},\"Geholt\":\"{geholt}\"}}," +
+        "\"NeustartSeit\":null}";
+
+    [Test]
+    static void Datei_von_1_1_0_bekommt_den_naechsten_Stand_nachgetragen()
+    {
+        var pfad = Path.Combine(Ablage.Neu(), "einstellungen.json");
+        (double Liste, double Sperre) Nach(long ts, string geholt, string? zeit = null, string wieder = "2026-12-28T01:17:20+00:00")
+        {
+            File.WriteAllText(pfad, Von110(ts, geholt, zeit ?? geholt, wieder));
+            var e = Einstellungen.Laden(pfad);
+            return ((e.Liste!.NaechsterAb!.Value - Helfer.Jetzt).TotalMinutes, (e.Anfragen["eu-B-alliance"].Wieder - Helfer.Jetzt).TotalMinutes);
+        }
+
+        // Um 0:16:20 gab es noch den Stand von 23 Uhr: eine Viertelstunde später noch einmal, nicht erst um 1:17:20.
+        var knapp = Nach(Helfer.Ts, "2026-12-28T00:16:20+00:00");
+        Pruefe.Wahr(Math.Abs(knapp.Liste - (31 + 1 / 3.0)) < 0.001 && knapp.Sperre == knapp.Liste, $"knapp verpasst: {knapp}");
+        Pruefe.Gleich((85.0, 85.0), Nach(Helfer.Ts + 3600, "2026-12-28T00:40:00+00:00"), "Stand von 0 Uhr: der von 1 Uhr kommt um 1:25");
+        // Nach der Liste gab es einen Fehlversuch: Dessen Sperre bleibt, wie sie ist.
+        Pruefe.Gleich((85.0, 105.0), Nach(Helfer.Ts + 3600, "2026-12-28T00:40:00+00:00", "2026-12-28T00:44:00+00:00", "2026-12-28T01:45:00+00:00"), "Fehlversuch danach");
+
+        // Ein Termin, der schon dasteht, bleibt. Einer, den es nicht geben kann, zählt wie keiner.
+        double MitTermin(string termin)
+        {
+            const string Geholt = "2026-12-28T00:40:00+00:00";
+            File.WriteAllText(pfad, Von110(Helfer.Ts + 3600, Geholt, Geholt, "2026-12-28T01:41:00+00:00")
+                .Replace("\"},\"NeustartSeit\"", $"\",\"NaechsterAb\":\"{termin}\"}},\"NeustartSeit\"", StringComparison.Ordinal));
+            return (Einstellungen.Laden(pfad).Liste!.NaechsterAb!.Value - Helfer.Jetzt).TotalMinutes;
+        }
+
+        Pruefe.Gleich(1480.0, MitTermin("2026-12-29T00:40:00+00:00"), "einen Tag nach dem Abruf");
+        Pruefe.Gleich(85.0, MitTermin("2026-12-29T00:40:01+00:00"), "mehr als einen Tag danach");
+        Pruefe.Gleich(85.0, MitTermin("2026-12-28T00:40:00+00:00"), "nicht nach dem Abruf");
     }
 
     [Test]
@@ -58,7 +101,7 @@ internal static class EinstellungenTests
     static void Speichern_und_Laden()
     {
         var pfad = Path.Combine(Ablage.Neu(), "tief", "einstellungen.json");
-        var e = new Einstellungen { WowOrdner = @"C:\x", Fraktion = "horde", Liste = new Listenstand(5, 600, Haus.Vorgabe, Helfer.Jetzt) };
+        var e = new Einstellungen { WowOrdner = @"C:\x", Fraktion = "horde", Liste = new Listenstand(5, 600, Haus.Vorgabe, Helfer.Jetzt, Helfer.Jetzt.AddMinutes(25)) };
         e.Anfragen[Haus.Vorgabe.Schluessel] = Takt.Beginn(Helfer.Jetzt);
         e.Speichern(pfad);
         var g = Einstellungen.Laden(pfad);

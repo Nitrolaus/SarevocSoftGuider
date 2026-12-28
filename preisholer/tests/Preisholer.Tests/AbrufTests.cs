@@ -22,7 +22,7 @@ internal static class AbrufTests
         var anfrage = server.Anfragen.Single();
         Pruefe.Gleich(HttpMethod.Get, anfrage.Method, "GET");
         Pruefe.Gleich("https://umbralmarket.com/api/forever/v1/items?region=us&set=E&faction=horde", anfrage.RequestUri!.AbsoluteUri, "Adresse");
-        Pruefe.Gleich("User-Agent: Preisholer/1.1 (WoW Forever price loader)", server.Kopfzeilen.Single(), "nur der User-Agent");
+        Pruefe.Gleich("User-Agent: Preisholer/1.2 (WoW Forever price loader)", server.Kopfzeilen.Single(), "nur der User-Agent");
     }
 
     [Test]
@@ -60,6 +60,14 @@ internal static class AbrufTests
 
     static HttpResponseMessage Gepackt(Func<Stream, Stream> packer) =>
         new(HttpStatusCode.OK) { Content = new StreamContent(packer(new MemoryStream([0xff, 0xfe, 0xfd, 0xfc, 0xfb, 0xfa, 0xf9, 0xf8]))) };
+
+    [Test]
+    static void Uhr_des_Anbieters()
+    {
+        var zeit = Helfer.Jetzt.AddSeconds(7);
+        Pruefe.Gleich(zeit, Holen(new FalscherServer { Antwort = () => FalscherServer.Gut(Helfer.Antwort(), zeit) }).Serverzeit, "aus dem Kopf der Antwort");
+        Pruefe.Gleich(null, Holen(new FalscherServer()).Serverzeit, "ohne Angabe");
+    }
 
     [Test]
     static void Retry_After()

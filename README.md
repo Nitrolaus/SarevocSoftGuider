@@ -244,10 +244,13 @@ im Download:
 4. Er findet den WoW-Ordner selbst, holt die Preise und legt sie als kleines Addon `SarevocSoftGuider_Preise` neben
    den SoftGuider. Danach WoW starten.
 
-Ab dann holt er jede Stunde neue Preise, solange WoW läuft. Seltener geht auch: Unter "Beim Spielen nachschauen" stehen
-alle 2, 3 oder 6 Stunden und nur beim Start von WoW. Im Spiel gelten die Preise nach `/reload` oder dem nächsten
-Einloggen, im Chat steht dann "Preise aus dem Netz übernommen". Schließt du sein Fenster, arbeitet er neben der Uhr
-weiter. Schaltest du "Mit Windows starten" ein, musst du nicht mehr an ihn denken.
+Ab dann holt er jede Stunde neue Preise, solange WoW läuft. Es gibt sie zu jeder vollen Stunde, gut 20 Minuten später sind sie
+abrufbar. Seltener geht auch: Unter "Beim Spielen nachschauen" stehen alle 2, 3 oder 6 Stunden und nur beim Start von WoW.
+Schließt du sein Fenster, arbeitet er neben der Uhr weiter. Schaltest du "Mit Windows starten" ein, musst du nicht mehr an ihn
+denken.
+
+**Im Spiel gelten neue Preise erst nach `/reload` oder dem nächsten Einloggen**, vorher liest WoW sie nicht. Liegen neuere bereit,
+steht das unten im Tooltip und in "Beste Beute". Nach dem Laden meldet der Chat "Preise aus dem Netz übernommen".
 
 Seit 1.1.0 bringt er auch mit, was sich verkauft und zu welchem Preis. Davon leben die Liste "Beste Beute" und die
 Meldungen: So steht dort nichts, was zwar teuer angeboten wird, aber keiner kauft.
@@ -257,8 +260,8 @@ er EU, Normal, Allianz. Unter "Erweitert:" kannst du es selbst festlegen, ebenso
 keine Liste, dort gelten nur deine eigenen Preise.
 
 Die Preise stammen von einem privaten Dienst, der Blizzards Auktionsdaten für WoW Forever stündlich aufbereitet:
-**[Data by Umbral Market](https://umbralmarket.com/forever)**. Der Preisholer fragt ihn höchstens einmal je Stunde und
-schickt nur Region, Realm-Art und Fraktion mit, keinen Namen und kein Konto.
+**[Data by Umbral Market](https://umbralmarket.com/forever)**. Der Preisholer fragt ihn etwa einmal je Stunde, nämlich
+einmal je neuem Stand, und schickt nur Region, Realm-Art und Fraktion mit, keinen Namen und kein Konto.
 
 ### Update
 
@@ -270,8 +273,8 @@ schickt nur Region, Realm-Art und Fraktion mit, keinen Namen und kein Konto.
 Merkliste und Einstellungen bleiben erhalten: Sie liegen nicht im Addon-Ordner, sondern in WoWs Ordner `WTF`.
 
 Den Preisholer brauchst du nur neu, wenn in `Zuerst lesen.txt` eine neuere Fassung steht als unten rechts in seinem Fenster
-(zuletzt 1.1.0). Dann Rechtsklick auf sein Zeichen neben der Uhr, "Beenden", seinen Ordner durch den neuen ersetzen und ihn
-wieder starten. Seine Einstellungen bleiben.
+(zuletzt 1.2.0, seit SoftGuider 1.41.2). Dann Rechtsklick auf sein Zeichen neben der Uhr, "Beenden", seinen Ordner durch den
+neuen ersetzen und ihn wieder starten. Seine Einstellungen bleiben.
 
 ### Entfernen
 
@@ -288,6 +291,9 @@ SoftGuider angelegt hat, bleiben in Polestar und lassen sich dort löschen.
 - **Keine Preise aus dem Netz:** In der Addon-Liste muss "Sarevoc's PoleStar SoftGuider - Preise" stehen und
   angehakt sein. Fehlt es, lief WoW beim ersten Holen schon: einmal ganz beenden und neu starten. `/softguider ah`
   sagt, von wann die Preise sind und woher.
+- **Die Preise bleiben alt, obwohl der Preisholer läuft:** Mach im Spiel `/reload`, vorher liest WoW keine neuen. Bleiben sie
+  trotzdem alt, sieh in sein Fenster: Dort steht, wann er zuletzt nachgesehen hat und wann er es wieder tut. Steht das
+  nicht da, ist er älter als 1.2.0, siehe "Update".
 - **Eine Lua-Fehlermeldung:** bitte unter [Issues](../../issues/new/choose) melden, siehe unten.
 
 ## Was beim ersten Start eingestellt wird

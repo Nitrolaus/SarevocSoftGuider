@@ -108,6 +108,21 @@ internal static class PreislisteTests
             $"\tts = {Helfer.Ts},\n\tn = 500,\n\tdata = [[\n" +
             string.Concat(Enumerable.Range(1000, 500).Select(i => $"{i}:{i}\n")) + "]],\n}\n";
         Pruefe.Gleich(erwartet, lua, "Daten.lua");
+        var mitTermin = Helfer.Liste().AlsLua(Helfer.Jetzt.AddMinutes(21));
+        Pruefe.Gleich(erwartet.Replace("\tn = 500,\n", $"\tn = 500,\n\tdue = {Helfer.Ts + 81 * 60},\n", StringComparison.Ordinal), mitTermin, "mit dem nächsten Termin");
+    }
+
+    [Test]
+    static void Wann_der_Anbieter_gelesen_hat()
+    {
+        static DateTimeOffset? Gelesen(long? wert) => Preisliste.Lesen(Helfer.Antwort(gelesen: wert), Haus.Vorgabe, Helfer.Jetzt).Gelesen;
+        Pruefe.Gleich(Helfer.Jetzt.AddMinutes(-45), Gelesen(Helfer.Ts + 900), "eine Viertelstunde nach der Veröffentlichung");
+        Pruefe.Gleich(null, Gelesen(null), "ohne Angabe");
+        Pruefe.Gleich(null, Gelesen(Helfer.Ts - 1), "vor der Veröffentlichung");
+        Pruefe.Gleich(Helfer.Jetzt.AddHours(23), Gelesen(Helfer.Ts + 86400), "ein Tag geht noch");
+        Pruefe.Gleich(null, Gelesen(Helfer.Ts + 86401), "zu spät");
+        var text = Encoding.UTF8.GetString(Helfer.Antwort(gelesen: 5)).Replace("\"scanned\":5", "\"scanned\":\"gleich\"", StringComparison.Ordinal);
+        Pruefe.Gleich(null, Preisliste.Lesen(Encoding.UTF8.GetBytes(text), Haus.Vorgabe, Helfer.Jetzt).Gelesen, "keine Zahl");
     }
 
     static Preisliste Verkaeufe(string[] spalten, params string[] zusatz) =>

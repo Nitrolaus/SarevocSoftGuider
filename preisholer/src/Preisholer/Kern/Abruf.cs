@@ -13,12 +13,13 @@ public enum Abrufart
     Server,
 }
 
-public sealed record Abrufergebnis(Abrufart Art, byte[]? Daten = null, TimeSpan? RetryAfter = null);
+/// <param name="Serverzeit">Die Uhr des Anbieters bei seiner Antwort.</param>
+public sealed record Abrufergebnis(Abrufart Art, byte[]? Daten = null, TimeSpan? RetryAfter = null, DateTimeOffset? Serverzeit = null);
 
 /// <summary>Die eine Anfrage an Umbral Market: ohne Anmeldung, ohne Kennung, ohne Weiterleitung.</summary>
 public sealed class Abruf : IDisposable
 {
-    public const string Kennzeichen = "Preisholer/1.1 (WoW Forever price loader)";
+    public const string Kennzeichen = "Preisholer/1.2 (WoW Forever price loader)";
     public const int Hoechstgroesse = 24 * 1024 * 1024;
     public static readonly TimeSpan Zeitlimit = TimeSpan.FromSeconds(60);
 
@@ -67,7 +68,7 @@ public sealed class Abruf : IDisposable
                 if (puffer.Length + gelesen > Hoechstgroesse) return new Abrufergebnis(Abrufart.Server);
                 puffer.Write(stueck, 0, gelesen);
             }
-            return new Abrufergebnis(Abrufart.Gut, puffer.ToArray());
+            return new Abrufergebnis(Abrufart.Gut, puffer.ToArray(), Serverzeit: antwort.Headers.Date);
         }
         catch (HttpRequestException e) when (e.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError)
         {

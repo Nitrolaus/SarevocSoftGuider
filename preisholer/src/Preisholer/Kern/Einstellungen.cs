@@ -3,8 +3,8 @@ using System.Text.Json;
 
 namespace Preisholer.Kern;
 
-/// <summary>Was zur zuletzt geschriebenen Liste angezeigt wird.</summary>
-public sealed record Listenstand(long Ts, int Anzahl, Haus Haus, DateTimeOffset? Geholt = null);
+/// <summary>Die zuletzt geschriebene Liste: wann geholt und ab wann es ihren Nachfolger gibt.</summary>
+public sealed record Listenstand(long Ts, int Anzahl, Haus Haus, DateTimeOffset? Geholt = null, DateTimeOffset? NaechsterAb = null);
 
 /// <summary>Das Einzige, was der Preisholer speichert. Kaputte Datei = Vorgaben.</summary>
 public sealed class Einstellungen
@@ -42,12 +42,25 @@ public sealed class Einstellungen
             e.Stunden = Takt.Pruefen(e.Stunden);
             e.Anfragen = (e.Anfragen ?? []).Where(a => a.Value is not null).ToDictionary();
             if (e.Liste is { Haus: not { Gueltig: true } } or { Ts: < 1 or > 250_000_000_000 }) e.Liste = null;
+            e.NaechstenNachtragen();
             return e;
         }
-        catch (Exception x) when (x is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
+        catch (Exception x) when (x is JsonException or IOException or UnauthorizedAccessException or NotSupportedException or ArgumentOutOfRangeException)
         {
             return new Einstellungen();
         }
+    }
+
+    /// <summary>
+    /// Bis 1.1.0 stand nicht dabei, wann es den nächsten Stand gibt. Dann zählt, was am 28.12.2026 immer galt: Der Anbieter liest eine
+    /// Viertelstunde nach der Veröffentlichung. Auch die Sperre aus derselben Anfrage wird danach neu gerechnet.
+    /// </summary>
+    private void NaechstenNachtragen()
+    {
+        if (Liste is not { Geholt: { } geholt } l || (l.NaechsterAb > geholt && l.NaechsterAb <= geholt.AddDays(1))) return;
+        var anfrage = Takt.Gut(Takt.Beginn(geholt), DateTimeOffset.FromUnixTimeSeconds(l.Ts).AddMinutes(15), geholt);
+        Liste = l with { NaechsterAb = anfrage.Wieder };
+        if (Anfragen.TryGetValue(l.Haus.Schluessel, out var a) && a.Zeit == geholt) Anfragen[l.Haus.Schluessel] = anfrage;
     }
 
     public void Speichern(string pfad)

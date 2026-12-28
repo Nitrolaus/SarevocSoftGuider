@@ -38,10 +38,11 @@ public sealed class Preisliste
     public const int Hoechstanzahl = 60_000;
     public const int Hoechstfassungen = 200_000;
 
-    private Preisliste(Haus haus, long ts, SortedDictionary<int, Eintrag> gegenstaende)
+    private Preisliste(Haus haus, long ts, DateTimeOffset? gelesen, SortedDictionary<int, Eintrag> gegenstaende)
     {
         Haus = haus;
         Ts = ts;
+        Gelesen = gelesen;
         Gegenstaende = gegenstaende;
     }
 
@@ -49,6 +50,9 @@ public sealed class Preisliste
 
     /// <summary>Unixzeit, zu der Blizzard die Liste veröffentlicht hat.</summary>
     public long Ts { get; }
+
+    /// <summary>Wann der Anbieter sie bei Blizzard gelesen hat, nach seiner Uhr; null, wenn die Antwort es nicht sagt.</summary>
+    public DateTimeOffset? Gelesen { get; }
 
     public IReadOnlyDictionary<int, Eintrag> Gegenstaende { get; }
 
@@ -76,6 +80,10 @@ public sealed class Preisliste
         Gleich(wurzel, "faction", haus.Fraktion);
         if (!wurzel.TryGetProperty("ts", out var t) || !Ganzzahl(t, 1, jetzt.ToUnixTimeSeconds() + 86400, out var ts))
             throw new PreislisteUngueltigException("Zeitstempel fehlt oder liegt in der Zukunft.");
+        // Dieses Feld beschreibt der Anbieter bei der Preisliste nicht. Fehlt es oder taugt es nicht, geht es ohne.
+        DateTimeOffset? gelesen = wurzel.TryGetProperty("scanned", out var s) && Ganzzahl(s, ts, ts + 86400, out var sekunden)
+            ? DateTimeOffset.FromUnixTimeSeconds(sekunden)
+            : null;
 
         if (!wurzel.TryGetProperty("fields", out var felder) || felder.ValueKind != JsonValueKind.Array)
             throw new PreislisteUngueltigException("Spaltennamen fehlen.");
@@ -105,7 +113,7 @@ public sealed class Preisliste
         }
         if (liste.Count < mindestens || liste.Count > Hoechstanzahl || liste.Values.Sum(e => e.Fassungen.Count) > Hoechstfassungen)
             throw new PreislisteUngueltigException($"{liste.Count.ToString(CultureInfo.InvariantCulture)} Gegenstände können nicht stimmen.");
-        return new Preisliste(haus, ts, liste);
+        return new Preisliste(haus, ts, gelesen, liste);
     }
 
     private static void Gleich(JsonElement wurzel, string name, string erwartet)
@@ -152,8 +160,11 @@ public sealed class Preisliste
         return true;
     }
 
-    /// <summary>Der Inhalt von Daten.lua (LF). Nur Zahlen und Werte aus der festen Liste in <see cref="Haus"/>.</summary>
-    public string AlsLua()
+    /// <summary>
+    /// Der Inhalt von Daten.lua (LF). Nur Zahlen und Werte aus der festen Liste in <see cref="Haus"/>. <paramref name="naechste"/>
+    /// steht als due darin: Ab dann liegt eine neuere Liste bereit, und der SoftGuider kann auf /reload hinweisen.
+    /// </summary>
+    public string AlsLua(DateTimeOffset? naechste = null)
     {
         var k = CultureInfo.InvariantCulture;
         var s = new StringBuilder();
@@ -165,6 +176,7 @@ public sealed class Preisliste
         s.Append(k, $"\tfaction = \"{Haus.Fraktion}\",\n");
         s.Append(k, $"\tts = {Ts},\n");
         s.Append(k, $"\tn = {Gegenstaende.Count},\n");
+        if (naechste is { } ab) s.Append(k, $"\tdue = {ab.ToUnixTimeSeconds()},\n");
         s.Append("\tdata = [[\n");
         foreach (var (id, eintrag) in Gegenstaende)
         {

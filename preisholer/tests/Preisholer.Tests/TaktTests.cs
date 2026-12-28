@@ -11,6 +11,8 @@ internal static class TaktTests
 
     static bool Erlaubt(Anfrage? letzte, DateTimeOffset jetzt) => Takt.NaechsteAb(letzte, jetzt) is null;
 
+    static TimeSpan M(double minuten) => TimeSpan.FromMinutes(minuten);
+
     [Test]
     static void Reine_Rechnung()
     {
@@ -29,9 +31,8 @@ internal static class TaktTests
     [Test]
     static void Von_selbst_mit_allen_Grenzen()
     {
-        static TimeSpan M(double minuten) => TimeSpan.FromMinutes(minuten);
-        DateTimeOffset? Ab(TimeSpan? alter, int stunden, double gespielt = 500, DateTimeOffset? sperre = null) =>
-            Takt.VonSelbstAb(sperre, alter, M(gespielt), stunden, T0);
+        DateTimeOffset? Ab(double? bisNeu, int stunden, double gespielt = 500, DateTimeOffset? sperre = null) =>
+            Takt.VonSelbstAb(sperre, bisNeu is { } b ? M(b) : null, M(gespielt), stunden, T0);
 
         Pruefe.Gleich("1, 2, 3, 6, 0", string.Join(", ", Takt.Stufen.Select(s => s.Stunden)), "Reihenfolge");
         foreach (var (stunden, _) in Takt.Stufen) Pruefe.Gleich(stunden, Takt.Pruefen(stunden), "bekannt");
@@ -41,19 +42,20 @@ internal static class TaktTests
         {
             Pruefe.Gleich(T0, Ab(null, stunden), "ohne Liste sofort");
             Pruefe.Gleich(T0.AddMinutes(7), Ab(null, stunden, sperre: T0.AddMinutes(7)), "ohne Liste nach der Sperre");
-            Pruefe.Gleich(T0, Ab(M(61), stunden, gespielt: 0), "WoW 61 Minuten nach der Anfrage gestartet");
-            Pruefe.Gleich(T0, Ab(M(91), stunden, gespielt: 30), "Start zählt, nicht jetzt");
+            Pruefe.Gleich(T0, Ab(0, stunden, gespielt: 0), "WoW startet, als es gerade etwas Neues gibt");
+            Pruefe.Gleich(T0, Ab(-30, stunden, gespielt: 30), "Start zählt, nicht jetzt");
         }
-        Pruefe.Gleich(null, Ab(M(60.9), 0, gespielt: 0), "nur beim Start, zu früh gestartet");
-        Pruefe.Gleich(null, Ab(M(400), 0), "nur beim Start");
-        Pruefe.Gleich(T0.AddMinutes(150), Ab(M(30), 3), "3 Stunden ab der Anfrage");
-        Pruefe.Gleich(T0.AddMinutes(1), Ab(M(179), 3), "kurz davor");
-        Pruefe.Gleich(T0, Ab(M(180), 3), "genau");
-        Pruefe.Gleich(T0, Ab(M(200), 3), "nie in der Vergangenheit");
-        Pruefe.Gleich(T0.AddMinutes(330), Ab(M(30), 6), "6 Stunden");
-        Pruefe.Gleich(T0.AddMinutes(90), Ab(M(30), 2), "2 Stunden");
-        Pruefe.Gleich(T0.AddMinutes(31), Ab(M(30), 1, sperre: T0.AddMinutes(31)), "Sperre ist länger als die Stunde");
-        Pruefe.Gleich(T0.AddHours(4), Ab(M(30), 3, sperre: T0.AddHours(4)), "Bremse gilt vor dem Abstand");
+        Pruefe.Gleich(null, Ab(0.1, 0, gespielt: 0), "nur beim Start, zu früh gestartet");
+        Pruefe.Gleich(null, Ab(-29.9, 0, gespielt: 30), "nur beim Start, das Neue kam erst danach");
+        Pruefe.Gleich(T0.AddMinutes(31), Ab(31, 1), "jede Stunde: der nächste Stand");
+        Pruefe.Gleich(T0.AddMinutes(151), Ab(31, 3), "3 Stunden: der dritte");
+        Pruefe.Gleich(T0.AddMinutes(1), Ab(-119, 3), "kurz davor");
+        Pruefe.Gleich(T0, Ab(-120, 3), "genau");
+        Pruefe.Gleich(T0, Ab(-140, 3), "nie in der Vergangenheit");
+        Pruefe.Gleich(T0.AddMinutes(331), Ab(31, 6), "6 Stunden");
+        Pruefe.Gleich(T0.AddMinutes(91), Ab(31, 2), "2 Stunden");
+        Pruefe.Gleich(T0.AddMinutes(40), Ab(31, 1, sperre: T0.AddMinutes(40)), "die Sperre dauert länger");
+        Pruefe.Gleich(T0.AddHours(4), Ab(31, 3, sperre: T0.AddHours(4)), "Bremse gilt vor dem Abstand");
     }
 
     static Aufbau Gestellt(int stunden)
@@ -72,6 +74,12 @@ internal static class TaktTests
         return a;
     }
 
+    /// <summary>Was als due in der Preisdatei steht: Danach richtet sich der Hinweis im Spiel.</summary>
+    static DateTimeOffset? Termin(Aufbau a) =>
+        File.ReadLines(Helfer.Daten(a.Forever)).FirstOrDefault(z => z.StartsWith("\tdue = ", StringComparison.Ordinal)) is { } zeile
+            ? DateTimeOffset.FromUnixTimeSeconds(long.Parse(zeile[7..^1], System.Globalization.CultureInfo.InvariantCulture))
+            : null;
+
     [Test]
     static void Drei_Stunden_und_Knopf_von_Hand()
     {
@@ -79,11 +87,12 @@ internal static class TaktTests
         Um(a, 0, 1, "beim Start");
         Um(a, 61, 1, "nach der Sperre nicht von selbst");
         Pruefe.Wahr(a.Anzeige.KnopfAktiv, "Knopf frei");
-        Pruefe.Gleich("Neue Preise sind da. Sie gelten nach /reload oder dem nächsten Einloggen. Nächste Abfrage um 3:00 Uhr.", a.Anzeige.Zustand, "Satz");
+        Pruefe.Gleich("Neue Preise sind da. Sie gelten nach /reload oder dem nächsten Einloggen.\nZuletzt nachgesehen um 0:00 Uhr. Nächstes Mal um 3:01 Uhr.", a.Anzeige.Zustand, "Satz");
+        Pruefe.Gleich(T0.AddMinutes(181), Termin(a), "steht auch in der Preisdatei");
         Um(a, 70, 2, "von Hand", vonHand: true);
-        Um(a, 180, 2, "der Abstand zählt neu");
-        Um(a, 249.9, 2, "kurz vor 3 Stunden");
-        Um(a, 250, 3, "nach 3 Stunden von selbst");
+        Um(a, 181, 2, "der Abstand zählt neu");
+        Um(a, 250.9, 2, "kurz vor dem dritten Stand");
+        Um(a, 251, 3, "der dritte Stand von selbst");
     }
 
     [Test]
@@ -142,7 +151,8 @@ internal static class TaktTests
         Um(a, 0, 1, "beim Start");
         Um(a, 61, 1, "nicht von selbst");
         Um(a, 600, 1, "auch nach Stunden nicht");
-        Pruefe.Gleich("Neue Preise sind da. Sie gelten nach /reload oder dem nächsten Einloggen. Nächste Abfrage beim nächsten Start von WoW.", a.Anzeige.Zustand, "Satz");
+        Pruefe.Gleich("Neue Preise sind da. Sie gelten nach /reload oder dem nächsten Einloggen.\nZuletzt nachgesehen um 0:00 Uhr. Nächstes Mal beim Start von WoW.", a.Anzeige.Zustand, "Satz");
+        Pruefe.Gleich(null, Termin(a), "kein Termin in der Preisdatei");
         a.WowAus();
         a.Takt();
         a.WowAn();
@@ -176,6 +186,130 @@ internal static class TaktTests
         }
     }
 
+    /// <summary>
+    /// Die Quelle, wie sie am 28.12.2026 gemessen wurde: ein Stand zur vollen Stunde, vom Anbieter 15:09 Minuten danach gelesen und
+    /// <paramref name="verzug"/> Minuten später abrufbar. Liefert, was er zu dieser Zeit herausgibt und wann er es gelesen hat.
+    /// </summary>
+    static (DateTimeOffset Stand, DateTimeOffset Gelesen) Quelle(DateTimeOffset zeit, double verzug)
+    {
+        var z = zeit - Gelesen - M(verzug);
+        var stand = z.AddTicks(-(z.Ticks % TimeSpan.TicksPerHour));
+        return (stand, stand + Gelesen);
+    }
+
+    static readonly TimeSpan Gelesen = new(0, 15, 9);
+
+    /// <summary>So viele Minuten Spiel mit "jede Stunde", ein Takt je Minute. Liefert die Zeiten der Anfragen.</summary>
+    static List<DateTimeOffset> Spielen(int start, int minuten, Func<DateTimeOffset, (DateTimeOffset Stand, DateTimeOffset Gelesen)> quelle,
+        Action<int, DateTimeOffset>? jeMinute = null)
+    {
+        var a = new Aufbau().MitAddon();
+        a.Zeit = T0.AddMinutes(start);
+        a.WowAn();
+        var anfragen = new List<DateTimeOffset>();
+        a.Server.Antwort = () =>
+        {
+            anfragen.Add(a.Zeit);
+            var (stand, gelesen) = quelle(a.Zeit);
+            return FalscherServer.Gut(Helfer.Antwort(ts: stand.ToUnixTimeSeconds(), gelesen: gelesen.ToUnixTimeSeconds()), a.Zeit);
+        };
+        for (var m = 0; m < minuten; m++)
+        {
+            a.Zeit = T0.AddMinutes(start + m);
+            a.Takt();
+            jeMinute?.Invoke(m, DateTimeOffset.FromUnixTimeSeconds(a.Dienst.Einstellungen.Liste!.Ts));
+        }
+        return anfragen;
+    }
+
+    /// <summary>
+    /// Bis 1.1.0 wartete der Preisholer starr 61 Minuten. Traf er dabei immer kurz vor dem neuen Stand ein, zeigte er trotz "jede Stunde"
+    /// Preise, die bis zu 140 Minuten alt waren.
+    /// </summary>
+    [Test]
+    static void Jede_Stunde_kommt_jeder_neue_Stand()
+    {
+        foreach (var verzug in new[] { 0, 4, 9 })
+            for (var start = 0; start < 60; start += 5)
+            {
+                var wo = $"Start um :{start:00}, abrufbar {verzug} Minuten nach dem Lesen";
+                var staende = new HashSet<DateTimeOffset>();
+                var anfragen = Spielen(start, 200, zeit => Quelle(zeit, verzug), (m, gezeigt) =>
+                {
+                    staende.Add(gezeigt);
+                    var zeit = T0.AddMinutes(start + m);
+                    // Seit wann gibt es schon etwas Neueres als das, was im Fenster steht?
+                    var rueckstand = zeit - (gezeigt.AddHours(1) + Gelesen + M(verzug));
+                    Pruefe.Wahr(rueckstand <= M(m < 60 ? 15 : 11), $"{wo}: um {zeit:HH:mm} {rueckstand.TotalMinutes:0} Minuten hinterher");
+                });
+                Pruefe.Gleich(staende.Count, anfragen.Count, wo + ": jede Anfrage bringt etwas Neues");
+                Pruefe.Wahr(anfragen.Zip(anfragen.Skip(1)).All(p => p.Second - p.First >= M(15)), wo + ": Abstand der Anfragen");
+            }
+    }
+
+    static string Zeiten(List<DateTimeOffset> anfragen) => string.Join(' ', anfragen.Select(z => z.ToString("H:mm", System.Globalization.CultureInfo.InvariantCulture)));
+
+    [Test]
+    static void Kommt_der_naechste_Stand_spaeter_folgt_ein_zweiter_Blick()
+    {
+        // Den Stand von 2:00 liest der Anbieter erst um 2:26 und gibt ihn um 2:30 heraus.
+        var spaet = Spielen(30, 300, zeit => zeit >= T0.AddMinutes(135) && zeit < T0.AddMinutes(150) ? Quelle(T0.AddMinutes(90), 4)
+            : zeit >= T0.AddMinutes(150) && zeit < T0.AddMinutes(195) ? (T0.AddHours(2), T0.AddMinutes(146)) : Quelle(zeit, 4));
+        Pruefe.Gleich("0:30 1:26 2:26 2:41 3:36 4:26 5:26", Zeiten(spaet), "eine Viertelstunde später noch einmal, dann wieder wie sonst");
+
+        // Bleibt er ganz aus, wird nicht immer wieder nachgefragt.
+        var aus = Spielen(30, 300, zeit => Quelle(zeit < T0.AddMinutes(90) ? zeit : T0.AddMinutes(90), 4));
+        Pruefe.Gleich("0:30 1:26 2:26 2:41 3:42 4:43", Zeiten(aus), "nur ein zweiter Blick");
+    }
+
+    [Test]
+    static void Nach_einer_Liste_gesperrt_bis_zum_naechsten_Stand()
+    {
+        var a = Takt.Beginn(T0);
+        // Minuten Sperre, wenn der Anbieter die Liste vor so vielen Minuten gelesen hat; der nächste Stand kommt 70 Minuten nach dem Lesen.
+        double Sperre(double? gelesenVor, double falscheUhr = 0) =>
+            (Takt.Gut(a, gelesenVor is { } m ? T0 + M(falscheUhr - m) : null, T0 + M(falscheUhr)).Wieder - T0).TotalMinutes;
+        Pruefe.Gleich(25.0, Sperre(45), "der nächste Stand");
+        Pruefe.Gleich(25.0, Sperre(45, falscheUhr: 600), "eine falsche Uhr am PC ändert nichts");
+        Pruefe.Gleich(70.0, Sperre(0), "eben erst gelesen");
+        Pruefe.Gleich(15.0, Sperre(55), "genau eine Viertelstunde");
+        Pruefe.Gleich(15.0, Sperre(69), "er kommt gleich, trotzdem eine Viertelstunde");
+        Pruefe.Gleich(15.0, Sperre(84.9), "ein paar Minuten überfällig: zweiter Blick");
+        Pruefe.Gleich(61.0, Sperre(85), "länger überfällig");
+        Pruefe.Gleich(61.0, Sperre(-0.1), "gelesen in der Zukunft");
+        Pruefe.Gleich(61.0, Sperre(null), "ohne Angabe");
+    }
+
+    [Test]
+    static void Falsche_Uhr_am_PC_aendert_den_Abstand_nicht()
+    {
+        foreach (var falsch in new[] { -10, 0, 10 })
+        {
+            var a = new Aufbau().MitAddon().WowAn();
+            // So spät ist es beim Anbieter, wenn der PC 0:00 Uhr zeigt.
+            var dort = T0.AddHours(falsch);
+            var stand = dort.AddHours(-1);
+            a.Server.Antwort = () => FalscherServer.Gut(Helfer.Antwort(ts: stand.ToUnixTimeSeconds(), gelesen: (stand + Gelesen).ToUnixTimeSeconds()), dort);
+            a.Takt();
+            Pruefe.Gleich(T0 + Gelesen + M(10), a.Dienst.Lage.VonSelbstAb, $"der PC geht {falsch} Stunden falsch");
+        }
+    }
+
+    [Test]
+    static void Von_1_1_0_auf_diese_Fassung_kommt_gleich_der_neue_Stand()
+    {
+        var a = new Aufbau().MitAddon();
+        a.Server.Antwort = () => FalscherServer.Gut(Helfer.Antwort(ts: Helfer.Ts + 3600));
+        File.WriteAllText(a.Einstellungspfad,
+            EinstellungenTests.Von110(Helfer.Ts, "2026-12-28T00:16:20+00:00", "2026-12-28T00:16:20+00:00", "2026-12-28T01:17:20+00:00"));
+        a.WowAn();
+        a.Neustarten();
+        Um(a, 31, 0, "eine Viertelstunde Abstand bleibt");
+        Pruefe.Gleich("WoW läuft.\nZuletzt nachgesehen um 0:16 Uhr. Nächstes Mal um 0:32 Uhr.", a.Anzeige.Zustand, "Satz");
+        Um(a, 31.5, 1, "nicht erst um 1:17");
+        Pruefe.Gleich("Preise von heute, 00:00", a.Anzeige.Ueberschrift, "der neue Stand");
+    }
+
     [Test]
     static void Neustart_des_Programms_behaelt_den_Abstand()
     {
@@ -183,8 +317,8 @@ internal static class TaktTests
         Um(a, 0, 1, "beim Start");
         a.Neustarten();
         Pruefe.Gleich(3, a.Dienst.Einstellungen.Stunden, "Stufe gespeichert");
-        Um(a, 179, 1, "vor 3 Stunden");
-        Um(a, 180, 2, "nach 3 Stunden");
+        Um(a, 180.9, 1, "vor dem dritten Stand");
+        Um(a, 181, 2, "der dritte Stand");
     }
 
     [Test]
@@ -241,8 +375,8 @@ internal static class TaktTests
         }
         Um(a, 100, 2, "nachgeschrieben");
         Pruefe.Gleich(T0.AddMinutes(61), a.Dienst.Einstellungen.Liste!.Geholt, "Zeitpunkt der Anfrage, nicht des Schreibens");
-        Um(a, 240, 2, "vor 3 Stunden ab der Anfrage");
-        Um(a, 241, 3, "3 Stunden ab der Anfrage");
+        Um(a, 241.9, 2, "gezählt ab der Anfrage");
+        Um(a, 242, 3, "der dritte Stand nach der Anfrage");
     }
 
     [Test]
@@ -268,7 +402,7 @@ internal static class TaktTests
         a.Takt();
         Pruefe.Gleich(1, a.Server.Anfragen.Count, "erste Liste ohne WoW");
         Pruefe.Wahr(File.Exists(Helfer.Daten(a.Forever)) && File.Exists(Helfer.Toc(a.Forever)), "Addon liegt da");
-        Pruefe.Gleich("WoW ist zu. Sobald es startet, hole ich frische Preise.", a.Anzeige.Zustand, "kein Neustart nötig");
+        Pruefe.Gleich("WoW ist zu. Sobald es startet, sehe ich nach neuen Preisen.", a.Anzeige.Zustand, "kein Neustart nötig");
         a.Zeit = T0.AddHours(5);
         a.Takt();
         Pruefe.Gleich(1, a.Server.Anfragen.Count, "danach nur mit WoW");
@@ -566,13 +700,69 @@ internal static class TaktTests
         Pruefe.Gleich("Fertig. Starte WoW einmal ganz neu, dann stehen die Preise im SoftGuider.", a.Anzeige.Zustand, "auch nach Neustart des Programms");
         a.WowAus();
         a.Takt();
-        Pruefe.Gleich("WoW ist zu. Sobald es startet, hole ich frische Preise.", a.Anzeige.Zustand, "zu");
+        Pruefe.Gleich("WoW ist zu. Sobald es startet, sehe ich nach neuen Preisen.", a.Anzeige.Zustand, "zu");
         a.Zeit = T0.AddMinutes(10);
         a.WowAn().Takt();
-        Pruefe.Gleich("WoW läuft. Nächste Abfrage um 1:01 Uhr.", a.Anzeige.Zustand, "neu gestartet");
+        Pruefe.Gleich("WoW läuft.\nZuletzt nachgesehen um 0:00 Uhr. Nächstes Mal um 1:01 Uhr.", a.Anzeige.Zustand, "neu gestartet");
+        a.Zeit = T0.AddMinutes(61);
+        a.Server.Antwort = () => FalscherServer.Gut(Helfer.Antwort(ts: Helfer.Ts + 3600));
+        a.Takt();
+        Pruefe.Gleich("Neue Preise sind da. Sie gelten nach /reload oder dem nächsten Einloggen.\nZuletzt nachgesehen um 1:01 Uhr. Nächstes Mal um 2:02 Uhr.", a.Anzeige.Zustand, "reload");
+    }
+
+    [Test]
+    static void Nach_reload_sind_die_Preise_nicht_mehr_neu()
+    {
+        var a = new Aufbau().MitAddon().WowAn();
+        Helfer.Spielstand(a.Forever, "EINS", "", T0.AddHours(-1).UtcDateTime);
+        a.Takt();
+        a.Zeit = T0.AddMinutes(10);
+        a.Takt();
+        Pruefe.Wahr(a.Dienst.Lage.NeuePreise, "geholt, WoW hat noch nicht neu geladen");
+        // Beim /reload speichert WoW, dann liest es alle Addons neu.
+        Helfer.Spielstand(a.Forever, "EINS", "", T0.AddMinutes(10).UtcDateTime);
+        a.Takt();
+        Pruefe.Wahr(!a.Dienst.Lage.NeuePreise, "nach /reload");
+        Pruefe.Gleich("WoW läuft.\nZuletzt nachgesehen um 0:00 Uhr. Nächstes Mal um 1:01 Uhr.", a.Anzeige.Zustand, "Satz");
+
         a.Zeit = T0.AddMinutes(61);
         a.Takt();
-        Pruefe.Gleich("Neue Preise sind da. Sie gelten nach /reload oder dem nächsten Einloggen. Nächste Abfrage um 2:02 Uhr.", a.Anzeige.Zustand, "reload");
+        Pruefe.Gleich("WoW läuft.\nUm 1:01 Uhr gab es noch nichts Neues. Nächstes Mal um 2:02 Uhr.", a.Anzeige.Zustand, "derselbe Stand noch einmal");
+        a.Zeit = T0.AddMinutes(122);
+        a.Server.Antwort = () => FalscherServer.Gut(Helfer.Antwort(a.Dienst.Haus, ts: Helfer.Ts + 3600));
+        a.Takt();
+        Pruefe.Wahr(a.Dienst.Lage is { NeuePreise: true, NichtsNeues: false }, "ein neuer Stand");
+        a.Takt();
+        Pruefe.Wahr(a.Dienst.Lage.NeuePreise, "bleibt bis zum nächsten /reload");
+
+        // Derselbe Zeitpunkt in einem anderen Haus sind trotzdem neue Preise.
+        Helfer.Spielstand(a.Forever, "EINS", "", T0.AddMinutes(122).UtcDateTime);
+        a.Dienst.Waehlen(new HausWahl(Fraktion: "horde"));
+        a.Takt();
+        Pruefe.Wahr(a.Dienst.Lage is { NeuePreise: true, NichtsNeues: false }, "anderes Haus");
+    }
+
+    [Test]
+    static void Nichts_Neues_gilt_nur_fuer_dieses_Haus()
+    {
+        var a = new Aufbau().MitAddon().WowAn();
+        a.Takt();
+        a.Zeit = T0.AddMinutes(61);
+        a.Takt();
+        Pruefe.Wahr(a.Dienst.Lage.NichtsNeues, "derselbe Stand noch einmal");
+        a.Dienst.Waehlen(new HausWahl(Fraktion: "horde"));
+        Pruefe.Wahr(!a.Dienst.Lage.NichtsNeues, "nach dem Wechsel");
+    }
+
+    [Test]
+    static void Vor_WoW_geholte_Preise_liest_es_beim_Einloggen()
+    {
+        var a = new Aufbau();
+        a.Takt();
+        Pruefe.Gleich(1, a.Server.Anfragen.Count, "das erste Mal auch ohne WoW");
+        a.Zeit = T0.AddMinutes(1);
+        a.WowAn().Takt();
+        Pruefe.Wahr(!a.Dienst.Lage.NeuePreise, "kein /reload nötig");
     }
 
     [Test]

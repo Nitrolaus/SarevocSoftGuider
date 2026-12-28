@@ -16,11 +16,12 @@ internal static class Helfer
     /// Spalten absichtlich vertauscht; <paramref name="zusatz"/> sind weitere Zeilen [name, minp, id, bkey].
     /// <paramref name="spalten"/> hängt Spaltennamen an; nur die Zusatzzeilen bringen dafür Werte mit.
     /// </summary>
-    public static byte[] Antwort(Haus? haus = null, long? ts = null, int anzahl = 500, string[]? spalten = null, params string[] zusatz)
+    public static byte[] Antwort(Haus? haus = null, long? ts = null, int anzahl = 500, string[]? spalten = null, long? gelesen = null, params string[] zusatz)
     {
         haus ??= Haus.Vorgabe;
         var zeilen = Enumerable.Range(1000, anzahl).Select(i => $"[\"x\",{i},{i},\"\"]").Concat(zusatz);
         var text = $"{{\"region\":\"{haus.Region}\",\"set\":\"{haus.Satz}\",\"faction\":\"{haus.Fraktion}\",\"ts\":{ts ?? Ts}," +
+                   (gelesen is { } g ? $"\"scanned\":{g}," : "") +
                    "\"fields\":[\"name\",\"minp\",\"id\",\"bkey\"" + string.Concat((spalten ?? []).Select(s => $",\"{s}\"")) +
                    "],\"rows\":[" + string.Join(',', zeilen) + "]}";
         return Encoding.UTF8.GetBytes(text);
@@ -74,7 +75,12 @@ internal sealed class FalscherServer : HttpMessageHandler
     public List<string> Kopfzeilen { get; } = [];
     public Func<HttpResponseMessage> Antwort { get; set; } = () => Gut(Helfer.Antwort());
 
-    public static HttpResponseMessage Gut(byte[] inhalt) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(inhalt) };
+    public static HttpResponseMessage Gut(byte[] inhalt, DateTimeOffset? serverzeit = null)
+    {
+        var antwort = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(inhalt) };
+        antwort.Headers.Date = serverzeit;
+        return antwort;
+    }
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {

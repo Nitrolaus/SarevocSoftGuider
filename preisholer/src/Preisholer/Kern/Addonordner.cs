@@ -49,7 +49,8 @@ public static partial class Addonordner
         "## Dependencies: SarevocSoftGuider",
         "Daten.lua") + "\n";
 
-    public static Schreibergebnis Schreiben(string foreverOrdner, Preisliste liste, Action<TimeSpan>? warten = null)
+    /// <param name="naechste">Wann die nächste Liste geplant ist; null, wenn beim Spielen keine mehr kommt.</param>
+    public static Schreibergebnis Schreiben(string foreverOrdner, Preisliste liste, DateTimeOffset? naechste = null, Action<TimeSpan>? warten = null)
     {
         ArgumentNullException.ThrowIfNull(foreverOrdner);
         ArgumentNullException.ThrowIfNull(liste);
@@ -63,7 +64,7 @@ public static partial class Addonordner
             var neu = !File.Exists(toc);
             var inhalt = Kopf(Interface(File.ReadAllText(quelle)));
             Directory.CreateDirectory(ordner);
-            if (!Ersetzen(Daten(foreverOrdner), liste.AlsLua(), warten)) return Schreibergebnis.Fehlgeschlagen;
+            if (!Ersetzen(Daten(foreverOrdner), liste.AlsLua(naechste), warten)) return Schreibergebnis.Fehlgeschlagen;
             if ((neu || File.ReadAllText(toc) != inhalt) && !Ersetzen(toc, inhalt, warten)) return Schreibergebnis.Fehlgeschlagen;
             return neu ? Schreibergebnis.NeuAngelegt : Schreibergebnis.Geschrieben;
         }

@@ -19,6 +19,9 @@ SO GEHT ES
    "Weitere Informationen", dann "Trotzdem ausführen".
 5. Sobald er die Preise geholt hat, WoW starten.
 
+Beim Spielen holt er jede Stunde neue Preise. WoW liest sie erst, wenn du /reload in den Chat
+schreibst oder dich neu einloggst. Liegen neuere bereit, steht das unten im Tooltip.
+
 Starte die exe nicht aus der geöffneten ZIP heraus, Windows findet sie dort später nicht wieder.
 Schaltest du im Preisholer "Mit Windows starten" ein, musst du nicht mehr an ihn denken.
 

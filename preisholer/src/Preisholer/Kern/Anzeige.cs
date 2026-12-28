@@ -8,6 +8,8 @@ public enum Ampel { Gruen, Gelb, Rot }
 public enum Stoerung { Keine, KeinNetz, Server, Schreiben }
 
 /// <summary>Alles, woraus die Sätze im Fenster entstehen.</summary>
+/// <param name="Zuletzt">Wann für dieses Haus zuletzt gefragt wurde.</param>
+/// <param name="NichtsNeues">Dabei kam derselbe Stand wie beim Mal davor.</param>
 public sealed record Lage(
     bool OrdnerDa,
     bool WowLaeuft,
@@ -18,7 +20,9 @@ public sealed record Lage(
     DateTimeOffset? NaechsteAb,
     DateTimeOffset? VonSelbstAb,
     Listenstand? Liste,
-    Haus Haus);
+    Haus Haus,
+    DateTimeOffset? Zuletzt = null,
+    bool NichtsNeues = false);
 
 /// <summary>Die fertigen Texte des Fensters.</summary>
 public sealed record Anzeige(string Ueberschrift, string Unterzeile, string Zustand, Ampel Punkt, bool KnopfAktiv, string Knopfhinweis)
@@ -47,6 +51,17 @@ public sealed record Anzeige(string Ueberschrift, string Unterzeile, string Zust
         return TimeZoneInfo.ConvertTime(zeit, zone).ToString("H:mm", CultureInfo.InvariantCulture) + " Uhr";
     }
 
+    /// <summary>Vergangener Zeitpunkt im Satz: "um 20:50 Uhr", "gestern um 23:50 Uhr", "am 21.12.".</summary>
+    public static string Vergangen(DateTimeOffset zeit, DateTimeOffset jetzt, TimeZoneInfo zone)
+    {
+        var k = CultureInfo.InvariantCulture;
+        var z = TimeZoneInfo.ConvertTime(zeit, zone);
+        var heute = TimeZoneInfo.ConvertTime(jetzt, zone).Date;
+        var uhr = "um " + z.ToString("H:mm", k) + " Uhr";
+        if (z.Date == heute) return uhr;
+        return z.Date == heute.AddDays(-1) ? "gestern " + uhr : "am " + z.ToString("dd.MM.", k);
+    }
+
     /// <summary>Tausenderpunkte unabhängig von der Sprache von Windows.</summary>
     public static string Zahl(int zahl) => zahl.ToString("#,##0", CultureInfo.InvariantCulture).Replace(',', '.');
 
@@ -56,14 +71,15 @@ public sealed record Anzeige(string Ueberschrift, string Unterzeile, string Zust
         var unterzeile = lage.Liste is { } l
             ? $"{Zahl(l.Anzahl)} Gegenstände - {l.Haus.Text}"
             : lage.Haus.Text;
-        var (satz, punkt) = Zustandssatz(lage, Uhr(lage.VonSelbstAb ?? jetzt, zone));
+        var (satz, punkt) = Zustandssatz(lage, jetzt, zone);
         var aktiv = lage.OrdnerDa && !lage.Holt && lage.NaechsteAb is null;
         var hinweis = lage.OrdnerDa && !lage.Holt && lage.NaechsteAb is not null ? "wieder ab " + Uhr(lage.NaechsteAb.Value, zone) : "";
         return new Anzeige(Datum(lage.Liste, jetzt, zone), unterzeile, satz, punkt, aktiv, hinweis);
     }
 
-    private static (string, Ampel) Zustandssatz(Lage lage, string naechste)
+    private static (string, Ampel) Zustandssatz(Lage lage, DateTimeOffset jetzt, TimeZoneInfo zone)
     {
+        var naechste = Uhr(lage.VonSelbstAb ?? jetzt, zone);
         if (lage.Holt) return ("Hole Preise ...", Ampel.Gelb);
         if (!lage.OrdnerDa) return ("Der SoftGuider ist nicht zu finden. Wähle unter Erweitert deinen WoW-Ordner.", Ampel.Rot);
         if (lage.Stoerung == Stoerung.Schreiben)
@@ -73,11 +89,19 @@ public sealed record Anzeige(string Ueberschrift, string Unterzeile, string Zust
         if (lage.Stoerung == Stoerung.KeinNetz && aktuell) return ($"Kein Netz. Nächster Versuch um {naechste}.", Ampel.Rot);
         if (lage.Stoerung == Stoerung.Server && aktuell)
             return ($"Umbral Market antwortet gerade nicht. Nächster Versuch um {naechste}.", Ampel.Gelb);
-        if (!lage.WowLaeuft) return ("WoW ist zu. Sobald es startet, hole ich frische Preise.", Ampel.Gelb);
+        if (!lage.WowLaeuft) return ("WoW ist zu. Sobald es startet, sehe ich nach neuen Preisen.", Ampel.Gelb);
         if (lage.NeustartAussteht) return ("Fertig. Starte WoW einmal ganz neu, dann stehen die Preise im SoftGuider.", Ampel.Gruen);
-        var abfrage = lage.VonSelbstAb is null ? "Nächste Abfrage beim nächsten Start von WoW." : $"Nächste Abfrage um {naechste}.";
-        if (lage.NeuePreise)
-            return ($"Neue Preise sind da. Sie gelten nach /reload oder dem nächsten Einloggen. {abfrage}", Ampel.Gruen);
-        return ($"WoW läuft. {abfrage}", Ampel.Gruen);
+        var erstens = lage.NeuePreise ? "Neue Preise sind da. Sie gelten nach /reload oder dem nächsten Einloggen." : "WoW läuft.";
+        return (erstens + "\n" + Nachsehsatz(lage, jetzt, zone), Ampel.Gruen);
+    }
+
+    /// <summary>Wann zuletzt nachgesehen wurde und wann wieder. Die Überschrift nennt ja nur den Stand der Preise, und der ist immer älter.</summary>
+    private static string Nachsehsatz(Lage lage, DateTimeOffset jetzt, TimeZoneInfo zone)
+    {
+        var wieder = lage.VonSelbstAb is { } ab ? "um " + Uhr(ab, zone) : "beim Start von WoW";
+        if (lage.Zuletzt is not { } zuletzt || zuletzt > jetzt) return $"Nachgesehen wird {wieder}.";
+        var wann = Vergangen(zuletzt, jetzt, zone);
+        return (lage.NichtsNeues && !lage.NeuePreise ? $"{char.ToUpperInvariant(wann[0])}{wann[1..]} gab es noch nichts Neues." : $"Zuletzt nachgesehen {wann}.")
+            + $" Nächstes Mal {wieder}.";
     }
 }

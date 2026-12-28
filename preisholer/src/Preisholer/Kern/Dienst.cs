@@ -20,14 +20,16 @@ public sealed class Dienst
     private bool _holt;
     private bool _wowLaeuft;
     private bool _neuePreise;
+    private bool _nichtsNeues;
+    private DateTime? _gespeichert;
     private DateTimeOffset? _wowStart;
     private DateTimeOffset? _wowSeit;
-    private TimeSpan? _listeSeit;
+    private TimeSpan? _naechsterNach;
     private Stoerung _stoerung;
     private Abholung? _ungeschrieben;
 
-    /// <summary>Eine geholte Liste mit dem Beginn ihrer Anfrage nach Uhr und Laufzeit.</summary>
-    private sealed record Abholung(Preisliste Liste, DateTimeOffset Zeit, TimeSpan Beginn);
+    /// <summary>Eine geholte Liste mit ihrer Anfrage und deren Beginn nach der Laufzeit.</summary>
+    private sealed record Abholung(Preisliste Liste, Anfrage Anfrage, TimeSpan Beginn);
 
     /// <param name="laufzeit">Seit dem Start des Rechners vergangene Zeit, Ruhezustand eingerechnet.</param>
     public Dienst(string einstellungspfad, IRechner rechner, Abruf abruf, Func<DateTimeOffset> uhr,
@@ -66,7 +68,9 @@ public sealed class Dienst
         NaechsteAb(Haus),
         VonSelbstAb(Haus),
         Einstellungen.Liste,
-        Haus);
+        Haus,
+        Einstellungen.Anfragen.GetValueOrDefault(Haus.Schluessel)?.Zeit,
+        _nichtsNeues);
 
     public void Waehlen(HausWahl wahl)
     {
@@ -75,6 +79,7 @@ public sealed class Dienst
         Einstellungen.Satz = Haus.Pruefen(Haus.Saetze, wahl.Satz);
         Einstellungen.Fraktion = Haus.Pruefen(Haus.Fraktionen, wahl.Fraktion);
         _stoerung = Stoerung.Keine;
+        _nichtsNeues = false;
         Speichern();
         Geaendert?.Invoke();
     }
@@ -152,16 +157,19 @@ public sealed class Dienst
         // Nach einem Fehlversuch geht es weiter, sobald die Sperre um ist, egal was eingestellt ist.
         if (_stoerung is Stoerung.KeinNetz or Stoerung.Server) return sperre ?? jetzt;
         var gespielt = _wowSeit is { } seit && jetzt > seit ? jetzt - seit : TimeSpan.Zero;
-        return Takt.VonSelbstAb(sperre, Alter(haus, jetzt), gespielt, Einstellungen.Stunden, jetzt);
+        return Takt.VonSelbstAb(sperre, BisNeu(haus, jetzt), gespielt, Einstellungen.Stunden, jetzt);
     }
 
-    /// <summary>Alter der geschriebenen Liste dieses Hauses; null, wenn es keine gibt oder der Zeitpunkt nicht taugt.</summary>
-    private TimeSpan? Alter(Haus haus, DateTimeOffset jetzt)
+    /// <summary>
+    /// Wie lange noch, bis es zur geschriebenen Liste dieses Hauses den nächsten Stand gibt; negativ: so lange schon. Null, wenn es
+    /// keine gibt oder der Zeitpunkt nicht taugt.
+    /// </summary>
+    private TimeSpan? BisNeu(Haus haus, DateTimeOffset jetzt)
     {
         if (Einstellungen.Liste is not { } l || l.Haus != haus) return null;
         // In diesem Lauf geschrieben: Die Laufzeit misst, eine umgestellte Uhr ändert nichts.
-        if (_listeSeit is { } seit) return _laufzeit() - seit;
-        return l.Geholt is { } geholt && jetzt >= geholt ? jetzt - geholt : null;
+        if (_naechsterNach is { } nach) return nach - _laufzeit();
+        return l.Geholt is { } geholt && jetzt >= geholt ? l.NaechsterAb - jetzt : null;
     }
 
     private void Vermerken(Haus haus, Anfrage anfrage, TimeSpan beginn)
@@ -197,6 +205,8 @@ public sealed class Dienst
         if (Ordner is null) return;
         Erkannt = Spielstand.Lesen(Ordner).Auf(Haus.Vorgabe);
         Einstellungen.Liste ??= Addonordner.Stand(Ordner);
+        // Seit dem Schreiben hat WoW gespeichert, also neu geladen oder ausgeloggt: Damit sind die neuen Preise im Spiel.
+        if (_neuePreise && Spielstand.Gespeichert(Ordner) != _gespeichert) _neuePreise = false;
         if (Einstellungen.WowOrdner == Ordner) return;
         Einstellungen.WowOrdner = Ordner;
         Speichern();
@@ -229,7 +239,9 @@ public sealed class Dienst
             });
             if (liste is not null)
             {
-                await SchreibenAsync(ordner, new Abholung(liste, jetzt, beginn));
+                begonnen = Takt.Gut(begonnen, liste.Gelesen, ergebnis.Serverzeit ?? jetzt);
+                Vermerken(haus, begonnen, beginn);
+                await SchreibenAsync(ordner, new Abholung(liste, begonnen, beginn));
                 return;
             }
             if (ergebnis.Art == Abrufart.KeinNetz)
@@ -251,17 +263,23 @@ public sealed class Dienst
 
     private async Task SchreibenAsync(string ordner, Abholung abholung)
     {
-        var liste = abholung.Liste;
-        var ergebnis = await Task.Run(() => Addonordner.Schreiben(ordner, liste, _warten));
+        var (liste, anfrage, beginn) = abholung;
+        var naechste = Takt.Geplant(anfrage.Wieder, Einstellungen.Stunden);
+        var ergebnis = await Task.Run(() => Addonordner.Schreiben(ordner, liste, naechste, _warten));
         switch (ergebnis)
         {
             case Schreibergebnis.Geschrieben or Schreibergebnis.NeuAngelegt:
                 _ungeschrieben = null;
                 _stoerung = Stoerung.Keine;
-                Einstellungen.Liste = new Listenstand(liste.Ts, liste.Gegenstaende.Count, liste.Haus, abholung.Zeit);
-                _listeSeit = abholung.Beginn;
+                _nichtsNeues = Einstellungen.Liste is { } vorige && vorige.Haus == liste.Haus && vorige.Ts == liste.Ts;
+                Einstellungen.Liste = new Listenstand(liste.Ts, liste.Gegenstaende.Count, liste.Haus, anfrage.Zeit, anfrage.Wieder);
+                _naechsterNach = beginn + (anfrage.Wieder - anfrage.Zeit);
                 if (ergebnis == Schreibergebnis.NeuAngelegt && _wowLaeuft) Einstellungen.NeustartSeit = _uhr();
-                _neuePreise = _wowLaeuft;
+                if (!_nichtsNeues)
+                {
+                    _neuePreise = _wowLaeuft;
+                    _gespeichert = Spielstand.Gespeichert(ordner);
+                }
                 Speichern();
                 break;
             case Schreibergebnis.Fehlgeschlagen:

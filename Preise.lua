@@ -128,6 +128,7 @@ function A.lines(it, now)
 	else
 		put(A.GREY, (many and (many .. "  -  ") or "") .. "Preis " .. A.when(rec.seen, now))
 	end
+	if A.newer(rec.seen, now) then put(A.GREY, "Neuere Preise liegen bereit: /reload") end
 	return out
 end
 
@@ -284,11 +285,12 @@ function A.market(id, vendor, bind)
 	return m
 end
 
--- Stand des Hauses in Worten, fuer die Infozeile des Beutefensters
+-- Stand des Hauses in Worten, fuer die Infozeile der Bestenliste
 function A.state(now)
 	local h = A.store()
-	if h and h.full then return "AH-Preise " .. A.when(h.full, now or time()) end
-	if h and h.last then return "AH-Preise teilweise " .. A.when(h.last, now or time()) end
+	now = now or time()
+	if h and h.full then return "AH-Preise " .. A.when(h.full, now) .. (A.newer(h.full, now) and ", neuere nach /reload" or "") end
+	if h and h.last then return "AH-Preise teilweise " .. A.when(h.last, now) end
 	return "noch keine AH-Preise"
 end
 
@@ -361,6 +363,18 @@ function A.home()
 		faction = type(faction) == "string" and faction:lower() or nil }
 end
 
+-- Hat der Preisholer inzwischen einen neueren Stand als seen? Ins Spiel kommt der erst mit /reload. In der Liste steht, wann er die
+-- naechste holt (due, seit Preisholer 1.2.0); danach folgen sie im selben Abstand, immer in ganzen Stunden, weil Blizzard zur
+-- vollen Stunde veroeffentlicht.
+A.WAIT = 60 -- so lange braucht er hoechstens zum Holen und Schreiben (Sekunden)
+function A.newer(seen, now)
+	local w = A.web
+	local late = w and now - A.WAIT - w.due or -1
+	if late < 0 then return false end
+	local step = math.max(1, math.floor((w.due - w.ts) / 3600)) * 3600
+	return w.ts + step * (1 + math.floor(late / step)) > seen
+end
+
 -- Liste uebernehmen: Zahl der Gegenstaende, oder nil und der Grund ("other": anderes Haus, "old": schon bekannt oder aelter als
 -- das letzte volle Lesen, "bad": unbrauchbar). Zeile: id:Preis oder id:Preis:Bonuskennung=Preis,...
 function A.pull(web)
@@ -406,7 +420,11 @@ function A.load()
 	SarevocSoftGuider_Netzpreise = nil -- der lange Text wird danach nicht mehr gebraucht
 	local n, why = A.pull(web)
 	A.webWhy = why
-	if n or why == "old" then A.sale = A.sales(web.sale) end -- sie stehen nur in der Liste und gelten auch neben eigenen Preisen
+	if n or why == "old" then
+		A.sale = A.sales(web.sale) -- sie stehen nur in der Liste und gelten auch neben eigenen Preisen
+		-- War der Termin beim Einloggen schon vorbei, laeuft der Preisholer gerade nicht: Dann braechte /reload nichts Neues
+		if type(web.due) == "number" and web.due > time() then A.web = { ts = web.ts, due = web.due } end
+	end
 	if n then
 		local msg = "Preise aus dem Netz übernommen: " .. A.dots(n) .. " Gegenstände, Stand " .. A.stand(web.ts, time())
 		C_Timer.After(A.LATE, function() A.tell(msg .. (msg:sub(-1) == "." and "" or ".")) end)
@@ -894,6 +912,7 @@ function A.report()
 	local s = "Auktionshaus: Preise für " .. A.dots(n) .. " Gegenstände, " ..
 		(h.full and ((h.from and "aus dem Netz, Stand " or "zuletzt ganz gelesen ") .. A.stand(h.full, time())) or "bisher nur teilweise gelesen")
 	if s:sub(-1) ~= "." then s = s .. "." end -- ein Datum endet schon mit Punkt
+	if A.newer(h.full or 0, time()) then s = s .. " Neuere Preise liegen bereit, /reload holt sie." end
 	if h.from then s = s .. " " .. A.CREDIT .. "." end
 	if A.webWhy == "other" then s = s .. " Die Liste aus dem Netz gehört zu einem anderen Auktionshaus." end
 	local l = h.log[1]

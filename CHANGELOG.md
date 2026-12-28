@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.41.2 - 2026-12-28
+- Behoben: Trotz "jede Stunde" kamen neue Preise aus dem Netz oft viel zu spät, je nachdem, wann du WoW gestartet hattest. Der Preisholer wartete nach jedem Abruf starr 61 Minuten und verpasste den neuen Stand dabei immer wieder knapp, die Preise wurden so bis zu 140 Minuten alt. Jetzt richtet er sich nach der Quelle: Neue Preise gibt es zu jeder vollen Stunde, gut 20 Minuten später sind sie abrufbar, und kurz danach holt er sie.
+- Neu im Spiel: WoW liest die Preise nur beim Einloggen und bei /reload. Wer lange spielte, sah deshalb stundenlang die vom Anfang, und nichts wies darauf hin. Liegen neuere bereit, steht das jetzt unten im Tooltip ("Neuere Preise liegen bereit: /reload"), in "Beste Beute" neben dem Stand der Preise und bei `/softguider ah`.
+- Preisholer 1.2.0: Das Fenster sagt, wann er zuletzt nachgesehen hat und wann er es wieder tut. Gab es noch nichts Neues, sieht er nach einer Viertelstunde noch einmal nach. "Neue Preise sind da" verschwindet, sobald du /reload gemacht hast.
+- Technik: `Takt.Gut` sperrt bis zum nächsten Stand, gerechnet aus der Lesezeit des Anbieters und nach dessen Uhr. `Daten.lua` nennt im neuen Feld `due`, wann die nächste Liste fällig ist, `A.newer` in `Preise.lua` vergleicht damit. Geprüft im Nachbau, im Spiel noch nicht.
+- Update: Diesmal sind beide Ordner neu. Beende den Preisholer (Rechtsklick auf sein Zeichen neben der Uhr, "Beenden"), ersetze seinen Ordner und starte ihn wieder, seine Einstellungen bleiben. Im Spiel reicht von 1.41.0 aus ein /reload, von einer älteren Fassung aus beendest du WoW einmal ganz.
+
 ## 1.41.1 - 2026-12-28
 - Ein Download für alles: Der SoftGuider Preisholer liegt jetzt mit in `SarevocSoftGuider.zip`, im Ordner `SoftGuider-Preisholer` neben dem Addon. Zieh beide Ordner nach `AddOns` und starte dort die exe. Eine Kurzanleitung liegt bei (`Zuerst lesen.txt`), die zweite ZIP entfällt. Der Download ist dadurch 58 MB groß, und weil ein Programm darin steckt, kann dein Browser nachfragen, ob du die Datei behalten willst.
 - Der Preisholer selbst ist unverändert (1.1.0). Wer ihn schon hat, braucht nur den Ordner `SarevocSoftGuider`.

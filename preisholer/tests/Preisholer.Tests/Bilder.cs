@@ -6,15 +6,15 @@ using Preisholer.Kern;
 
 namespace Preisholer.Tests;
 
-/// <summary>Rendert die Ansicht in sechs Zuständen als PNG, mit 192 dpi, ohne Fenster und ohne Application.</summary>
+/// <summary>Rendert die Ansicht in sieben Zuständen als PNG, mit 192 dpi, ohne Fenster und ohne Application.</summary>
 internal static class Bilder
 {
     public static int Rendern(string ordner)
     {
         Directory.CreateDirectory(ordner);
-        var jetzt = new DateTimeOffset(2026, 12, 28, 23, 12, 0, TimeSpan.Zero);
-        var liste = new Listenstand(jetzt.AddMinutes(-12).ToUnixTimeSeconds(), 7642, Haus.Vorgabe);
-        var frisch = new Lage(true, true, false, false, true, Stoerung.Keine, jetzt.AddMinutes(50), jetzt.AddMinutes(50), liste, Haus.Vorgabe);
+        var jetzt = new DateTimeOffset(2026, 12, 28, 23, 32, 0, TimeSpan.Zero);
+        var liste = new Listenstand(jetzt.AddMinutes(-32).ToUnixTimeSeconds(), 7642, Haus.Vorgabe);
+        var frisch = new Lage(true, true, false, false, true, Stoerung.Keine, jetzt.AddMinutes(50), jetzt.AddMinutes(50), liste, Haus.Vorgabe, jetzt.AddMinutes(-10));
         const string wow = @"C:\Program Files (x86)\World of Warcraft\_forever_";
 
         (string Name, Lage Lage, bool Offen, int Stunden)[] zustaende =
@@ -24,6 +24,7 @@ internal static class Bilder
             ("erstes-mal", frisch with { NeustartAussteht = true }, false, 1),
             ("kein-netz", frisch with { NeuePreise = false, Stoerung = Stoerung.KeinNetz, Liste = null, NaechsteAb = jetzt.AddMinutes(5), VonSelbstAb = jetzt.AddMinutes(5) }, false, 1),
             ("erweitert-offen", frisch with { NeuePreise = false }, true, 1),
+            ("nichts-neues", frisch with { NeuePreise = false, NichtsNeues = true, NaechsteAb = jetzt.AddMinutes(5), VonSelbstAb = jetzt.AddMinutes(5) }, false, 1),
             ("nur-beim-start", frisch with { VonSelbstAb = null }, false, 0),
         ];
         foreach (var (name, lage, offen, stunden) in zustaende)

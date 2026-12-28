@@ -77,7 +77,7 @@ internal static class OrdnerTests
         var vorher = File.ReadAllText(Helfer.Daten(forever));
         var pausen = new List<TimeSpan>();
         using (new FileStream(Helfer.Daten(forever), FileMode.Open, FileAccess.Read, FileShare.None))
-            Pruefe.Gleich(Schreibergebnis.Fehlgeschlagen, Addonordner.Schreiben(forever, Helfer.Liste(null, "[\"a\",5,7,\"\"]"), pausen.Add), "gesperrt");
+            Pruefe.Gleich(Schreibergebnis.Fehlgeschlagen, Addonordner.Schreiben(forever, Helfer.Liste(null, "[\"a\",5,7,\"\"]"), warten: pausen.Add), "gesperrt");
         Pruefe.Gleich(4, pausen.Count, "Pausen zwischen fünf Versuchen");
         Pruefe.Gleich(TimeSpan.FromMilliseconds(200), pausen[0], "Abstand");
         Pruefe.Gleich(vorher, File.ReadAllText(Helfer.Daten(forever)), "alte Datei");
@@ -91,6 +91,8 @@ internal static class OrdnerTests
         Helfer.Spielstand(forever, "EINS", "x = {\n\t[\"ahHome\"] = {\n\t\t[\"region\"] = \"eu\",\n\t\t[\"set\"] = \"A\",\n\t},\n}", t);
         Helfer.Spielstand(forever, "ZWEI", "x = {\n\t[\"ahHome\"] = {\n\t\t[\"faction\"] = \"horde\",\n\t\t[\"set\"] = \"E\",\n\t\t[\"region\"] = \"us\",\n\t},\n}", t.AddHours(1));
         Pruefe.Gleich(new HausWahl("us", "E", "horde"), Spielstand.Lesen(forever), "neuere");
+        Pruefe.Gleich(t.AddHours(1), Spielstand.Gespeichert(forever), "wann gespeichert");
+        Pruefe.Gleich(null, Spielstand.Gespeichert(Helfer.Spielordner()), "noch nie gespeichert");
     }
 
     [Test]

@@ -89,7 +89,7 @@
                 <TextBlock Style="{StaticResource Feldname}" Text="Beim Spielen nachschauen" />
                 <ComboBox x:Name="Nachschauen" Grid.Column="1" Style="{StaticResource Glas.Auswahlliste}" Margin="0,4" SelectionChanged="StundenGewaehlt" />
             </Grid>
-            <TextBlock Style="{StaticResource Leise}" Margin="0,4,0,0" Text="Öfter als einmal je Stunde erlaubt Umbral Market nicht." />
+            <TextBlock Style="{StaticResource Leise}" Margin="0,4,0,0" Text="Neue Preise gibt es zu jeder vollen Stunde, gut 20 Minuten später sind sie abrufbar." />
 
             <ToggleButton x:Name="Erweitert" Content="Erweitert:" Style="{StaticResource Aufklappen}" Margin="0,18,0,0"
                           Checked="ErweitertGeschaltet" Unchecked="ErweitertGeschaltet" />
