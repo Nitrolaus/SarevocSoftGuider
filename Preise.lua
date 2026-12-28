@@ -237,8 +237,7 @@ end
 -- Preis. price ist das guenstigste Angebot (low), aber hoechstens das, was wirklich gezahlt wird (A.sale; dann usual = true).
 -- Der Durchschnitt gilt fuer alle Fassungen zusammen, eine einzelne darf deshalb das Dreifache wert sein. rare: verkauft sich
 -- kaum oder nie. Ohne Verkaufszahlen zaehlt allein das Angebot; few heisst dann: gerade kaum oder gar nicht angeboten, da
--- stehen auch Mondpreise, die nie jemand zahlt. blind: Die letzte volle Liste kam vom Preisholer vor 1.1.0 und nennt weder
--- Verkaeufe noch Mengen, es ist also gar nicht zu sagen, ob das je einer kauft.
+-- stehen auch Mondpreise, die nie jemand zahlt. blind: siehe A.blind.
 A.MANY = 20
 function A.worth(id, link)
 	local h = A.store()
@@ -254,9 +253,16 @@ function A.worth(id, link)
 		if avg > 0 and avg < low then w.price, w.usual = avg, true end
 	else
 		w.few = h.q[id] or h.full ~= nil and (h.t[id] or h.full) < h.full
-		w.blind = h.from == "netz"
+		w.blind = A.blind(h)
 	end
 	return w
+end
+
+-- Nennt die letzte volle Liste weder Verkaeufe noch Mengen, ist gar nicht zu sagen, ob das je einer kauft. So ist es mit dem
+-- Preisholer vor 1.1.0 ("netz") und mit dem, was der SoftGuider vor 1.41.0 selbst gelesen hat ("alt"); sonst nil.
+function A.blind(h)
+	if A.sale or not (h and h.full) or h.many then return nil end
+	return h.from or "alt"
 end
 
 -- Fuer das Beutefenster, je Stueck: value = besserer Erloes in Kupfer, best = "ah", "vendor" oder nil (kein
@@ -312,7 +318,7 @@ function A.save(run, complete, now)
 		for id, t in pairs(h.t) do
 			if now - t > A.KEEP then h.p[id], h.v[id], h.t[id] = nil, nil, nil end
 		end
-		h.full, h.n, h.from, h.q = now, 0, run.from, {}
+		h.full, h.n, h.from, h.q, h.many = now, 0, run.from, {}, not run.from or nil
 	end
 	h.last = math.max(h.last or 0, now)
 	for id, low in pairs(run.low) do
@@ -413,7 +419,7 @@ A.LATE = 7 -- die Meldung kommt so lange nach dem Einloggen, sonst geht sie zwis
 -- ---------------------------------------------------------------------------------------------------------------------
 -- 4. Lesen
 
-A.EVERY = 900 -- die ganze Liste hoechstens alle 15 Minuten (Sekunden)
+A.EVERY = 900 -- die ganze Liste hoechstens alle 15 Minuten (Sekunden), ausser es fehlen noch die Mengen
 A.START = 1 -- so lange nach dem Oeffnen warten: Dann laufen Blizzards eigene Abfragen
 A.CALM = 3 -- Ruhe nach einer Nachricht des Spielers (Kauf, Verkauf, Preisabfrage)
 A.SEARCH = 6 -- Ruhe nach seiner eigenen Suche
@@ -505,7 +511,7 @@ function A.due(now)
 	if A.away == nil then A.away = A.neutral() end
 	if A.away then return false end
 	local h = A.store()
-	if h and h.full and time() - h.full < A.EVERY then return false end
+	if h and h.full and time() - h.full < A.EVERY and not A.blind(h) then return false end
 	-- Eine eigene, noch unvollstaendige Liste koennte er sonst nicht mehr weiterblaettern
 	if A.listed and not C_AuctionHouse.HasFullBrowseResults() then return false end
 	return not A.busy()

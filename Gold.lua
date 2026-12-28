@@ -92,7 +92,8 @@ local function compute(C, starter, forever, key)
 	end
 
 	-- Beute eines Gegners in zwei Listen, die jedes Mal wiederverwendet werden: Forever-Raten bei genug Kills und passendem
-	-- Namen, sonst die Klassik-Schaetzung ohne Questgegenstaende; fuer Kuerschner dazu, was die Haut bringt
+	-- Namen, sonst die Klassik-Schaetzung ohne Questgegenstaende; fuer Kuerschner dazu, was die Haut bringt. Ein einzelner Fund
+	-- in Forever kann Zufall sein (weltweite Beute), er zaehlt nur so viel wie die Klassik-Schaetzung.
 	local items, pcts, n, hide = {}, {}, 0, {}
 	local function add(item, pct)
 		n = n + 1
@@ -101,9 +102,10 @@ local function compute(C, starter, forever, key)
 	local function read(raw, f, hi)
 		n = 0
 		local kills, skin = 0, raw and type(raw[2]) == "string" and raw[2] or ""
+		local old = raw and type(raw[1]) == "string" and raw[1] or ""
 		if f and type(f[2]) == "string" and (not raw or tostring(f[1]):lower() == tostring(raw[4]):lower()) then
-			for item, pct, k in f[2]:gmatch("(%d+):([%d%.]+):%d+:(%d+)") do
-				add(item, pct)
+			for item, pct, got, k in f[2]:gmatch("(%d+):([%d%.]+):(%d+):(%d+)") do
+				add(item, got == "1" and (("," .. old):match("," .. item .. ":([%d%.]+)") or 0) or pct)
 				kills = math.max(kills, tonumber(k))
 			end
 		end
@@ -113,7 +115,7 @@ local function compute(C, starter, forever, key)
 			for k in pairs(hide) do hide[k] = nil end
 		else
 			n = 0
-			for item, pct, flag in (raw and type(raw[1]) == "string" and raw[1] or ""):gmatch("(%d+):([%d%.]+):?(%a*)") do
+			for item, pct, flag in old:gmatch("(%d+):([%d%.]+):?(%a*)") do
 				if flag ~= "q" then add(item, pct) end
 			end
 		end
@@ -167,7 +169,7 @@ local function compute(C, starter, forever, key)
 		if m.v >= floor then
 			local p = where(m.id)
 			if p and p.open then
-				m.name, m.rare = p.name, p.rare
+				m.name, m.rare = p.name, p.rare or p.n < G.FEW
 				res.mobs[m.id] = m
 			end
 			pause()
@@ -269,6 +271,7 @@ G.HEADS = { { 4, "Gegenstand" }, { G.X.net, "Bringt" }, { G.X.pct, "Chance" }, {
 G.NOPRICE = "Noch keine Preise. Öffne einmal das Auktionshaus und lass es kurz offen, oder starte den SoftGuider Preisholer und lade danach neu (/reload)."
 G.NOSALES = "Ohne Verkaufszahlen zählt hier nur, wovon gerade mindestens " .. A.MANY .. " Stück im Auktionshaus liegen. Genauer wird es mit dem SoftGuider Preisholer ab 1.1.0, der bringt sie mit."
 G.BLIND = "Deiner Preisliste aus dem Netz fehlen noch die Verkaufszahlen. Der SoftGuider Preisholer bringt sie ab Fassung 1.1.0 beim nächsten Abruf mit. Oder öffne einmal das Auktionshaus und lass es kurz offen."
+G.OLD = "Deine Preise stammen noch aus der vorigen Fassung, ohne Mengen. Öffne einmal das Auktionshaus und lass es kurz offen, dann füllt sich die Liste."
 
 -- Geld wie im Lootanzeiger, ab 1 Silber ohne Kupfer
 function G.money(c)
@@ -370,11 +373,11 @@ end
 function G.refresh()
 	local f = G.win
 	local busy, res = G.want(), G.res
-	local note
+	local note, blind = nil, A.blind(A.store())
 	if not G.key() then note = G.NOPRICE
 	elseif not res then note = busy and "Rechnet ..." or InCombatLockdown() and "Rechnet nach dem Kampf ..." or "Die Rechnung ging nicht."
-	elseif not res.sales and (A.store() or {}).from == "netz" then note = G.BLIND
-	elseif #res.open + #res.inst == 0 then note = "Für deine Stufe bringt gerade nichts besonders viel."
+	elseif blind then note = blind == "netz" and G.BLIND or G.OLD
+	elseif #res.open + #res.inst == 0 then note = (A.stamp() or res.mid > 0) and "Für deine Stufe bringt gerade nichts besonders viel." or G.NOPRICE
 	elseif not res.sales then note = G.NOSALES end
 	f.info:SetText("Stufe " .. (UnitLevel("player") or 1) .. "  -  Wert nach Gebühr" .. (res and res.sales and "  -  nur, was sich auch verkauft" or "")
 		.. "  -  Chancen geschätzt  -  " .. A.state())

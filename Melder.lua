@@ -50,11 +50,13 @@ function M.next(c)
 	local again = c.wait[1] == c.now and c.wait[2] -- der Wurf, der gerade dastand, laesst Neuem den Vortritt
 	local e = table.remove(c.wait, again and 2 or 1)
 	if e and e.roll then c.wait[#c.wait + 1] = e end
-	c.now = e
-	if not e then c:Hide(); return end
+	c.now = nil
+	c:Hide()
+	if not e then return end
 	c.left, c.alpha = c.wait[1] and M.SHORT or M.HOLD, 0
 	c:SetAlpha(0)
-	c.fill(e)
+	c.fill(e) -- geht das schief, bleibt die Karte zu, und die naechste Meldung faengt neu an
+	c.now = e
 	c:Show()
 end
 
@@ -130,7 +132,7 @@ local function card(height, y)
 	c:SetScript("OnEnter", M.enter)
 	c:SetScript("OnLeave", M.leave)
 	c:SetScript("OnHide", M.leave)
-	c:SetScript("OnDragStart", function() M.anchor:StartMoving() end)
+	c:SetScript("OnDragStart", function() M.moving = true; M.anchor:StartMoving() end)
 	c:SetScript("OnDragStop", M.moved)
 	c:Hide()
 	return c
@@ -210,6 +212,7 @@ end
 
 function M.moved()
 	local f, d = M.anchor, db()
+	M.moving = nil
 	f:StopMovingOrSizing()
 	f:SetUserPlaced(false) -- den Platz merkt sich das Addon selbst, fuer alle Charaktere
 	d.x = math.floor(f:GetCenter() - UIParent:GetWidth() / 2 + 0.5)
@@ -264,11 +267,11 @@ function M.worth(link, name, icon, count, quality)
 	if not w then return nil end
 	local _, _, _, _, _, _, _, _, _, _, vendor, _, _, bind = (GetItemInfo or C_Item.GetItemInfo)(link)
 	if bind == 1 or bind == 4 then return nil end
-	count = math.max(count or 1, 1)
+	count, vendor = math.max(count or 1, 1), vendor or 0
 	local e = { item = item, link = link, name = name or "?", icon = icon, count = count, q = quality, v = A.net(w.price * count) }
 	e.how = w.usual and "Üblicher Erlös, nach Gebühr" or "Auktionshaus, nach Gebühr"
 	e.tip, e.good = "Besser ins Auktionshaus", true
-	if (vendor or 0) * count >= e.v then
+	if vendor * count >= e.v then
 		e.v, e.how, e.tip = vendor * count, "Beim Händler", "Besser zum Händler"
 	elseif w.rare or w.few or w.blind then
 		e.tip, e.good = w.rare and "Verkauft sich selten" or w.few and "Gerade kaum im Angebot" or "Verkauf ungewiss", nil
@@ -277,7 +280,7 @@ function M.worth(link, name, icon, count, quality)
 end
 
 function M.tell(e)
-	G.o.say("important", (e.roll and "Würfeln lohnt sich: " or "Wertvolle Beute: ") .. (e.count > 1 and e.count .. "x " or "") .. e.link .. " bringt "
+	G.o.say("important", (e.roll and "Würfeln lohnt sich: " or "Wertvolle Beute: ") .. (e.count > 1 and e.count .. "x " or "") .. e.link .. (e.good and " bringt " or " bringt vielleicht ")
 		.. G.money(e.v) .. (e.how == "Beim Händler" and " beim Händler" or " im Auktionshaus, nach der Gebühr")
 		.. (e.good and "." or ". " .. e.tip .. "."))
 end
@@ -359,8 +362,8 @@ function M.around()
 	for i = 1, 40 do M.see("nameplate" .. i) end
 end
 
--- Wo die lohnenden Gegner dieses Gebiets stehen: { { e, Kontinent, x, y }, ... }. Seltene stehen kaum einmal da, sie zaehlen nur,
--- wenn man sie sieht.
+-- Wo die lohnenden Gegner dieses Gebiets stehen: { { e, Kontinent, x, y }, ... }. Seltene und Einzelgaenger (e.rare) stehen kaum
+-- einmal da, sie zaehlen nur, wenn man sie sieht.
 function M.spots(P, map)
 	local key = map .. ":" .. G.res.key .. ":" .. M.times()
 	if M.spotKey == key then return M.spotList end
@@ -414,6 +417,7 @@ function M.samples()
 end
 
 function M.sample(on)
+	if M.moving then M.moved() end -- mitten im Ziehen geschlossen: sonst klebt es an der Maus
 	for _, c in ipairs({ M.loot, M.farm }) do
 		M.leave(c)
 		c.sample = on
@@ -484,6 +488,7 @@ function M.buildWin()
 	hint:SetJustifyH("LEFT")
 	w.more = K.row(w, -166, "Alle Einstellungen ...", function() w:Hide(); X.openSettings() end)
 	w.close = K.row(w, -188, "Schließen", function() w:Hide() end)
+	w:SetScript("OnShow", function() M.sample(true) end) -- auch, wenn die Oberflaeche kurz ausgeblendet war (Alt+Z)
 	w:SetScript("OnHide", function() M.sample(false) end)
 end
 
@@ -499,7 +504,6 @@ function M.toggleWin()
 	M.build()
 	if not M.win then M.buildWin() end
 	if M.win:IsShown() then M.win:Hide(); return end
-	M.sample(true)
 	M.putWin()
 	M.win:Show()
 	M.fillWin()

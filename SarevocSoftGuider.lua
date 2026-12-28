@@ -9564,7 +9564,8 @@ local function buildSettings()
 	notes:SetPoint("TOPLEFT", content, "TOPLEFT", COLX[1], y - 2)
 	notes:SetText("Grenzen und Platz festlegen ...")
 	notes:SetScript("OnClick", function()
-		if not InCombatLockdown() then HideUIPanel(SettingsPanel) end -- sonst verdeckt sie die Muster
+		-- Sonst verdeckt sie die Muster. Wer noch etwas zu uebernehmen hat, behaelt sie: Beim Ausblenden ginge es verloren.
+		if not InCombatLockdown() and not SettingsPanel:HasUnappliedSettings() then HideUIPanel(SettingsPanel) end
 		Find.Menu.openNotes()
 	end)
 	y = y - ROWH - 12
