@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.41.3 - 2026-12-28
+- Beute: Neue Daten aus Forever, Stand 27.12.2026 (aus Tnny's Mob Loot 1.13.2). Bei 146 Gegnern stehen jetzt gemessene statt geschätzter Chancen, bisher waren es 143. Bei zehn weiteren sind die gemessenen Chancen genauer geworden.
+- Das gilt für alle, die Tnny's Mob Loot nicht installiert haben. Mit dem Addon kommen die Daten aus dessen eigenem Update.
+- Update: Von 1.41.0 oder neuer aus reicht ein /reload. Von einer älteren Fassung aus beendest du WoW einmal ganz und startest es neu. Der Preisholer ist unverändert (1.2.0): Wer ihn schon hat, ersetzt nur den Ordner `SarevocSoftGuider`.
+
 ## 1.41.2 - 2026-12-28
 - Behoben: Trotz "jede Stunde" kamen neue Preise aus dem Netz oft viel zu spät, je nachdem, wann du WoW gestartet hattest. Der Preisholer wartete nach jedem Abruf starr 61 Minuten und verpasste den neuen Stand dabei immer wieder knapp, die Preise wurden so bis zu 140 Minuten alt. Jetzt richtet er sich nach der Quelle: Neue Preise gibt es zu jeder vollen Stunde, gut 20 Minuten später sind sie abrufbar, und kurz danach holt er sie.
 - Neu im Spiel: WoW liest die Preise nur beim Einloggen und bei /reload. Wer lange spielte, sah deshalb stundenlang die vom Anfang, und nichts wies darauf hin. Liegen neuere bereit, steht das jetzt unten im Tooltip ("Neuere Preise liegen bereit: /reload"), in "Beste Beute" neben dem Stand der Preise und bei `/softguider ah`.
