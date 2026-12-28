@@ -9,15 +9,17 @@ In dieser ZIP liegen zwei Ordner:
 
 SO GEHT ES
 
-1. WoW ganz beenden.
+1. WoW ganz beenden. Läuft der Preisholer schon, beende auch ihn: Rechtsklick auf sein Zeichen
+   neben der Uhr, "Beenden".
 2. Den AddOns-Ordner von WoW Forever öffnen:
    ...\World of Warcraft\_forever_\Interface\AddOns
-   Liegt dort schon ein Ordner SarevocSoftGuider, lösche ihn. Deine Einstellungen bleiben.
+   Liegen dort schon die Ordner SarevocSoftGuider und SoftGuider-Preisholer, lösche beide.
+   Deine Einstellungen bleiben.
 3. Beide Ordner aus dieser ZIP dorthin ziehen.
 4. Dort den Ordner SoftGuider-Preisholer öffnen und SoftGuider-Preisholer.exe starten.
    Windows warnt beim ersten Mal, weil die Datei nicht signiert ist:
    "Weitere Informationen", dann "Trotzdem ausführen".
-5. Sobald er die Preise geholt hat, WoW starten.
+5. WoW starten. Nur beim ersten Mal wartest du damit, bis der Preisholer die Preise geholt hat.
 
 Beim Spielen holt er jede Stunde neue Preise. WoW liest sie erst, wenn du /reload in den Chat
 schreibst oder dich neu einloggst. Liegen neuere bereit, steht das unten im Tooltip.
@@ -29,8 +31,8 @@ Schaltest du im Preisholer "Mit Windows starten" ein, musst du nicht mehr an ihn
 HAST DU DEN PREISHOLER SCHON?
 
 Unten rechts in seinem Fenster steht seine Fassung. Ist es {PREISHOLER}, lass ihn, wie er ist,
-und nimm nur den Ordner SarevocSoftGuider. Ist sie älter, beende ihn zuerst: Rechtsklick auf
-sein Zeichen neben der Uhr, "Beenden". Lag er woanders, lösche dort danach den alten Ordner.
+und nimm nur den Ordner SarevocSoftGuider. Ist sie älter, geh vor wie oben. Lag er woanders,
+lösche danach dort den alten Ordner.
 
 
 OHNE PREISHOLER
