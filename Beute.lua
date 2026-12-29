@@ -3,7 +3,7 @@
 --
 -- Geteilt ueber den privaten Namensraum des Addons (priv.Beute), keine Globals ausser dem Fenster. Vier Teile:
 --   1. Logik ohne Client: npcId (Kennung aus der GUID), parse, build (Zeilen aus einem Eintrag der Mobdaten), click und
---      second (Doppelklick-Zeitfenster, Kampfsperre und eine Sekunde Sperre nach dem Kampf).
+--      second (Doppelklick-Zeitfenster, Kampfsperre), looting (Ruhe beim Pluendern).
 --   2. Das Fenster (BackdropTemplate, Tabelle mit Spaltenkoepfen, Filtern und Suche): gepoolte Zeilen im ScrollFrame, Tooltip,
 --      Nachladen unbekannter Gegenstaende.
 --   3. Dungeon: Dort verbirgt der Client Kennung und Namen der Gegner; die Beute aller Gegner des Dungeons entsteht als Text,
@@ -18,9 +18,11 @@ if type(priv) ~= "table" then priv = {} end
 local B = {}
 priv.Beute = B
 
-B.WINDOW = 0.7 -- Sekunden zwischen zwei Linksklicks auf denselben Gegner, von Druck zu Druck
+B.WINDOW = 0.4 -- Sekunden zwischen zwei Linksklicks auf denselben Gegner, von Druck zu Druck
 B.HOLD = 0.35 -- laenger gehalten ist kein Klick: Dann wird mit der linken Taste die Kamera gedreht
-B.AFTER_FIGHT = 1 -- Sekunden nach dem Kampf, in denen der Doppelklick noch gesperrt bleibt (B.fightEnd setzt PLAYER_REGEN_ENABLED)
+-- Nach dem Kampf wird gepluendert, und das geht auch mit Linksklicks. So viele Sekunden nach dem Kampfende und nach jedem
+-- Pluendern (B.busy) bleibt der Doppelklick aus: auf Lebende, auf Tote. Auf Tote mit Beute immer (B.looting).
+B.AFTER_FIGHT, B.AFTER_DEATH = 3, 20
 B.MIN_KILLS = 20 -- Forever-Raten gelten ab so vielen Kills (wie bei der Gold-Suche)
 B.NAME = "SarevocSoftGuiderBeute"
 B.DRIFT = 12 -- Dungeon: so weit darf der Mauszeiger zwischen den zwei Klicks wandern (Bildpunkte je Achse)
@@ -314,10 +316,21 @@ function B.inCombat()
 	return false
 end
 
--- Im Kampf und eine Sekunde danach (Pluendern) bleibt der Doppelklick aus
+-- Im Kampf und kurz nach ihm oder dem letzten Pluendern bleibt der Doppelklick aus
 function B.blocked(now)
 	if B.inCombat() then return true end
-	return B.fightEnd ~= nil and now - B.fightEnd < B.AFTER_FIGHT
+	return B.busy ~= nil and now - B.busy < B.AFTER_FIGHT
+end
+
+-- Gilt der Klick auf den Gegner unter der Maus seiner Beute? Ja, wenn er tot ist und noch welche hat, und eine Weile nach dem
+-- Kampf und dem letzten Pluendern auch sonst: Man klickt noch einmal nach, kuerschnert, oder es war keine da. Im Dungeon ist
+-- die Kennung verborgen, dort antwortet nur UnitHasLootInteraction.
+function B.looting(guid, now)
+	if not B.yes(UnitIsDead and UnitIsDead("mouseover")) then return false end
+	if B.busy and now - B.busy < B.AFTER_DEATH then return true end
+	if B.yes(UnitHasLootInteraction and UnitHasLootInteraction("mouseover")) then return true end
+	if issecretvalue and issecretvalue(guid) then return false end
+	return B.yes(guid and CanLootUnit and (CanLootUnit(guid)))
 end
 
 -- Der zweite Druck sitzt. Geoeffnet wird erst beim Loslassen (B.mouseUp): Wer die Taste haelt, dreht die Kamera und will kein
@@ -1550,16 +1563,17 @@ function B.mouseDown(button)
 	local focus = B.focus()
 	if not B.onWorld(focus) then B.last = nil; return end
 	if B.yes(UnitIsFriend and UnitIsFriend("player", "mouseover")) then B.last = nil; return end -- Freundliche (Haendler, Wachen) nicht
-	local guid = UnitGUID and UnitGUID("mouseover")
+	local guid, now = UnitGUID and UnitGUID("mouseover"), GetTime()
+	if B.looting(guid, now) then B.last = nil; return end
 	local name
 	if UnitName then name = UnitName("mouseover") end
 	if issecretvalue and issecretvalue(guid) then
 		if B.yes(UnitIsPlayer and UnitIsPlayer("mouseover")) then B.last = nil; return end
 		local x, y = GetCursorPosition()
-		B.clickHidden(GetTime(), name, x, y)
+		B.clickHidden(now, name, x, y)
 		return
 	end
-	B.click(guid, GetTime(), name)
+	B.click(guid, now, name)
 end
 
 -- Linke Taste losgelassen: Kurz gedrueckt war es ein Klick, sonst wurde die Kamera gedreht, und der Druck zaehlt nicht.
@@ -1588,11 +1602,12 @@ function B.init(getData)
 	ev:RegisterEvent("PLAYER_REGEN_DISABLED")
 	ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 	ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+	for _, name in ipairs({ "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED" }) do pcall(ev.RegisterEvent, ev, name) end
 	local okMouse = pcall(ev.RegisterEvent, ev, "GLOBAL_MOUSE_DOWN")
 	pcall(ev.RegisterEvent, ev, "GLOBAL_MOUSE_UP") -- gaebe es das nicht, oeffnet der zweite Druck selbst (B.second)
 	ev:SetScript("OnEvent", function(_, event, ...)
 		if event == "PLAYER_REGEN_DISABLED" then B.hide()
-		elseif event == "PLAYER_REGEN_ENABLED" then B.fightEnd = GetTime()
+		elseif event == "PLAYER_REGEN_ENABLED" or event:find("^LOOT_") then B.busy = GetTime()
 		elseif event == "PLAYER_ENTERING_WORLD" then C_Timer.After(4, function() pcall(B.prepare) end)
 		elseif event == "GLOBAL_MOUSE_DOWN" then mouse(B.mouseDown, ...)
 		elseif event == "GLOBAL_MOUSE_UP" then mouse(B.mouseUp, ...) end
