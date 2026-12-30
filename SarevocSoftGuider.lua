@@ -58,7 +58,7 @@ local DEFAULTS = {
 			profile = "Gilde", psGroup = "do", psLost = "skip" },
 	},
 	closeTabs = true, keepRoute = false, tidyLogin = true, rememberDropped = true, rememberRepeat = true,
-	questieFocus = true, showBar = true, markBar = true, chanBar = true, textBar = true, ahRead = true, ahTip = true, ahNet = true, lootNote = true, farmNote = true, chat = "important", prequestZone = true, specAuto = true,
+	questieFocus = true, questChat = true, showBar = true, markBar = true, chanBar = true, textBar = true, ahRead = true, ahTip = true, ahNet = true, lootNote = true, farmNote = true, chat = "important", prequestZone = true, specAuto = true,
 }
 
 local function acct()
@@ -9304,6 +9304,9 @@ local GENERAL = {
 		tip = "Abgegebene wiederholbare Quests werden nicht wieder vorgeschlagen.", rec = "an" },
 	{ key = "questieFocus", label = "Questie-Fokus führt Polestar",
 		tip = "Fokussierst du eine Quest in Questie, führt Polestar zu genau dieser Quest.", rec = "an" },
+	{ key = "questChat", label = "Quest per Doppelklick in den Chat",
+		tip = "Doppelklickst du in Questies Liste auf eine Quest, schreibt der SoftGuider sie als Link in den Kanal, in den auch deine nächste Nachricht ginge. Ein einfacher Klick tut weiter, was in Questie eingestellt ist; öffnet er die Karte, erscheint sie einen Augenblick später.",
+		rec = "an" },
 	{ key = "showBar", label = "Knopfleiste anzeigen",
 		tip = "Zeigt die Knopfleiste unter dem Polestar-Fenster (samt Neu-laden-Knopf).", rec = "an" },
 	{ key = "markBar", label = "Zeichen und Pings anzeigen",
@@ -10149,6 +10152,7 @@ Find.Menu = {
 	toggleChan = function() S().chanBar = not S().chanBar; settingsChanged() end,
 	showText = function() return S().textBar and true or false end, -- Emote- und Textknoepfe am Chatfenster (Texte.lua)
 	toggleText = function() S().textBar = not S().textBar; settingsChanged() end,
+	showQuest = function() return S().questChat and true or false end, -- Doppelklick in Questies Liste (Questklick.lua)
 	setOn = function(key, on) S()[key] = on; settingsChanged() end,
 }
 if select(2, ...) then select(2, ...).Menu = Find.Menu end

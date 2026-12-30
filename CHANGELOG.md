@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.42.0 - 2026-12-30
+- Neu: Quest in den Chat. Ein Doppelklick auf eine Quest in Questies Liste am Bildschirmrand schreibt sie als Link in den Kanal, in den auch deine nächste Nachricht ginge, also in den, den die Kanalknöpfe hervorheben. Das geht auch im Kampf. Nur im Bosskampf nimmt das Spiel keine Nachricht von einem Addon an, dann steht das im Chat.
+- Ein einfacher Klick tut weiter, was in Questie eingestellt ist. Ab Werk öffnet er die Karte mit der Beschreibung der Quest. Sie erscheint jetzt 0,2 Sekunden später, damit sie bei einem Doppelklick nicht aufblitzt. War die Karte schon offen, bleibt sie auch nach dem Doppelklick offen.
+- Einstellungen: ein neuer Schalter, "Quest per Doppelklick in den Chat", ab Werk an.
+- Technik: neu ist `Questklick.lua`. Es lauscht auf Questies Zeilen und auf den gesicherten Knopf, den Questie darüberlegt. Hat der erste Klick die Karte geöffnet, schließt der zweite sie über einen eigenen gesicherten Knopf, damit sie sich im Kampf weiter öffnen lässt. Geprüft im Nachbau mit dem echten Code von Questie 12.23.0 und des Spiels, im Spiel noch nicht.
+- Update: Es kommt eine neue Datei dazu. Beende WoW einmal ganz und starte es neu, ein /reload reicht nicht. Der Preisholer ist unverändert (1.2.0): Wer ihn schon hat, ersetzt nur den Ordner `SarevocSoftGuider`.
+
 ## 1.41.4 - 2026-12-29
 - Beute: Beim Plündern geht das Fenster mit der Beuteliste nicht mehr auf. Wer mit der linken Taste plünderte, hatte es schon eine Sekunde nach dem Kampf ständig vor sich. Solange auf einem toten Gegner noch Beute liegt, öffnet ein Doppelklick auf ihn jetzt nichts. Bei leeren geht er 20 Sekunden nach dem Kampf oder dem letzten Plündern wieder, bei lebenden Gegnern nach 3 Sekunden.
 - Beute: Zwischen den zwei Klicks dürfen wieder höchstens 0,4 Sekunden liegen. Die 0,7 Sekunden aus 1.38.4 machten aus zwei einzelnen Klicks zu leicht einen Doppelklick.

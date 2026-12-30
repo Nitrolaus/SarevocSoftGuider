@@ -83,7 +83,7 @@ Nichts aus dem Addon ForeverLevelingBiS ist enthalten oder kopiert. `Bewertung.l
 
 - Quelle: Questie 12.21.0 (https://github.com/Questie/Questie), Anzeige verborgener Gegner im Tooltip
 - Lizenz: uneinheitlich. Neue Beiträge stehen unter GPLv3; für ältere bitten die Autoren in ihrer LICENSE.md, Questie im Zweifel wie "all rights reserved" zu behandeln.
-- Was daraus stammt: die Idee, in Dungeons den verborgenen Namen eines Gegners vom Spiel vergleichen zu lassen und nur das Ergebnis anzuzeigen. Der Rechenweg in `Beute.lua` ist ein eigener, nach Blizzards Schnittstellenbeschreibung geschrieben. Code und Daten aus Questie oder QuestieDB sind nicht enthalten.
+- Was daraus stammt: die Idee, in Dungeons den verborgenen Namen eines Gegners vom Spiel vergleichen zu lassen und nur das Ergebnis anzuzeigen. Der Rechenweg in `Beute.lua` ist ein eigener, nach Blizzards Schnittstellenbeschreibung geschrieben. Ist Questie installiert, hängt sich `Questklick.lua` im Spiel an seine Liste und lässt sich dort den Link zur Quest geben. Code und Daten aus Questie oder QuestieDB sind nicht enthalten.
 
 ## NKMarks - nur das Vorbild, kein Code
 

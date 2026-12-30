@@ -119,6 +119,10 @@ Dazu kommen:
   wieder vor. Nimmst du eine davon selbst wieder an, ist sie vergessen.
 - **Questie-Fokus:** Fokussierst du im Questie-Tracker eine Quest (das Symbol links vom Questtitel), führt
   Polestar sofort dorthin, etwa zum Abgeben einer alten fertigen Quest. Danach geht es zurück zum vorigen Guide.
+- **Quest in den Chat:** Ein Doppelklick auf eine Quest in Questies Liste schreibt sie als Link in den Kanal, in den
+  auch deine nächste Nachricht ginge (die Kanalknöpfe heben ihn hervor). Ein einfacher Klick tut weiter, was in
+  Questie eingestellt ist; öffnet er die Karte, erscheint sie 0,2 Sekunden später. Im Bosskampf nimmt das Spiel keine
+  Nachricht von einem Addon an. Abschalten: der Haken "Quest per Doppelklick in den Chat" in den Einstellungen.
 - **Quests im Questlog:** Was du schon angenommen hast, zählt für sein Gebiet mit, auch bei "Gebiet prüfen" und
   "Nächstes Gebiet" ("3 im Questlog"). Im Gebiet-Reiter stehen solche Quests als eigener Schritt mit den Zielen
   und der Abgabe; der Reiter baut sich nach Annehmen, Abgeben und Abbrechen von selbst neu.
@@ -168,13 +172,13 @@ Die meisten Zeilen gibt es je Spielweise einzeln, in drei Spalten **Solo**, **Gr
 | Polestar | Profil je Spielweise; was Polestar mit Gruppenquests und abgebrochenen Quests tut |
 
 Je Charakter: die Knopfzeile (automatisch oder von Hand gewählt). Für alle gemeinsam: Dungeon-Vorquests im Gebiet zeigen, Reiter automatisch schließen (fertige Guides, höchstens zwei Reiter, Gebietswechsel), dabei die Levelroute behalten, doppelte Reiter beim
-Einloggen schließen, Merkliste, Questie-Fokus, Knopfleiste anzeigen, Zeichen und Pings anzeigen, Kanalknöpfe am Chatfenster, Emote- und Textknöpfe am Chatfenster samt ihren Bildern und Texten, Preise im Auktionshaus lesen, Händler oder Auktionshaus im Tooltip, Preise aus dem Netz übernehmen, wertvolle Beute und lohnende Gegner melden samt Grenzen und Platz und wie viele Meldungen im Chat erscheinen.
+Einloggen schließen, Merkliste, Questie-Fokus, Quest per Doppelklick in den Chat, Knopfleiste anzeigen, Zeichen und Pings anzeigen, Kanalknöpfe am Chatfenster, Emote- und Textknöpfe am Chatfenster samt ihren Bildern und Texten, Preise im Auktionshaus lesen, Händler oder Auktionshaus im Tooltip, Preise aus dem Netz übernehmen, wertvolle Beute und lohnende Gegner melden samt Grenzen und Platz und wie viele Meldungen im Chat erscheinen.
 
 ## Voraussetzungen
 
 - World of Warcraft mit dem Classic-Client von WoW Forever
 - [Polestar](https://github.com/fitzforge/polestar) (Pflicht)
-- Questie (freiwillig, für den Questie-Fokus)
+- Questie (freiwillig, für den Questie-Fokus und den Doppelklick in seiner Liste)
 - Tnny's Mob Loot ist nicht mehr nötig (ein Auszug seiner Daten ist eingebaut; ist das Addon da, hat es Vorrang), Auctionator (freiwillig, die Preise im Auktionshaus liest der SoftGuider selbst)
 - SoftGuider Preisholer (freiwillig, für Preise aus dem Netz; liegt mit im Download, braucht Windows 10 oder 11 mit 64 Bit)
 
