@@ -69,6 +69,15 @@ internal sealed class FalscherRechner : IRechner
     public IReadOnlyList<string> Festplatten() => Platten;
 }
 
+/// <summary>Der Zweig "Run", nachgestellt: Kein Test fasst die Registry an.</summary>
+internal sealed class FalscherRun : IRunSchluessel
+{
+    public Dictionary<string, string> Werte { get; } = [];
+    public string? Lesen(string name) => Werte.GetValueOrDefault(name);
+    public void Setzen(string name, string wert) => Werte[name] = wert;
+    public void Entfernen(string name) => Werte.Remove(name);
+}
+
 internal sealed class FalscherServer : HttpMessageHandler
 {
     public List<HttpRequestMessage> Anfragen { get; } = [];

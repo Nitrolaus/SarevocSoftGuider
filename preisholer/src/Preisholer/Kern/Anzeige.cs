@@ -22,7 +22,8 @@ public sealed record Lage(
     Listenstand? Liste,
     Haus Haus,
     DateTimeOffset? Zuletzt = null,
-    bool NichtsNeues = false);
+    bool NichtsNeues = false,
+    Nachschubstand Nachschub = Nachschubstand.Keiner);
 
 /// <summary>Die fertigen Texte des Fensters.</summary>
 public sealed record Anzeige(string Ueberschrift, string Unterzeile, string Zustand, Ampel Punkt, bool KnopfAktiv, string Knopfhinweis)
@@ -30,6 +31,15 @@ public sealed record Anzeige(string Ueberschrift, string Unterzeile, string Zust
     public const string Programm = "SoftGuider Preisholer";
 
     public string Symboltext => $"{Programm} - {Ueberschrift}";
+
+    /// <summary>Die Bitte, eine ältere Fassung, die auf keinen Ruf hört, von Hand zu beenden.</summary>
+    public static string AeltereLaeuft(Version fassung)
+    {
+        ArgumentNullException.ThrowIfNull(fassung);
+        return $"Neben der Uhr läuft noch die ältere Fassung {fassung.ToString(3)}. " +
+            "Klicke mit rechts auf ihr Zeichen und wähle \"Beenden\". " +
+            "Klicke danach hier auf OK, dann macht die neue weiter.";
+    }
 
     /// <summary>"Preise von heute, 23:00", "von gestern, 23:00", "vom 21.12."; alle Zeiten in <paramref name="zone"/>.</summary>
     public static string Datum(Listenstand? liste, DateTimeOffset jetzt, TimeZoneInfo zone)
@@ -91,9 +101,17 @@ public sealed record Anzeige(string Ueberschrift, string Unterzeile, string Zust
             return ($"Umbral Market antwortet gerade nicht. Nächster Versuch um {naechste}.", Ampel.Gelb);
         if (!lage.WowLaeuft) return ("WoW ist zu. Sobald es startet, sehe ich nach neuen Preisen.", Ampel.Gelb);
         if (lage.NeustartAussteht) return ("Fertig. Starte WoW einmal ganz neu, dann stehen die Preise im SoftGuider.", Ampel.Gruen);
-        var erstens = lage.NeuePreise ? "Neue Preise sind da. Sie gelten nach /reload oder dem nächsten Einloggen." : "WoW läuft.";
+        var erstens = lage.NeuePreise ? NeuePreiseSatz(lage.Nachschub) : "WoW läuft.";
         return (erstens + "\n" + Nachsehsatz(lage, jetzt, zone), Ampel.Gruen);
     }
+
+    private static string NeuePreiseSatz(Nachschubstand nachschub) => "Neue Preise sind da. " + nachschub switch
+    {
+        Nachschubstand.Bereit => "Der SoftGuider übernimmt sie gleich von selbst.",
+        Nachschubstand.NachNeustart =>
+            "Sie gelten nach /reload, ab dem nächsten Start von WoW kommen sie von selbst ins Spiel.",
+        _ => "Sie gelten nach /reload oder dem nächsten Einloggen.",
+    };
 
     /// <summary>Wann zuletzt nachgesehen wurde und wann wieder. Die Überschrift nennt ja nur den Stand der Preise, und der ist immer älter.</summary>
     private static string Nachsehsatz(Lage lage, DateTimeOffset jetzt, TimeZoneInfo zone)

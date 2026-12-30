@@ -253,8 +253,13 @@ abrufbar. Seltener geht auch: Unter "Beim Spielen nachschauen" stehen alle 2, 3 
 Schließt du sein Fenster, arbeitet er neben der Uhr weiter. Schaltest du "Mit Windows starten" ein, musst du nicht mehr an ihn
 denken.
 
-**Im Spiel gelten neue Preise erst nach `/reload` oder dem nächsten Einloggen**, vorher liest WoW sie nicht. Liegen neuere bereit,
-steht das unten im Tooltip und in "Beste Beute". Nach dem Laden meldet der Chat "Preise aus dem Netz übernommen".
+**Im Spiel kommen neue Preise von selbst an**, beim Einloggen und danach etwa eine halbe Stunde nach jeder vollen Stunde. Der
+Chat meldet dann "Preise aus dem Netz übernommen". Im Kampf wartet der SoftGuider damit. Das reicht für acht Listen am Stück,
+danach steht unten im Tooltip und in "Beste Beute", dass `/reload` die nächsten holt. Warst du selbst im Auktionshaus und sind
+deine Preise neuer als die Liste, bleiben deine, auch das steht im Chat. `/softguider ah` sagt, wann die nächste Liste kommt.
+
+Dafür legt der Preisholer acht kleine Addons an, "Sarevoc's PoleStar SoftGuider - Preise, Nachschub 1" bis "8". Lass sie in der
+Addon-Liste angehakt. Sie wirken ab dem nächsten Start von WoW.
 
 Seit 1.1.0 bringt er auch mit, was sich verkauft und zu welchem Preis. Davon leben die Liste "Beste Beute" und die
 Meldungen: So steht dort nichts, was zwar teuer angeboten wird, aber keiner kauft.
@@ -277,13 +282,15 @@ einmal je neuem Stand, und schickt nur Region, Realm-Art und Fraktion mit, keine
 Merkliste und Einstellungen bleiben erhalten: Sie liegen nicht im Addon-Ordner, sondern in WoWs Ordner `WTF`.
 
 Den Preisholer brauchst du nur neu, wenn in `Zuerst lesen.txt` eine neuere Fassung steht als unten rechts in seinem Fenster
-(zuletzt 1.2.0, seit SoftGuider 1.41.2). Dann Rechtsklick auf sein Zeichen neben der Uhr, "Beenden", seinen Ordner durch den
-neuen ersetzen und ihn wieder starten. Seine Einstellungen bleiben.
+(zuletzt 1.3.0, seit SoftGuider 1.43.0). Dann Rechtsklick auf sein Zeichen neben der Uhr, "Beenden", seinen Ordner durch den
+neuen ersetzen und ihn starten, bevor du WoW startest. Vergisst du das Beenden, sagt es dir der neue. Seine Einstellungen
+bleiben. Ab 1.3.0 löst jede neue Fassung die ältere von selbst ab.
 
 ### Entfernen
 
-Den Ordner `AddOns\SarevocSoftGuider` löschen, mit dem Preisholer auch `AddOns\SarevocSoftGuider_Preise`. Im Preisholer vorher
-"Mit Windows starten" ausschalten und ihn beenden, dann seinen Ordner löschen. Die Polestar-Profile "Gilde" und "Gruppe", die der
+Den Ordner `AddOns\SarevocSoftGuider` löschen, mit dem Preisholer auch `AddOns\SarevocSoftGuider_Preise` und die acht Ordner
+`SarevocSoftGuider_Preise1` bis `8`. Im Preisholer vorher "Mit Windows starten" ausschalten und ihn beenden, dann seinen Ordner
+löschen. Die Polestar-Profile "Gilde" und "Gruppe", die der
 SoftGuider angelegt hat, bleiben in Polestar und lassen sich dort löschen.
 
 ### Wenn es nicht klappt
@@ -295,9 +302,10 @@ SoftGuider angelegt hat, bleiben in Polestar und lassen sich dort löschen.
 - **Keine Preise aus dem Netz:** In der Addon-Liste muss "Sarevoc's PoleStar SoftGuider - Preise" stehen und
   angehakt sein. Fehlt es, lief WoW beim ersten Holen schon: einmal ganz beenden und neu starten. `/softguider ah`
   sagt, von wann die Preise sind und woher.
-- **Die Preise bleiben alt, obwohl der Preisholer läuft:** Mach im Spiel `/reload`, vorher liest WoW keine neuen. Bleiben sie
-  trotzdem alt, sieh in sein Fenster: Dort steht, wann er zuletzt nachgesehen hat und wann er es wieder tut. Steht das
-  nicht da, ist er älter als 1.2.0, siehe "Update".
+- **Die Preise bleiben alt, obwohl der Preisholer läuft:** Unten rechts in seinem Fenster steht seine Fassung. Ist sie älter als
+  1.3.0, siehe "Update". Sonst starte WoW einmal ganz neu, erst dann kennt es die acht kleinen Addons. Tippe danach
+  `/softguider ah`: Da steht, von wann die Preise sind und wann die nächsten kommen. Hilft auch das nicht, sieh in sein
+  Fenster: Dort steht, wann er zuletzt nachgesehen hat und wann er es wieder tut.
 - **Eine Lua-Fehlermeldung:** bitte unter [Issues](../../issues/new/choose) melden, siehe unten.
 
 ## Was beim ersten Start eingestellt wird
@@ -335,7 +343,8 @@ du kannst alles in Polestars Einstellungen wieder ändern.
   nimmt keine Quests an; das Führen übernimmt Polestar.
 - Gespeichert wird nur in WoWs eigenen SavedVariables (`SarevocSoftGuiderDB` je Konto,
   `SarevocSoftGuiderCharDB` je Charakter). Der Preisholer schreibt im Spielordner nur in
-  `AddOns\SarevocSoftGuider_Preise`, seine Einstellungen liegen unter `%APPDATA%\SoftGuider Preisholer`.
+  `AddOns\SarevocSoftGuider_Preise` und die acht Ordner `SarevocSoftGuider_Preise1` bis `8`, seine Einstellungen liegen unter
+  `%APPDATA%\SoftGuider Preisholer`.
 
 ## Fehler melden
 

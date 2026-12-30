@@ -105,11 +105,13 @@ internal static class PreislisteTests
         var lua = Helfer.Liste().AlsLua();
         var erwartet = "-- Geschrieben vom SoftGuider Preisholer, nicht von Hand ändern. Data by Umbral Market, https://umbralmarket.com/forever\n" +
             "SarevocSoftGuider_Netzpreise = {\n\tv = 1,\n\tregion = \"eu\",\n\tset = \"B\",\n\tfaction = \"alliance\",\n" +
-            $"\tts = {Helfer.Ts},\n\tn = 500,\n\tdata = [[\n" +
+            $"\tts = {Helfer.Ts},\n\tn = 500,\n\tvon = \"1.3.0\",\n\tdata = [[\n" +
             string.Concat(Enumerable.Range(1000, 500).Select(i => $"{i}:{i}\n")) + "]],\n}\n";
         Pruefe.Gleich(erwartet, lua, "Daten.lua");
         var mitTermin = Helfer.Liste().AlsLua(Helfer.Jetzt.AddMinutes(21));
-        Pruefe.Gleich(erwartet.Replace("\tn = 500,\n", $"\tn = 500,\n\tdue = {Helfer.Ts + 81 * 60},\n", StringComparison.Ordinal), mitTermin, "mit dem nächsten Termin");
+        const string Fassung = "\tvon = \"1.3.0\",\n";
+        var danach = $"{Fassung}\tdue = {Helfer.Ts + 81 * 60},\n";
+        Pruefe.Gleich(erwartet.Replace(Fassung, danach, StringComparison.Ordinal), mitTermin, "mit nächstem Termin");
     }
 
     [Test]
@@ -150,7 +152,7 @@ internal static class PreislisteTests
         var ids = Enumerable.Range(1000, 500).Prepend(6).Prepend(5).Append(7080);
         var erwartet = "-- Geschrieben vom SoftGuider Preisholer, nicht von Hand ändern. Data by Umbral Market, https://umbralmarket.com/forever\n" +
             "SarevocSoftGuider_Netzpreise = {\n\tv = 1,\n\tregion = \"eu\",\n\tset = \"B\",\n\tfaction = \"alliance\",\n" +
-            $"\tts = {Helfer.Ts},\n\tn = 503,\n\tdata = [[\n" +
+            $"\tts = {Helfer.Ts},\n\tn = 503,\n\tvon = \"1.3.0\",\n\tdata = [[\n" +
             string.Concat(ids.Select(i => i is 5 or 6 or 7080 ? $"{i}:5\n" : $"{i}:{i}\n")) +
             "]],\n\tsale = [[\n5:12:30\n7080:38754:5621\n]],\n}\n";
         Pruefe.Gleich(erwartet, lua, "Daten.lua");

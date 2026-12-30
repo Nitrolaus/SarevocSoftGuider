@@ -1,5 +1,15 @@
 # Änderungen
 
+## 1.43.0 - 2026-12-30
+- Neu: Preise aus dem Netz kommen beim Spielen von selbst an. Bisher las WoW sie nur beim Einloggen und bei /reload. Jetzt übernimmt der SoftGuider jede neue Liste kurz nach dem Termin, den der Preisholer nennt, und schreibt eine Zeile in den Chat. Im Kampf und während er selbst im Auktionshaus liest, wartet er.
+- Das reicht für acht neue Listen, bei "jede Stunde" also acht Stunden am Stück. Danach steht wieder "Neuere Preise liegen bereit: /reload" im Tooltip, und nach dem /reload geht es von vorn los.
+- Behoben: Sind deine eigenen Preise aus dem Auktionshaus neuer als die Liste aus dem Netz, bleiben sie. Das stand bisher nirgends und sah aus, als käme nichts an. Jetzt sagt es der Chat, einmal je Liste.
+- Im Chat steht jetzt auch, wenn der Preisholer veraltet ist, WoW einmal ganz neu starten muss oder beim Spielen gar keine neue Liste kommt, jeweils höchstens einmal am Tag. `/softguider ah` nennt die Uhrzeit der nächsten Liste.
+- Preisholer 1.3.0: Läuft beim Start noch eine ältere Fassung, sagt er es und macht weiter, sobald du sie beendet hast. Bisher holte ein Start der neuen nur das Fenster der alten nach vorn, und die arbeitete unbemerkt weiter. "Mit Windows starten" zeigt danach auf die neue. Spätere Fassungen lösen 1.3.0 von selbst ab. Gibt es WoW Forever zweimal, nimmt er den Ordner des laufenden Spiels.
+- In der Addon-Liste stehen dafür acht kleine Einträge "Sarevoc's PoleStar SoftGuider - Preise, Nachschub 1" bis "8". Der Preisholer legt sie an, lass sie angehakt.
+- Technik: neu ist `Nachschub.lua`. Die acht Einträge sind Addons, die WoW erst auf Zuruf lädt, und führen nur dieselbe Preisdatei auf; geladen liest WoW sie frisch von der Platte. Geprüft im Nachbau, im Spiel noch nicht.
+- Update: Diesmal sind beide Ordner neu. Beende WoW ganz, ersetze `SarevocSoftGuider` und `SoftGuider-Preisholer`, starte zuerst den Preisholer und dann WoW. Ein /reload reicht nicht. Läuft der alte Preisholer noch, sagt dir der neue beim Start, wie du ihn beendest. Deine Einstellungen bleiben.
+
 ## 1.42.0 - 2026-12-30
 - Neu: Quest in den Chat. Ein Doppelklick auf eine Quest in Questies Liste am Bildschirmrand schreibt sie als Link in den Kanal, in den auch deine nächste Nachricht ginge, also in den, den die Kanalknöpfe hervorheben. Das geht auch im Kampf. Nur im Bosskampf nimmt das Spiel keine Nachricht von einem Addon an, dann steht das im Chat.
 - Ein einfacher Klick tut weiter, was in Questie eingestellt ist. Ab Werk öffnet er die Karte mit der Beschreibung der Quest. Sie erscheint jetzt 0,2 Sekunden später, damit sie bei einem Doppelklick nicht aufblitzt. War die Karte schon offen, bleibt sie auch nach dem Doppelklick offen.

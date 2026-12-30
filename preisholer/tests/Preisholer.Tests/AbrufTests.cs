@@ -22,7 +22,8 @@ internal static class AbrufTests
         var anfrage = server.Anfragen.Single();
         Pruefe.Gleich(HttpMethod.Get, anfrage.Method, "GET");
         Pruefe.Gleich("https://umbralmarket.com/api/forever/v1/items?region=us&set=E&faction=horde", anfrage.RequestUri!.AbsoluteUri, "Adresse");
-        Pruefe.Gleich("User-Agent: Preisholer/1.2 (WoW Forever price loader)", server.Kopfzeilen.Single(), "nur der User-Agent");
+        Pruefe.Gleich("User-Agent: Preisholer/1.3 (WoW Forever price loader)", server.Kopfzeilen.Single(),
+            "nur der User-Agent");
     }
 
     [Test]

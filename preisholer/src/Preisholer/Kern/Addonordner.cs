@@ -92,7 +92,7 @@ public static partial class Addonordner
     }
 
     /// <summary>Über eine Hilfsdatei im selben Ordner; bei Zugriffsfehlern <see cref="Versuche"/> Versuche mit 200 ms Abstand.</summary>
-    private static bool Ersetzen(string ziel, string inhalt, Action<TimeSpan> warten)
+    internal static bool Ersetzen(string ziel, string inhalt, Action<TimeSpan> warten)
     {
         var hilfe = ziel + ".neu";
         for (var versuch = 1; ; versuch++)

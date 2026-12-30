@@ -176,6 +176,7 @@ public sealed class Preisliste
         s.Append(k, $"\tfaction = \"{Haus.Fraktion}\",\n");
         s.Append(k, $"\tts = {Ts},\n");
         s.Append(k, $"\tn = {Gegenstaende.Count},\n");
+        s.Append(k, $"\tvon = \"{Programmfassung.Text}\",\n");
         if (naechste is { } ab) s.Append(k, $"\tdue = {ab.ToUnixTimeSeconds()},\n");
         s.Append("\tdata = [[\n");
         foreach (var (id, eintrag) in Gegenstaende)

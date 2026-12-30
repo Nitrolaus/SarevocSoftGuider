@@ -21,8 +21,7 @@ public partial class Ansicht : UserControl
     public Ansicht()
     {
         InitializeComponent();
-        var fassung = typeof(Ansicht).Assembly.GetName().Version!;
-        Fassung.Text = $"Version {fassung.Major}.{fassung.Minor}.{fassung.Build}";
+        Fassung.Text = "Version " + Programmfassung.Text;
         Nachschauen.ItemsSource = Takt.Stufen.Select(s => s.Name).ToList();
     }
 

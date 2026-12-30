@@ -16,6 +16,9 @@ public sealed class Dienst
     private readonly Action<TimeSpan>? _warten;
     private readonly Func<TimeSpan> _laufzeit;
     private readonly Dictionary<string, TimeSpan> _sperren = [];
+    private readonly Faecherwache _faecher;
+    private Nachschubstand _nachschub;
+    private TimeSpan _geschrieben;
     private bool _beschaeftigt;
     private bool _holt;
     private bool _wowLaeuft;
@@ -41,6 +44,7 @@ public sealed class Dienst
         _uhr = uhr;
         _warten = warten;
         _laufzeit = laufzeit ?? (() => Stopwatch.GetElapsedTime(0));
+        _faecher = new Faecherwache(warten);
         Einstellungen = Einstellungen.Laden(einstellungspfad);
         Erkannt = Haus.Vorgabe;
     }
@@ -70,7 +74,8 @@ public sealed class Dienst
         Einstellungen.Liste,
         Haus,
         Einstellungen.Anfragen.GetValueOrDefault(Haus.Schluessel)?.Zeit,
-        _nichtsNeues);
+        _nichtsNeues,
+        _nachschub);
 
     public void Waehlen(HausWahl wahl)
     {
@@ -112,6 +117,7 @@ public sealed class Dienst
             var prozesse = Wowordner.NurForever(_rechner.WowProzesse());
             WowNachsehen(prozesse);
             OrdnerNachsehen(prozesse);
+            await NachschubNachsehenAsync();
             Geaendert?.Invoke();
             if (Ordner is null) return;
 
@@ -212,6 +218,13 @@ public sealed class Dienst
         Speichern();
     }
 
+    private async Task NachschubNachsehenAsync()
+    {
+        _nachschub = await _faecher.NachsehenAsync(Ordner, _wowSeit);
+        // Holt der SoftGuider die Preise selbst, ist nach der Frist nichts mehr zu melden.
+        if (_nachschub == Nachschubstand.Bereit && _laufzeit() - _geschrieben >= Takt.Uebernahme) _neuePreise = false;
+    }
+
     private async Task HolenAsync(string ordner, Haus haus)
     {
         var jetzt = _uhr();
@@ -278,6 +291,7 @@ public sealed class Dienst
                 if (!_nichtsNeues)
                 {
                     _neuePreise = _wowLaeuft;
+                    _geschrieben = _laufzeit();
                     _gespeichert = Spielstand.Gespeichert(ordner);
                 }
                 Speichern();

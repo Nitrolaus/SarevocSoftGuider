@@ -117,7 +117,10 @@ internal static class OrdnerTests
         rechner.Platten.Add(wurzel);
         List<WowProzess> laeuft = [new(Path.Combine(prozess, "Wow.exe"), null)];
 
-        Pruefe.Gleich(gemerkt, Wowordner.Finden(gemerkt, rechner, laeuft), "gemerkt");
+        Pruefe.Gleich(prozess, Wowordner.Finden(gemerkt, rechner, laeuft), "das laufende WoW vor dem gemerkten Ordner");
+        Pruefe.Gleich(gemerkt, Wowordner.Finden(gemerkt, rechner, []), "WoW zu: gemerkt");
+        List<WowProzess> ohne = [new(Path.Combine(Helfer.Spielordner(softGuider: false), "Wow.exe"), null)];
+        Pruefe.Gleich(gemerkt, Wowordner.Finden(gemerkt, rechner, ohne), "läuft ohne SoftGuider: gemerkt");
         Pruefe.Gleich(prozess, Wowordner.Finden(wurzel + @"\fort", rechner, laeuft), "Prozess");
         Pruefe.Gleich(registry, Wowordner.Finden(null, rechner, []), "Registry über Elternordner");
         rechner.Registry = null;

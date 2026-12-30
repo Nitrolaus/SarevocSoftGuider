@@ -25,6 +25,11 @@ public static class Takt
 
     public static readonly TimeSpan OhneNetz = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan Nachsehen = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// So lange nach dem Schreiben hat der SoftGuider neue Preise übernommen; eine Rückmeldung vom Spiel gibt es nicht.
+    /// </summary>
+    public static readonly TimeSpan Uebernahme = TimeSpan.FromMinutes(5);
+
     private static readonly TimeSpan Stunde = TimeSpan.FromHours(1);
 
     /// <summary>Wie oft beim Spielen von selbst nachgeschaut wird, in Stunden; 0 heißt nur beim Start von WoW.</summary>

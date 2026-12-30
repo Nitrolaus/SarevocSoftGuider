@@ -61,13 +61,16 @@ public static class Wowordner
     public static IReadOnlyList<WowProzess> NurForever(IReadOnlyList<WowProzess> prozesse) =>
         prozesse.Where(p => p.Pfad is null || AusProzesspfad(p.Pfad) is not null).ToList();
 
+    /// <summary>
+    /// Der Ordner des laufenden Spiels geht vor, sonst schriebe man bei zwei Installationen am Spiel vorbei.
+    /// </summary>
     public static string? Finden(string? gemerkt, IRechner rechner, IReadOnlyList<WowProzess> prozesse)
     {
         ArgumentNullException.ThrowIfNull(rechner);
         ArgumentNullException.ThrowIfNull(prozesse);
-        if (AnOrt(gemerkt) is { } a) return a;
         foreach (var p in prozesse)
-            if (AnOrt(AusProzesspfad(p.Pfad)) is { } b) return b;
+            if (AnOrt(AusProzesspfad(p.Pfad)) is { } a) return a;
+        if (AnOrt(gemerkt) is { } b) return b;
         if (AnOrt(rechner.Installationspfad()) is { } c) return c;
         foreach (var platte in rechner.Festplatten())
             foreach (var ort in FesteOrte)
@@ -119,7 +122,7 @@ public sealed partial class Rechner : IRechner
         return liste;
     }
 
-    private static unsafe string? Pfad(int prozess)
+    internal static unsafe string? Pfad(int prozess)
     {
         var handle = OpenProcess(ProcessQueryLimitedInformation, false, prozess);
         if (handle == 0) return null;

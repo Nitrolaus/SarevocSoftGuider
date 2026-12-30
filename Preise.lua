@@ -4,7 +4,7 @@
 -- Geteilt ueber den privaten Namensraum des Addons (priv.Preise), keine Globals. Fuenf Teile:
 --   1. Rechnung ohne Client: Gebuehr, Vergleich mit dem Haendler, Alter eines Preises in Worten, Zeilen fuer den Tooltip.
 --   2. Speicher: SarevocSoftGuiderDB.ah[<Haus>], ein Haus je Regelwerk und Fraktion (A.store).
---   3. Netz: Liste eines kleinen PC-Programms (Ordner preisholer) beim Einloggen uebernehmen (A.load, A.pull).
+--   3. Netz: Liste eines kleinen PC-Programms (Ordner preisholer) ablegen (A.pull, A.sales); Nachschub.lua holt sie.
 --   4. Lesen: Ist das Auktionshaus offen, wird die ganze Angebotsliste einmal geholt, hoechstens alle 15 Minuten. Sucht,
 --      kauft oder verkauft der Spieler selbst, haelt das Lesen an; Blizzards Liste zeigt immer nur seine eigene Suche.
 --   5. Tooltip: ein Block unter dem Gegenstand, dafuer faellt die Zeile "Verkaufspreis" des Spiels weg.
@@ -128,7 +128,7 @@ function A.lines(it, now)
 	else
 		put(A.GREY, (many and (many .. "  -  ") or "") .. "Preis " .. A.when(rec.seen, now))
 	end
-	if A.newer(rec.seen, now) then put(A.GREY, "Neuere Preise liegen bereit: /reload") end
+	if A.hint(rec.seen, now) then put(A.GREY, "Neuere Preise liegen bereit: /reload") end
 	return out
 end
 
@@ -289,7 +289,9 @@ end
 function A.state(now)
 	local h = A.store()
 	now = now or time()
-	if h and h.full then return "AH-Preise " .. A.when(h.full, now) .. (A.newer(h.full, now) and ", neuere nach /reload" or "") end
+	if h and h.full then
+		return "AH-Preise " .. A.when(h.full, now) .. (A.hint(h.full, now) and ", neuere nach /reload" or "")
+	end
 	if h and h.last then return "AH-Preise teilweise " .. A.when(h.last, now) end
 	return "noch keine AH-Preise"
 end
@@ -346,10 +348,9 @@ end
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- 3. Netz (seit 1.40.0). Ein Addon kommt nicht selbst ins Netz: Der Preisholer, ein kleines Programm fuer den PC, holt die
--- Angebote stuendlich und legt sie als eigenes Addon daneben (SarevocSoftGuider_Preise mit der Globalen
--- SarevocSoftGuider_Netzpreise). Der Client liest sie beim Einloggen und bei /reload. Eine Liste gilt wie ein volles Lesen zu
--- der Zeit, zu der Blizzard sie veroeffentlicht hat. Die Daten kommen von Umbral Market; dass die Quelle auf der
--- Einstellungsseite und in der Beschreibung steht, ist die Bedingung dafuer.
+-- Angebote stuendlich, und Nachschub.lua bringt seine Liste ins Spiel. Sie gilt wie ein volles Lesen zu der Zeit, da
+-- Blizzard sie veroeffentlicht hat. Die Daten kommen von Umbral Market; dass die Quelle auf der Einstellungsseite und in
+-- der Beschreibung steht, ist die Bedingung dafuer.
 
 A.CREDIT = "Data by Umbral Market - https://umbralmarket.com/forever"
 A.REGIONS = { "us", "kr", "eu", "tw", "cn" } -- GetCurrentRegion
@@ -363,9 +364,9 @@ function A.home()
 		faction = type(faction) == "string" and faction:lower() or nil }
 end
 
--- Hat der Preisholer inzwischen einen neueren Stand als seen? Ins Spiel kommt der erst mit /reload. In der Liste steht, wann er die
--- naechste holt (due, seit Preisholer 1.2.0); danach folgen sie im selben Abstand, immer in ganzen Stunden, weil Blizzard zur
--- vollen Stunde veroeffentlicht.
+-- Hat der Preisholer inzwischen einen neueren Stand als seen? A.web = { ts, due, stale } stammt aus seiner letzten Liste:
+-- Dort steht, wann er die naechste holt (due, seit Preisholer 1.2.0); danach folgen sie im selben Abstand, immer in
+-- ganzen Stunden, weil Blizzard zur vollen Stunde veroeffentlicht.
 A.WAIT = 60 -- so lange braucht er hoechstens zum Holen und Schreiben (Sekunden)
 function A.newer(seen, now)
 	local w = A.web
@@ -374,6 +375,9 @@ function A.newer(seen, now)
 	local step = math.max(1, math.floor((w.due - w.ts) / 3600)) * 3600
 	return w.ts + step * (1 + math.floor(late / step)) > seen
 end
+
+-- Holt sie nur noch /reload ins Spiel?
+function A.hint(seen, now) return priv.Nachschub ~= nil and priv.Nachschub.hint(seen, now) end
 
 -- Liste uebernehmen: Zahl der Gegenstaende, oder nil und der Grund ("other": anderes Haus, "old": schon bekannt oder aelter als
 -- das letzte volle Lesen, "bad": unbrauchbar). Zeile: id:Preis oder id:Preis:Bonuskennung=Preis,...
@@ -409,30 +413,7 @@ function A.sales(text)
 	return n >= A.FEWEST and out or nil
 end
 
--- Beim Einloggen: dem Preisholer sagen, welches Haus gebraucht wird (er liest es aus den gespeicherten Daten), und seine Liste
--- uebernehmen
-function A.load()
-	local db = A.acct()
-	if type(db) ~= "table" then return end
-	db.ahHome = A.home()
-	local web = SarevocSoftGuider_Netzpreise
-	if type(web) ~= "table" or not A.on("ahNet") then return end
-	SarevocSoftGuider_Netzpreise = nil -- der lange Text wird danach nicht mehr gebraucht
-	local n, why = A.pull(web)
-	A.webWhy = why
-	if n or why == "old" then
-		A.sale = A.sales(web.sale) -- sie stehen nur in der Liste und gelten auch neben eigenen Preisen
-		-- War der Termin beim Einloggen schon vorbei, laeuft der Preisholer gerade nicht: Dann braechte /reload nichts Neues
-		if type(web.due) == "number" and web.due > time() then A.web = { ts = web.ts, due = web.due } end
-	end
-	if n then
-		local msg = "Preise aus dem Netz übernommen: " .. A.dots(n) .. " Gegenstände, Stand " .. A.stand(web.ts, time())
-		C_Timer.After(A.LATE, function() A.tell(msg .. (msg:sub(-1) == "." and "" or ".")) end)
-	end
-end
-
 A.MOST = 60000 -- mehr hat kein Auktionshaus; uebergrosse Tabellen kann der Client womoeglich nicht wieder laden
-A.LATE = 7 -- die Meldung kommt so lange nach dem Einloggen, sonst geht sie zwischen denen des Spiels unter (Sekunden)
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- 4. Lesen
@@ -869,8 +850,10 @@ function A.init(o)
 	if A.ready or not (C_AuctionHouse and C_AuctionHouse.SendBrowseQuery) then return end
 	A.ready = true
 	A.acct, A.S, A.say, A.changed = o.acct, o.S, o.say, o.changed
-	local fine, bad = pcall(A.load)
-	if not fine then A.note(bad) end
+	if priv.Nachschub then
+		local fine, bad = pcall(priv.Nachschub.load)
+		if not fine then A.note(bad) end
+	end
 	local P, T = TooltipDataProcessor, Enum and Enum.TooltipDataType
 	if P and P.AddTooltipPostCall and T and T.Item then
 		P.AddTooltipPostCall(T.Item, function(tip, data)
@@ -912,7 +895,7 @@ function A.report()
 	local s = "Auktionshaus: Preise für " .. A.dots(n) .. " Gegenstände, " ..
 		(h.full and ((h.from and "aus dem Netz, Stand " or "zuletzt ganz gelesen ") .. A.stand(h.full, time())) or "bisher nur teilweise gelesen")
 	if s:sub(-1) ~= "." then s = s .. "." end -- ein Datum endet schon mit Punkt
-	if A.newer(h.full or 0, time()) then s = s .. " Neuere Preise liegen bereit, /reload holt sie." end
+	if priv.Nachschub then s = s .. priv.Nachschub.outlook(time()) end
 	if h.from then s = s .. " " .. A.CREDIT .. "." end
 	if A.webWhy == "other" then s = s .. " Die Liste aus dem Netz gehört zu einem anderen Auktionshaus." end
 	local l = h.log[1]

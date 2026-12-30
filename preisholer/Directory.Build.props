@@ -11,7 +11,7 @@
     <Authors>Sarevoc</Authors>
     <Copyright>Sarevoc, GPL-3.0</Copyright>
     <Product>SoftGuider Preisholer</Product>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
     <!-- Neutrale Baupfade: PDB und Quellpfade zeigen nicht auf den Rechner, der gebaut hat. -->
     <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/_/</PathMap>

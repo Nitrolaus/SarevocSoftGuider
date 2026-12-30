@@ -1,4 +1,5 @@
 // SoftGuider Preisholer - Lizenz: GPLv3, siehe LICENSE
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
@@ -12,12 +13,11 @@ namespace Preisholer;
 /// </summary>
 public sealed partial class App : Application, IDisposable
 {
-    private const string Mutexname = @"Local\SoftGuider-Preisholer-Laeuft";
-    private const string Zeigenname = @"Local\SoftGuider-Preisholer-Zeigen";
+    /// <summary>Name der Programmdatei und der benannten Objekte, über die sich zwei Starts verständigen.</summary>
+    private const string Programmname = "SoftGuider-Preisholer";
+    private static readonly TimeSpan Abloesefrist = TimeSpan.FromSeconds(10);
 
-    private Mutex? _mutex;
-    private EventWaitHandle? _zeigen;
-    private RegisteredWaitHandle? _warten;
+    private Einzelinstanz? _instanz;
     private Abruf? _abruf;
     private Dienst? _dienst;
     private Autostart? _autostart;
@@ -29,14 +29,8 @@ public sealed partial class App : Application, IDisposable
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnStartup(e);
-
-        _zeigen = new EventWaitHandle(false, EventResetMode.AutoReset, Zeigenname);
-        _mutex = new Mutex(false, Mutexname, out var erster);
-        if (!erster)
+        if (!AlsErsterAntreten())
         {
-            // Der erste darf sein Fenster nach vorn holen, weil der Nutzer gerade uns gestartet hat.
-            _ = AllowSetForegroundWindow(-1);
-            _zeigen.Set();
             Shutdown();
             return;
         }
@@ -44,6 +38,60 @@ public sealed partial class App : Application, IDisposable
         _abruf = new Abruf();
         _dienst = new Dienst(Einstellungen.Standardpfad, new Rechner(), _abruf, () => DateTimeOffset.Now);
         _autostart = new Autostart(new RunSchluessel(), Environment.ProcessPath!);
+        AutostartNachfuehren();
+        SymbolAnlegen();
+        RufeHoeren();
+        TaktStarten();
+
+        if (!e.Args.Contains("--still", StringComparer.OrdinalIgnoreCase)) FensterZeigen();
+        Takten(vonHand: false);
+    }
+
+    /// <summary>
+    /// Wahr, wenn dieses Programm jetzt das einzige ist, notfalls nach dem Ablösen einer älteren Fassung. Sonst zeigt
+    /// die laufende ihr Fenster, oder der Nutzer hat das Ablösen abgebrochen.
+    /// </summary>
+    private bool AlsErsterAntreten()
+    {
+        _instanz = new Einzelinstanz(Programmname);
+        if (_instanz.Antreten()) return true;
+
+        if (Abloesung.Aeltere(Programmname, Programmfassung.Nummer) is not { } aeltere)
+        {
+            // Der erste darf sein Fenster nach vorn holen, weil der Nutzer gerade uns gestartet hat.
+            _ = AllowSetForegroundWindow(-1);
+            _instanz.ZeigenLassen();
+            return false;
+        }
+        if (aeltere >= Abloesung.HoertAufBeenden && _instanz.BeendenLassen(Abloesefrist)) return true;
+        return VonHandBeenden(aeltere);
+    }
+
+    /// <summary>Fragt, bis die ältere Fassung weg ist oder der Nutzer abbricht.</summary>
+    private bool VonHandBeenden(Version aeltere)
+    {
+        while (MessageBox.Show(Kern.Anzeige.AeltereLaeuft(aeltere), Kern.Anzeige.Programm, MessageBoxButton.OKCancel,
+            MessageBoxImage.Information) == MessageBoxResult.OK)
+        {
+            if (_instanz!.Antreten()) return true;
+        }
+        return false;
+    }
+
+    private void AutostartNachfuehren()
+    {
+        try
+        {
+            _autostart!.Nachfuehren(Programmfassung.Nummer, Autostart.Fassung, Path.GetTempPath());
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
+        {
+            // Dann bleibt der Eintrag, wie er ist; der Schalter im Fenster zeigt den wirklichen Stand.
+        }
+    }
+
+    private void SymbolAnlegen()
+    {
         _symbol = new Ablagesymbol();
         _symbol.Linksklick += FensterZeigen;
         _symbol.Oeffnen += FensterZeigen;
@@ -51,17 +99,17 @@ public sealed partial class App : Application, IDisposable
         _symbol.Beenden += Shutdown;
         _symbol.HolenErlaubt = () => Anzeige().KnopfAktiv;
         _symbol.Anmelden(Anzeige().Symboltext);
-        _dienst.Geaendert += Aktualisieren;
+        _dienst!.Geaendert += Aktualisieren;
+    }
 
-        _warten = ThreadPool.RegisterWaitForSingleObject(
-            _zeigen, (_, _) => Dispatcher.BeginInvoke(FensterZeigen), null, Timeout.Infinite, executeOnlyOnce: false);
+    private void RufeHoeren() =>
+        _instanz!.Hoeren(() => Dispatcher.InvokeAsync(FensterZeigen), () => Dispatcher.InvokeAsync(Shutdown));
 
+    private void TaktStarten()
+    {
         _takt = new DispatcherTimer { Interval = Takt.Nachsehen };
         _takt.Tick += (_, _) => Takten(vonHand: false);
         _takt.Start();
-
-        if (!e.Args.Contains("--still", StringComparer.OrdinalIgnoreCase)) FensterZeigen();
-        Takten(vonHand: false);
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -73,11 +121,9 @@ public sealed partial class App : Application, IDisposable
     public void Dispose()
     {
         _takt?.Stop();
-        _warten?.Unregister(null);
         _symbol?.Dispose();
         _abruf?.Dispose();
-        _zeigen?.Dispose();
-        _mutex?.Dispose();
+        _instanz?.Dispose();
     }
 
     private Anzeige Anzeige() => Kern.Anzeige.Aus(_dienst!.Lage, DateTimeOffset.Now, TimeZoneInfo.Local);

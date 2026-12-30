@@ -39,6 +39,13 @@ internal static class AnzeigeTests
     }
 
     [Test]
+    static void Bitte_die_aeltere_Fassung_zu_beenden() =>
+        Pruefe.Gleich("Neben der Uhr läuft noch die ältere Fassung 1.2.0. " +
+            "Klicke mit rechts auf ihr Zeichen und wähle \"Beenden\". " +
+            "Klicke danach hier auf OK, dann macht die neue weiter.",
+            Anzeige.AeltereLaeuft(new Version(1, 2, 0, 0)), "drei Stellen");
+
+    [Test]
     static void Alle_Zustandssaetze()
     {
         var basis = new Lage(true, true, false, false, false, Stoerung.Keine, Zeit(2026, 12, 28, 0, 2), Zeit(2026, 12, 28, 0, 2), Stand(Helfer.Jetzt), Haus.Vorgabe,

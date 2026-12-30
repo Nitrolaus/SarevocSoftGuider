@@ -110,14 +110,6 @@ internal static class EinstellungenTests
         Pruefe.Gleich(e.Liste, g.Liste, "Liste");
     }
 
-    sealed class FalscherRun : IRunSchluessel
-    {
-        public Dictionary<string, string> Werte { get; } = [];
-        public string? Lesen(string name) => Werte.GetValueOrDefault(name);
-        public void Setzen(string name, string wert) => Werte[name] = wert;
-        public void Entfernen(string name) => Werte.Remove(name);
-    }
-
     [Test]
     static void Autostart_nur_auf_Wunsch()
     {
