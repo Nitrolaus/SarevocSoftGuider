@@ -33,6 +33,7 @@
 --   - Angriffskraft zaehlt fuer Jaeger wie Distanzangriffskraft (die Gewichte kennen nur diese, die Teile nur jene).
 --   - Als Aufwertung gilt erst ein Gewinn ab MIN_PCT.
 --   - priv.Bewertung: Vergleich und Rechenweg fuer das Ausruestungsfenster (siehe ganz unten).
+--   - Jede Skillung rechnet fuer ihren Zweck, solo oder Dungeon (1.44.0, modeOf und Skillung.lua).
 
 local _, priv = ...
 if type(priv) ~= "table" then priv = {} end
@@ -1361,18 +1362,6 @@ function Client.TalentsLoaded()
 	return v
 end
 
--- -> die aktive Skillung (1 oder 2), wie viele es gibt | nil, wenn der Client es nicht sagt
-function Client.SpecGroup()
-	local S = C_SpecializationInfo
-	if not (S and S.GetActiveSpecGroup) then return nil end
-	local ok, g = pcall(S.GetActiveSpecGroup)
-	g = ok and readable(g) or nil
-	if type(g) ~= "number" then return nil end
-	local ok2, n = pcall(function() return GetNumSpecGroups() end)
-	n = ok2 and readable(n) or nil
-	return g, type(n) == "number" and n or 1
-end
-
 function Client.NumSpecs(classID)
 	local S = C_SpecializationInfo
 	if classID and S and S.GetNumSpecializationsForClassID then
@@ -1557,6 +1546,12 @@ local function mostPoints(meta, list)
 	return best
 end
 
+-- Die Linie mit den meisten Punkten einer Talentkonfiguration, auch einer, die gerade ruht -> Schluessel | nil
+local function specIn(meta, config)
+	return mostPoints(meta, Client.TalentRanks(config, meta.trees or #meta.specs) or {})
+		or mostPoints(meta, Client.TreeColumns(config) or {})
+end
+
 -- Ab dieser Stufe hat ein Charakter Talentpunkte; liefert der Client dann keine Konfiguration, sind sie nur noch nicht geladen.
 local TALENT_LEVEL = 10
 
@@ -1569,18 +1564,10 @@ local function detectSpec(class, classID, level)
 	local configs = Client.TalentConfigs()
 	local loaded = Client.TalentsLoaded()
 	local key
-	local trees = meta.trees or #meta.specs
-	for _, config in ipairs(configs) do
-		if key then break end
-		key = mostPoints(meta, Client.TalentRanks(config, trees) or {})
-	end
-	for _, config in ipairs(configs) do
-		if key then break end
-		key = mostPoints(meta, Client.TreeColumns(config) or {})
-	end
+	for _, config in ipairs(configs) do key = key or specIn(meta, config) end
 	if not key then
 		local tabs = {}
-		for i = 1, Client.NumSpecs(classID) or trees do
+		for i = 1, Client.NumSpecs(classID) or meta.trees or #meta.specs do
 			local name, points = Client.SpecInfo(i)
 			tabs[i] = { name = name, points = points }
 		end
@@ -2013,12 +2000,10 @@ local function weightsFor(class, key, level, mode)
 	return withMeleeDps(withFormulaStats(w, class, level), class, key), w and { source = "polestar", upTo = 60 } or nil
 end
 
--- Der Modus des Spielers, wenn Polestar noch einen kennt (PolestarDB.settings.gear.mode.<Klasse>), sonst "dungeon".
-local function modeOf(class)
-	local ok, m = pcall(function() return _G.PolestarDB.settings.gear.mode[class] end)
-	if ok and m == "questing" then return "questing" end
-	if ok and m == "healing" and CLASSES[class] and CLASSES[class].canHeal then return "healing" end
-	return "dungeon"
+-- Der Modus der Gewichte: wofuer die Skillung mit der Nummer n da ist (Skillung.lua). Ohne skills: eine fremde Klasse.
+local function modeOf(class, skills, n)
+	local S = priv.Skillung -- fehlt nach einem Update, bis WoW einmal ganz neu gestartet ist
+	return S and S.purpose(class, CLASSES[class].canHeal, skills, n) or "dungeon"
 end
 
 -- Spielerdaten und Spezialisierung, einmal gelesen und bei Talent- und Stufenereignissen verworfen.
@@ -2033,7 +2018,9 @@ local function currentSpec(class, classID, level)
 	local c = specCache
 	if c and c.class == class and (not c.pending or now() - c.at < 3) then return c.key end
 	local key, read, pending = detectSpec(class, classID, level)
-	specCache = { class = class, key = key, read = read, pending = pending, at = now() }
+	local S = priv.Skillung
+	specCache = { class = class, key = key, read = read, pending = pending, at = now(),
+		skills = S and S.read(key, function(config) return specIn(CLASSES[class], config) end) }
 	return key
 end
 
@@ -2143,14 +2130,14 @@ local function wornMark()
 	return table.concat(out, " ")
 end
 
--- Gewichte und die Wertung des Getragenen damit -> { w, score = { [platz] = punkte } }
-local function setOf(w, eqInfo)
+-- Gewichte (Linie, Modus) und die Wertung des Getragenen damit -> { w, spec, mode, score = { [platz] = punkte } }
+local function setOf(w, spec, mode, eqInfo)
 	local score = {}
 	for i = 1, #EQUIPPED_SLOTS do
 		local slot = EQUIPPED_SLOTS[i]
 		score[slot] = eqInfo[slot] and scoreWith(eqInfo[slot], w, slot == OFF) or 0
 	end
-	return { w = w, score = score }
+	return { w = w, spec = spec, mode = mode, score = score }
 end
 
 local function keepBest(t, link, s)
@@ -2197,10 +2184,12 @@ local function context()
 	if not (class and CLASSES[class]) then return nil end
 	local key = currentSpec(class, classID, level)
 	if not key then return nil end
-	local mode = modeOf(class)
+	local skills = specCache.skills
+	local mode = modeOf(class, skills, skills and skills.active)
 	local w, pick = weightsFor(class, key, level, mode)
 	if not w then return nil end
-	return { class = class, classID = classID, level = level, spec = key, mode = mode, w = w, pick = pick }
+	return { class = class, classID = classID, level = level, spec = key, mode = mode, skills = skills,
+		w = w, pick = pick }
 end
 
 -- Teile, die dieselben Verzauberungen nehmen: Robe wie Brust, die Einhandwaffen untereinander. Zielfernrohre passen nur auf
@@ -2273,9 +2262,9 @@ local function measure(key, info, st, set, plan, only)
 	elseif inv == 13 or inv == 21 or OFFHAND_INV[inv] then
 		local main = eqInfo[MAIN]
 		local twoHander = main and main.inv == 17
-		local dual = wantsDualWield(c.class, c.level, c.spec, c.mode)
+		local dual = wantsDualWield(c.class, c.level, set.spec, set.mode)
 		if twoHander and not set.partners then
-			set.partners = { bagPartners(w, c.class, c.level, c.spec, c.mode) }
+			set.partners = { bagPartners(w, c.class, c.level, set.spec, set.mode) }
 		end
 		if inv == 13 or inv == 21 then
 			if twoHander then
@@ -2314,7 +2303,7 @@ local function compare(link)
 	local st, wait = { c = c }, nil
 	st.link, st.info, wait = wornItems()
 	if wait then return nil, true end
-	local r = measure(key, info, st, setOf(c.w, st.info))
+	local r = measure(key, info, st, setOf(c.w, c.spec, c.mode, st.info))
 	if not r then return nil end
 	r.minLevel = minLevel
 	-- Ein Gegenstand fuer eine hoehere Stufe laesst sich jetzt nicht tragen: kein Gewinn (Polestar rechnet "ab Stufe N" selbst).
@@ -2427,7 +2416,8 @@ function API.GetWeights(classFile, spec, level, setup)
 			if spec == "feral_tank" then spec = "bear" end
 		end
 		local key = SPEC_ALIAS[spec] or spec
-		local w, pick = weightsFor(classFile, key, tonumber(level) or pLevel, modeOf(classFile))
+		local own = pClass == classFile and context()
+		local w, pick = weightsFor(classFile, key, tonumber(level) or pLevel, own and own.mode or modeOf(classFile))
 		if not w then return nil end
 		local out = toApiWeights(w, classFile, key)
 		if next(out) == nil then return nil end
@@ -2470,39 +2460,47 @@ end
 -- Fuer das Ausruestungsfenster (priv.Bewertung; fehlt, wenn das echte ForeverLevelingBiS da ist)
 ---------------------------------------------------------------------------
 
-local B = { MIN_PCT = MIN_PCT }
+local B = { MIN_PCT = MIN_PCT, Changed = fire } -- Changed: Der Spieler hat den Zweck einer Skillung umgestellt.
 priv.Bewertung = B
 
--- Wonach gerechnet wird: Talentlinie und Modus in einem Wort. Ein anderes heisst: Alle Ergebnisse von vorher gelten nicht mehr.
-local function lineOf(spec, mode) return tostring(spec) .. " " .. tostring(mode) end
+-- Womit das zweite Urteil rechnet (Skillung.lua) -> Talentlinie, Modus
+local function secondOf(c)
+	local n = 3 - c.skills.active
+	return priv.Skillung.second(c.spec, c.mode, c.skills[n], modeOf(c.class, c.skills, n))
+end
+
+-- Wonach gerechnet wird, in einem Wort: Linie und Zweck, beide auch vom zweiten Urteil. Ein anderes heisst: Alle
+-- Ergebnisse von vorher gelten nicht mehr.
+local function lineOf(c)
+	local spec, mode = secondOf(c)
+	return c.spec .. " " .. c.mode .. ", " .. spec .. " " .. mode
+end
 
 function B.Line()
 	return unwrap(pcall(function()
-		local class, classID, level = player()
-		return class and CLASSES[class] and lineOf(currentSpec(class, classID, level), modeOf(class)) or nil
+		local c = context()
+		return c and lineOf(c) or nil
 	end))
 end
 
--- Der Stand fuer viele Vergleiche hintereinander -> { c, line, group, groups, link, info, main, alone, guessed } | nil, true
--- solange etwas laedt. main = Gewichte der Talentlinie fuer Dungeons, alone = dieselbe Linie allein beim Questen (nil, wenn es
--- sie nicht gibt), guessed: noch keine Talente gelesen, gerechnet wird mit der ueblichen Linie der Klasse; group von groups: die
+-- Der Stand fuer viele Vergleiche hintereinander -> { c, line, group, groups, link, info, main, second, guessed }
+-- | nil, true solange etwas laedt. main = Gewichte der aktiven Skillung fuer ihren Zweck, second = die fuer das zweite
+-- Urteil, guessed: noch keine Talente gelesen, gerechnet wird mit der ueblichen Linie der Klasse; group von groups: die
 -- aktive Skillung.
 function B.State()
 	return unwrap(pcall(function()
 		local c = context()
 		if not c then return nil end
-		local st, wait = { c = c, line = lineOf(c.spec, c.mode), guessed = not (specCache and specCache.read) }, nil
-		st.group, st.groups = Client.SpecGroup()
+		local st, wait = { c = c, line = lineOf(c), guessed = not specCache.read }, nil
+		st.group, st.groups = c.skills.active, c.skills.count
 		st.link, st.info, wait = wornItems()
 		if wait then
 			waiting = true
 			return nil, true
 		end
-		st.main = setOf(c.w, st.info)
-		local q = Gear.QUESTING_BANDS and Gear.QUESTING_BANDS[c.class]
-		if c.mode ~= "questing" and q and q[c.spec] then
-			st.alone = setOf((weightsFor(c.class, c.spec, c.level, "questing")), st.info)
-		end
+		st.main = setOf(c.w, c.spec, c.mode, st.info)
+		local spec, mode = secondOf(c)
+		st.second = setOf((weightsFor(c.class, spec, c.level, mode)), spec, mode, st.info)
 		return st
 	end))
 end
@@ -2528,12 +2526,12 @@ function B.Compare(st, link, plan, ahead, only)
 	end))
 end
 
--- Derselbe Vergleich mit den Gewichten fuers Questen allein -> Prozent | nil
-function B.Alone(st, link, plan, slot)
+-- Derselbe Vergleich mit den Gewichten des zweiten Urteils (st.second) -> Prozent | nil
+function B.Second(st, link, plan, slot)
 	return unwrap(pcall(function()
 		local key = itemKey(link)
-		local info = st and st.alone and key and itemInfo(key)
-		local r = info and measure(key, info, st, st.alone, plan, slot)
+		local info = st and key and itemInfo(key)
+		local r = info and measure(key, info, st, st.second, plan, slot)
 		return r and r.pct or nil
 	end))
 end
@@ -2571,16 +2569,17 @@ end
 
 local lastMark
 
--- Nach einem Talentereignis wird noch zweimal nachgelesen: Beim Wechsel der Skillung liefert der Client die Talente der anderen
--- vielleicht erst nach dem Ereignis, und die zuerst gelesene Linie bliebe sonst stehen.
+-- Nach einem Talentereignis wird noch zweimal nachgelesen: Beim Wechsel der Skillung liefert der Client die Talente der
+-- anderen vielleicht erst danach, und die zuerst gelesene Linie bliebe sonst stehen. An den Linien haengt der Zweck.
 local LOOK = { 1.5, 5 }
 local looks = 0
 
 local function look()
-	local before = specCache and specCache.key
+	local old = specCache -- was zuletzt gemeldet war; context() laese hier vielleicht schon das Neue
 	specCache = nil
-	local class, classID, level = player()
-	if class and before and currentSpec(class, classID, level) ~= before then fire() end
+	local c = old and context()
+	if not c then return end
+	if c.spec ~= old.key or c.mode ~= modeOf(c.class, old.skills, old.skills and old.skills.active) then fire() end
 end
 
 local function lookLater()

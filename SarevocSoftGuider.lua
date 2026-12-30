@@ -982,8 +982,9 @@ end
 -- Find steht ab 1.10.0 hier oben (frueher vor der Suche), weil der feste Weg (Find.lock*) auch von den frueheren Teilen
 -- der Datei aus geloescht und abgefragt wird (openZone, setMode, checkZone, goDungeon ...).
 local Find = { mem = {}, version = "1.1.16", A = (select(2, ...) or {}).Ausruestung, B = (select(2, ...) or {}).Beute,
-	V = (select(2, ...) or {}).Bewertung, P = (select(2, ...) or {}).Preise, -- V fehlt, wenn das echte Forever Leveling BiS rechnet
-	G = (select(2, ...) or {}).Gold }
+	-- V fehlt, wenn das echte Forever Leveling BiS rechnet, und nach einem Update bis zum Neustart (S nicht geladen)
+	V = (select(2, ...) or {}).Skillung and (select(2, ...) or {}).Bewertung, S = (select(2, ...) or {}).Skillung,
+	P = (select(2, ...) or {}).Preise, G = (select(2, ...) or {}).Gold }
 local focus = {} -- Questie-Fokus und Hilfen der Vorquest-Reiter; hier oben, weil prequestGuide sie braucht
 local Hand = {} -- Abgaberunde (Planer sghandin); der Code steht vor Find.BTN, hier oben, weil openZone und activeTask sie brauchen
 
@@ -5886,13 +5887,13 @@ end
 ---------------------------------------------------------------------------
 -- Ausruestung (ab 1.5.0): Tabelle je Platz - getragen, im Besitz, Vorschlaege mit Fundort -, die Figur im
 -- Knopf und die Rechnung im Hintergrund. Die reine Logik steht in Ausruestung.lua (Find.A = priv.Ausruestung), der Vergleich
--- in Bewertung.lua (Find.V = priv.Bewertung): Gewichte der Talentlinie im Dungeon, jedes Teil samt Verzauberung. Ein Vorschlag
--- zaehlt, als truege er die Verzauberung des getragenen Teils; ein eigenes Teil zeigt, was es so bringt, wie es ist.
+-- in Bewertung.lua (Find.V), der Zweck der Skillung, solo oder Dungeon, in Skillung.lua (Find.S). Jedes Teil zaehlt
+-- samt Verzauberung, ein Vorschlag, als truege er die des getragenen, ein eigenes Teil, wie es ist.
 -- Gerechnet wird nur ausserhalb des Kampfs, hoechstens alle 30 Sekunden, die Quests in einer Coroutine mit etwa
 -- 40 Eintraegen je Bild. Innerhalb der Coroutine steht kein pcall um eine Abgabe (Lua 5.1 erlaubt das nicht);
 -- geschuetzt wird sie als Ganzes durch coroutine.resume.
--- Ein Ergebnis gilt nur fuer die Talentlinie, mit der es gerechnet ist (st.line, ab 1.40.0). Wechselt sie - andere Skillung oder
--- umgelernt -, verschwindet es sofort, und die neue Rechnung beginnt gleich, ohne die 30 Sekunden Abstand.
+-- Ein Ergebnis gilt nur fuer Talentlinie und Zweck, mit denen es gerechnet ist (st.line). Wechselt etwas davon,
+-- verschwindet es sofort, und die neue Rechnung beginnt gleich, ohne die 30 Sekunden Abstand.
 ---------------------------------------------------------------------------
 
 Find.AUSR_WAIT = 30 -- Sekunden zwischen zwei Rechnungen
@@ -6247,11 +6248,12 @@ function Find.ausrWork(st)
 		if acc.pending then pending = true end
 	end
 	local rows = A.merge(equipped, owned, rewards, extra, others)
-	-- Was in der Tabelle steht, bekommt noch das Urteil fuers Questen allein.
+	-- Was in der Tabelle steht, bekommt noch das zweite Urteil: mit der anderen Skillung oder fuer den anderen Zweck.
+	local function second(link, plan, slot) return Find.S.verdict(state, V.Second(state, link, plan, slot)) end
 	for _, row in ipairs(state and rows or {}) do
 		local o = row.owned or row.other
-		if o then o.alone = V.Alone(state, o.link, o.needs or false, o.slot) end
-		for _, c in ipairs(row.alts) do c.alone = V.Alone(state, "item:" .. c.item, true, c.slot) end
+		if o then o.second = second(o.link, o.needs or false, o.slot) end
+		for _, c in ipairs(row.alts) do c.second = second("item:" .. c.item, true, c.slot) end
 	end
 	local okK, rec2 = pcall(Find.stockRec)
 	st.next = { rows = rows, pending = pending, noGear = noGear,
@@ -6267,7 +6269,7 @@ function Find.ausrDrop()
 	st.lit, st.labels, st.stamp, st.retries = {}, {}, -1000, 0
 end
 
--- Gilt das Ergebnis noch fuer die Talentlinie? Sonst weg damit und sofort neu rechnen -> true, wenn gewechselt wurde.
+-- Gilt das Ergebnis noch fuer Talentlinie und Zweck? Sonst weg damit und sofort neu rechnen -> true nach einem Wechsel
 function Find.ausrTurn()
 	local st, V = Find.ausr, Find.V
 	local line = st.line and V and V.Line()
@@ -6280,8 +6282,8 @@ function Find.ausrTurn()
 	return true
 end
 
--- Nach einem Talentereignis dreimal pruefen; ein neues Ereignis beginnt von vorn. Haben beide Skillungen dieselbe Linie, bleibt das
--- Ergebnis stehen, und nur die Kopfzeile wechselt.
+-- Nach einem Talentereignis dreimal pruefen; ein neues beginnt von vorn. Haben beide Skillungen dieselbe Linie und
+-- denselben Zweck, bleibt das Ergebnis stehen, und nur die Kopfzeile wechselt.
 function Find.ausrTalents()
 	local st = Find.ausr
 	local mine = {}
@@ -6394,7 +6396,7 @@ function Find.ausrInit()
 	Find.ausrFrame = f
 	f:SetScript("OnEvent", function(_, event)
 		if event == "PLAYER_REGEN_ENABLED" then
-			if Find.ausr.waitCombat then Find.ausrRequest(0) end
+			if Find.ausr.waitCombat then Find.ausrRequest(0, not Find.ausr.rows) end -- gilt nichts mehr, dann sofort
 		elseif event == "PLAYER_ENTERING_WORLD" then
 			Find.ausrRequest(10)
 		elseif event == "UNIT_INVENTORY_CHANGED" then
@@ -6518,7 +6520,7 @@ function Find.ausrCells(row, level, bagKits)
 		c.rw1, c.rwLink = Find.itemText(r.item), "item:" .. r.item
 		if r.req and level and r.req > level then c.rw1 = c.rw1 .. " |cff9a9a9a(ab Stufe " .. r.req .. ")|r" end
 		c.rw2 = A.sourceLine(r)
-		local note = A.alone(r.pct, r.alone)
+		local note = A.clash(r.pct, r.second)
 		c.gain = A.gain(r) .. (note and "\n|cffff9f43" .. note .. "|r" or "")
 		c.rwCalc = { link = c.rwLink, slot = row.slot, ench = ench, plan = true }
 	end
@@ -6532,7 +6534,7 @@ function Find.ausrCalc(q)
 	local state = V and q and V.State()
 	local x = state and V.Explain(state, q.link, q.slot, q.plan)
 	if not x then return {} end
-	local out = { { "Rechnung (" .. A.line(state.c.spec) .. " " .. A.mode(state.c.mode) .. ")", "Punkte", 1, 0.82, 0 } }
+	local out = { { "Rechnung (" .. Find.S.what(state.c.spec, state.c.mode) .. ")", "Punkte", 1, 0.82, 0 } }
 	local function add(left, right, r, g, b) out[#out + 1] = { left, right, r or 0.75, g or 0.75, b or 0.75 } end
 	local function diff(left, pct)
 		if pct >= A.NEAR then add(left, A.pct(pct), 0.3, 1, 0.3)
@@ -6564,8 +6566,8 @@ function Find.ausrCalc(q)
 		else
 			diff("Gegen dein Teil", now.pct)
 		end
-		local alone = V.Alone(state, q.link, q.plan, q.slot)
-		if alone then diff("Allein beim Questen", alone) end
+		local second = V.Second(state, q.link, q.plan, q.slot)
+		if second then diff(Find.S.what(state.second.spec, state.second.mode), second) end
 	end
 	return out
 end
@@ -6592,7 +6594,7 @@ function Find.ausrHover(self)
 		if shown then GameTooltip:AddLine(" ") end
 		GameTooltip:AddLine("Vorschläge für " .. tostring(self.label), 1, 0.82, 0)
 		for _, a in ipairs(alts) do
-			local note = A.alone(a.pct, a.alone)
+			local note = A.clash(a.pct, a.second)
 			GameTooltip:AddDoubleLine(Find.itemText(a.item), A.gain(a) .. (note and ", " .. note or ""), 1, 1, 1, 0.3, 1, 0.3)
 			GameTooltip:AddLine(A.sourceLine(a), 1, 1, 1)
 		end
@@ -6720,12 +6722,13 @@ function Find.ausrBuild()
 	end
 	f.status = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	f.status:SetPoint("BOTTOMLEFT", 14, 28)
-	f.status:SetWidth(1090)
+	f.status:SetWidth(900) -- rechts daneben steht der Knopf aus Skillung.lua
 	f.status:SetJustifyH("LEFT")
 	f.bank = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	f.bank:SetPoint("BOTTOMLEFT", 14, 12)
-	f.bank:SetWidth(1090)
+	f.bank:SetWidth(900)
 	f.bank:SetJustifyH("LEFT")
+	if Find.V then Find.S.attach(f, function() Find.V.Changed(); Find.ausrFill() end) end
 	f:SetScript("OnShow", function()
 		local st = Find.ausr
 		if not st.rows or GetTime() - st.stamp > Find.AUSR_WAIT then Find.ausrRequest(0) end
@@ -6795,6 +6798,7 @@ function Find.ausrFill()
 		end
 	end
 	Find.ausrAwait(wait)
+	if state then Find.S.show(f, state.c) end
 	local sum = Find.A.enchSummary(counted)
 	if sum then
 		local okW, w = pcall(f.info.GetStringWidth, f.info)
@@ -6813,11 +6817,7 @@ function Find.ausrFill()
 		msg = "Rechnet " .. (InCombatLockdown() and "nach dem Kampf" or "im Hintergrund") .. (line and " für " .. line or "") .. " ..."
 	elseif st.noGear then msg = "Polestars Ausrüstungsdaten fehlen - Besitz und Belohnungen lassen sich nicht vergleichen."
 	elseif st.pending then msg = PENDING_HINT:gsub("^%s*%((.*)%)$", "%1")
-	elseif state then
-		msg = "|cff9a9a9aGerechnet für " .. Find.A.line(state.c.spec) .. " " .. Find.A.mode(state.c.mode) .. ", samt Verzauberung."
-			.. " Vorschläge zählen, als wären sie verzaubert wie dein Teil."
-			.. (state.alone and " \"allein\" = beim Questen ohne Gruppe." or "") .. "|r"
-	end
+	elseif state then msg = "|cff9a9a9a" .. Find.S.status(state) .. "|r" end
 	f.status:SetText(msg or "")
 	local seen = st.rows == nil or st.bankSeen
 	f.bank:SetText(seen and "" or "Bank noch nicht gesehen - einmal die Bank öffnen.")

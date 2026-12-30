@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.44.0 - 2026-12-30
+- Ausrüstung: Hast du zwei Skillungen, rechnet das Fenster jede für ihren Zweck, die eine fürs Solospielen und Farmen, die andere für Dungeons. Bisher galten für beide die Gewichte für Dungeons. Solo ist die erste Skillung, die weder schützt noch heilt.
+- Neu: ein Knopf unten rechts im Fenster, "Fürs Solospielen rechnen" oder "Für Dungeons rechnen". Er stellt die aktive Skillung um, und der SoftGuider merkt es sich für diese Skillung auf diesem Charakter. Die Werte in den Tooltips und die Pfeile in den Taschen richten sich danach.
+- Das zweite Urteil kommt jetzt von deiner anderen Skillung: "Taschen -44 %, Frost +29 %" heißt, für Arkan solo wäre das Teil schlechter, für Frost im Dungeon besser. Es steht weiter nur da, wenn es dem ersten widerspricht.
+- Mit nur einer Skillung bleiben alle Zahlen, wie sie waren, bis du umstellst. Statt "allein" steht dort jetzt "solo".
+- Technik: neu ist `Skillung.lua`. Der Zweck kam bisher nur aus einer Einstellung, die Polestar nicht mehr hat. Geprüft im Nachbau, im Spiel noch nicht.
+- Update: Es kommt eine neue Datei dazu. Beende WoW einmal ganz und starte es neu, ein /reload reicht nicht. Was sonst zu tun ist, steht bei 1.43.0.
+
 ## 1.43.0 - 2026-12-30
 - Neu: Preise aus dem Netz kommen beim Spielen von selbst an. Bisher las WoW sie nur beim Einloggen und bei /reload. Jetzt übernimmt der SoftGuider jede neue Liste kurz nach dem Termin, den der Preisholer nennt, und schreibt eine Zeile in den Chat. Im Kampf und während er selbst im Auktionshaus liest, wartet er.
 - Das reicht für acht neue Listen, bei "jede Stunde" also acht Stunden am Stück. Danach steht wieder "Neuere Preise liegen bereit: /reload" im Tooltip, und nach dem /reload geht es von vorn los.

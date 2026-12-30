@@ -138,21 +138,24 @@ function A.pct(p)
 	return string.format("%+.0f %%", p)
 end
 
--- "allein -13 %", wenn das Urteil allein beim Questen dem im Dungeon widerspricht (alone gegen das Gewicht des Dungeons), sonst nil.
-function A.alone(pct, alone)
-	if not (pct and alone) then return nil end
-	if (pct >= A.NEAR and alone <= -A.NEAR) or (pct <= -A.NEAR and alone >= A.NEAR) then return "allein " .. A.pct(alone) end
+-- "Frost -13 %", wenn das zweite Urteil ({ pct, name } aus Skillung.lua) dem ersten widerspricht, sonst nil.
+function A.clash(pct, second)
+	if not (pct and second) then return nil end
+	local p = second.pct
+	if (pct >= A.NEAR and p <= -A.NEAR) or (pct <= -A.NEAR and p >= A.NEAR) then
+		return second.name .. " " .. A.pct(p)
+	end
 	return nil
 end
 
 -- Zweite Zeile eines eigenen Teils: "Taschen +15 %", "Taschen +18 %, wenn verzaubert", "Bank -23 %", "Bank +9 %, ab Stufe 57".
--- o = { where, pct (verzaubert wie das getragene), now (wie es ist), needs, req, empty, effect, alone }
+-- o = { where, pct (verzaubert wie das getragene), now (wie es ist), needs, req, empty, effect, second }
 function A.ownLine(o)
 	local where = tostring(o.where)
 	if o.effect and not o.empty then return where .. ", nicht vergleichbar" end
 	local p = (o.needs or o.req) and o.pct or o.now or o.pct
 	if o.empty or not p then return where .. " " .. A.gain(o) .. (o.req and ", ab Stufe " .. o.req or "") end
-	local note = (o.req and "ab Stufe " .. o.req) or (o.needs and "wenn verzaubert") or A.alone(p, o.alone)
+	local note = (o.req and "ab Stufe " .. o.req) or (o.needs and "wenn verzaubert") or A.clash(p, o.second)
 	local text = A.pct(p)
 	return where .. (text:find("%%") and " " or ", ") .. text .. (note and ", " .. note or "")
 end
@@ -181,11 +184,6 @@ end
 function A.skill(group, groups)
 	if num(groups) < 2 or num(group) < 1 then return nil end
 	return (group == 1 and "primäre Skillung") or (group == 2 and "sekundäre Skillung") or group .. ". Skillung"
-end
-
--- Wofuer die Gewichte gelten: Polestars Einstellung (Dungeon ist die Vorgabe).
-function A.mode(mode)
-	return (mode == "questing" and "beim Questen") or (mode == "healing" and "als Heiler") or "im Dungeon"
 end
 
 -- Wertschluessel aus Bewertung.lua -> Name; ein % am Ende: der Wert steht in Prozent.
