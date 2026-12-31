@@ -33,7 +33,8 @@
 --   - Angriffskraft zaehlt fuer Jaeger wie Distanzangriffskraft (die Gewichte kennen nur diese, die Teile nur jene).
 --   - Als Aufwertung gilt erst ein Gewinn ab MIN_PCT.
 --   - priv.Bewertung: Vergleich und Rechenweg fuer das Ausruestungsfenster (siehe ganz unten).
---   - Jede Skillung rechnet fuer ihren Zweck, solo oder Dungeon (1.44.0, modeOf und Skillung.lua).
+--   - Jede Skillung rechnet fuer ihren Zweck, solo, Dungeon oder Raid (modeOf und Skillung.lua; Raidgewichte.lua).
+--   - Trefferchance zaehlt nur bis zu ihrer Grenze (1.45.0, Trefferchance.lua). Jaeger bekommen keine Wurfwaffen mehr.
 
 local _, priv = ...
 if type(priv) ~= "table" then priv = {} end
@@ -222,7 +223,8 @@ end
 Gear.PROFICIENCY = {
 	WARRIOR = { armor = 3, armorAt40 = 4, shield = true, dualWield = 20, weapons = set(0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 15, 16, 18) },
 	PALADIN = { armor = 3, armorAt40 = 4, shield = true, relic = 7, weapons = set(0, 1, 4, 5, 6, 7, 8) },
-	HUNTER = { armor = 2, armorAt40 = 3, dualWield = 20, weapons = set(0, 1, 2, 3, 6, 7, 8, 10, 13, 15, 16, 18) },
+	-- ohne 16, anders als bei Polestar: Jeder Schuss braucht Bogen, Armbrust oder Gewehr
+	HUNTER = { armor = 2, armorAt40 = 3, dualWield = 20, weapons = set(0, 1, 2, 3, 6, 7, 8, 10, 13, 15, 18) },
 	ROGUE = { armor = 2, dualWield = 10, weapons = set(0, 2, 3, 4, 7, 13, 15, 16, 18) },
 	PRIEST = { armor = 1, weapons = set(4, 10, 15, 19) },
 	SHAMAN = { armor = 2, armorAt40 = 3, shield = true, relic = 9, weapons = set(0, 1, 4, 5, 10, 13, 15) },
@@ -1966,24 +1968,21 @@ local function withFormulaStats(w, class, level)
 	return c
 end
 
+-- Raidgewichte.lua fehlt nach einem Update, bis WoW einmal ganz neu gestartet ist
+local BANDS = { questing = Gear.QUESTING_BANDS, healing = Gear.HEALING_BANDS, dungeon = Gear.WEIGHT_BANDS,
+	raid = priv.Raidgewichte and priv.Raidgewichte.BANDS }
+
 local function bandsFor(class, key, mode)
-	if mode == "questing" then
-		local q = Gear.QUESTING_BANDS and Gear.QUESTING_BANDS[class] and Gear.QUESTING_BANDS[class][key]
-		if q and #q > 0 then return q end
-	elseif mode == "healing" then
-		local h = Gear.HEALING_BANDS and Gear.HEALING_BANDS[class] and Gear.HEALING_BANDS[class][key]
-		if h and #h > 0 then return h end
-	end
-	local d = Gear.WEIGHT_BANDS and Gear.WEIGHT_BANDS[class] and Gear.WEIGHT_BANDS[class][key]
-	return d and #d > 0 and d or nil
+	local bands = BANDS[mode] and BANDS[mode][class] and BANDS[mode][class][key]
+	return bands or mode ~= "dungeon" and bandsFor(class, key, "dungeon") or nil
 end
 
--- Die Gewichte einer Spezialisierung auf Stufe und Modus ("dungeon" ab Werk, "questing", "healing"): das erste Band,
+-- Die Gewichte einer Spezialisierung auf Stufe und Modus (dungeon ab Werk, questing, healing, raid): das erste Band,
 -- dessen upTo die Stufe deckt (nach dem Ende das letzte), sonst die Tabelle von Hand; mit Formelgewichten und
 -- einem Nahkampf-DPS-Gewicht, wo die Spezialisierung keins hat. -> Gewichte, Band { source, note, upTo }
 local function weightsFor(class, key, level, mode)
 	level = tonumber(level) or 60
-	mode = mode or "dungeon"
+	if not mode or (mode == "raid" and level < priv.Raidgewichte.LEVEL) then mode = "dungeon" end
 	local authored = WEIGHTS[class] and WEIGHTS[class][key]
 	local bands = bandsFor(class, key, mode)
 	if bands then
@@ -2000,10 +1999,10 @@ local function weightsFor(class, key, level, mode)
 	return withMeleeDps(withFormulaStats(w, class, level), class, key), w and { source = "polestar", upTo = 60 } or nil
 end
 
--- Der Modus der Gewichte: wofuer die Skillung mit der Nummer n da ist (Skillung.lua). Ohne skills: eine fremde Klasse.
-local function modeOf(class, skills, n)
+-- Der Modus der Gewichte: wofuer die aktive Skillung da ist (Skillung.lua). Ohne skills: eine fremde Klasse.
+local function modeOf(class, level, skills)
 	local S = priv.Skillung -- fehlt nach einem Update, bis WoW einmal ganz neu gestartet ist
-	return S and S.purpose(class, CLASSES[class].canHeal, skills, n) or "dungeon"
+	return S and S.purpose(class, CLASSES[class].canHeal, level, skills, skills and skills.active) or "dungeon"
 end
 
 -- Spielerdaten und Spezialisierung, einmal gelesen und bei Talent- und Stufenereignissen verworfen.
@@ -2075,10 +2074,10 @@ local function canDualWield(class, level)
 	return Client.KnowsSpell(DUAL_WIELD_SPELL)
 end
 
--- Ein Schutzkrieger in "dungeon" behaelt den Schild, auch wenn er Beidhaendig kann (#5928 bei Polestar).
+-- Ein Schutzkrieger in der Gruppe behaelt den Schild, auch wenn er Beidhaendig kann (#5928 bei Polestar).
 local function wantsDualWield(class, level, specKey, mode)
 	if not canDualWield(class, level) then return false end
-	if class == "WARRIOR" and specKey == "protection" and mode == "dungeon" then return false end
+	if class == "WARRIOR" and specKey == "protection" and mode ~= "questing" then return false end
 	return true
 end
 
@@ -2130,22 +2129,26 @@ local function wornMark()
 	return table.concat(out, " ")
 end
 
--- Gewichte (Linie, Modus) und die Wertung des Getragenen damit -> { w, spec, mode, score = { [platz] = punkte } }
-local function setOf(w, spec, mode, eqInfo)
+-- Trefferchance.lua fehlt nach einem Update, bis WoW einmal ganz neu gestartet ist: solange ohne Grenze
+local HIT = priv.Trefferchance or { start = function() end, correct = function() return 0 end }
+
+-- Gewichte (Linie, Modus) und die Wertung des Getragenen damit -> { w, spec, mode, score = { [platz] = punkte }, hit }
+local function setOf(c, w, spec, mode, eqInfo)
 	local score = {}
 	for i = 1, #EQUIPPED_SLOTS do
 		local slot = EQUIPPED_SLOTS[i]
 		score[slot] = eqInfo[slot] and scoreWith(eqInfo[slot], w, slot == OFF) or 0
 	end
-	return { w = w, spec = spec, mode = mode, score = score }
+	return { w = w, spec = spec, mode = mode, score = score, hit = HIT.start(c.class, spec, c.level, mode, eqInfo) }
 end
 
-local function keepBest(t, link, s)
+-- t = { Punkte, Angaben des besten, Punkte, Angaben des zweitbesten }
+local function keepBest(t, info, s)
 	if t[1] == nil or s > t[1] then
 		t[3], t[4] = t[1], t[2]
-		t[1], t[2] = s, link
+		t[1], t[2] = s, info
 	elseif t[3] == nil or s > t[3] then
-		t[3], t[4] = s, link
+		t[3], t[4] = s, info
 	end
 end
 
@@ -2162,9 +2165,9 @@ local function bagPartners(w, class, level, specKey, mode)
 				local ok, _, minLevel = usability(info, class, level)
 				local inv = info.inv
 				if ok and minLevel <= level then
-					if inv == 13 or inv == 21 then keepBest(main, link, scoreWith(info, w, false)) end
+					if inv == 13 or inv == 21 then keepBest(main, info, scoreWith(info, w, false)) end
 					if (OFFHAND_INV[inv] and (inv ~= 22 or dw)) or (inv == 13 and dw) then
-						keepBest(off, link, scoreWith(info, w, true))
+						keepBest(off, info, scoreWith(info, w, true))
 					end
 				end
 			end
@@ -2173,9 +2176,11 @@ local function bagPartners(w, class, level, specKey, mode)
 	return main, off
 end
 
+-- -> Punkte, Werte (0, nil ohne passendes Teil)
 local function bagBest(t, exceptLink)
-	if t[1] and t[2] ~= exceptLink then return t[1] end
-	return t[3] or 0
+	local points, info = t[1], t[2]
+	if info and info.link == exceptLink then points, info = t[3], t[4] end
+	return points or 0, info and info.stats
 end
 
 -- Alles zum aktuellen Charakter, was Wertung und Vergleich brauchen. -> Tabelle | nil
@@ -2185,7 +2190,7 @@ local function context()
 	local key = currentSpec(class, classID, level)
 	if not key then return nil end
 	local skills = specCache.skills
-	local mode = modeOf(class, skills, skills and skills.active)
+	local mode = modeOf(class, level, skills)
 	local w, pick = weightsFor(class, key, level, mode)
 	if not w then return nil end
 	return { class = class, classID = classID, level = level, spec = key, mode = mode, skills = skills,
@@ -2221,7 +2226,8 @@ end
 -- ein Einhandstueck gegen einen getragenen Zweihaender mit dem besten passenden Stueck aus den Taschen,
 -- Beidhaendige probieren ein Einhandstueck auch in der Nebenhand.
 -- st = { c = context(), link, info } (wornItems), set = setOf(...); plan: siehe planned; only: nur dieser Platz.
--- -> { delta, old, new, pct, empty, slot, equipped } | nil
+-- -> { delta, old, new, pct, empty, slot, equipped, capped, cap } | nil. capped steckt in new und delta: Um so viel
+-- zaehlt der Wechsel anders, weil Trefferchance eine Grenze hat (cap, siehe Trefferchance.lua).
 local function measure(key, info, st, set, plan, only)
 	local c, w = st.c, set.w
 	local eqLink, eqInfo, eqScore = st.link, st.info, set.score
@@ -2235,30 +2241,35 @@ local function measure(key, info, st, set, plan, only)
 		end
 	end
 	local best
-	local function option(slot, old, new, empty)
+	-- Das Teil kommt auf slot; es gehen die auf gone (sonst das auf slot) und also. partners: Die andere Hand wird
+	-- frei, das beste Gegenstueck aus den Taschen kommt dazu.
+	local function option(slot, gone, also, partners)
 		if only and slot ~= only then return end
-		local delta = new - old
-		if best == nil or delta > best.delta then
-			best = { delta = delta, old = old, new = new, empty = empty and true or false, slot = slot }
+		gone = gone or slot
+		local own, stats = planned(info, w, slot == OFF, eqInfo[slot], plan)
+		local more, moreStats = bagBest(partners or {}, key)
+		local capped, cap = HIT.correct(set.hit, w, { gone, also }, { stats, moreStats })
+		local old, new = eqScore[gone] + (also and eqScore[also] or 0), own + more + capped
+		if best == nil or new - old > best.delta then
+			best = { delta = new - old, old = old, new = new, slot = slot, capped = capped, cap = cap,
+				empty = not (eqLink[gone] or also and eqLink[also]) }
 		end
 	end
-	local function score(slot, off) return (planned(info, w, off, eqInfo[slot], plan)) end
 	if inv == 11 or inv == 12 then
 		local a, b = slots[1], slots[2]
 		local ia, ib = eqInfo[a], eqInfo[b]
 		if only then
-			option(only, eqScore[only], score(only, false), not eqLink[only])
+			option(only)
 		elseif info.unique and ia and ia.id == info.id then
-			option(a, eqScore[a], score(a, false), false)
+			option(a)
 		elseif info.unique and ib and ib.id == info.id then
-			option(b, eqScore[b], score(b, false), false)
+			option(b)
 		else
 			-- der schwaechere geht; ein leerer Platz ist der schwaechste
-			local slot = (not eqLink[a] and a) or (not eqLink[b] and b) or (eqScore[b] < eqScore[a] and b or a)
-			option(slot, eqScore[slot], score(slot, false), not eqLink[slot])
+			option((not eqLink[a] and a) or (not eqLink[b] and b) or (eqScore[b] < eqScore[a] and b or a))
 		end
 	elseif inv == 17 then
-		option(MAIN, eqScore[MAIN] + eqScore[OFF], score(MAIN, false), not eqLink[MAIN] and not eqLink[OFF])
+		option(MAIN, MAIN, OFF)
 	elseif inv == 13 or inv == 21 or OFFHAND_INV[inv] then
 		local main = eqInfo[MAIN]
 		local twoHander = main and main.inv == 17
@@ -2266,23 +2277,12 @@ local function measure(key, info, st, set, plan, only)
 		if twoHander and not set.partners then
 			set.partners = { bagPartners(w, c.class, c.level, set.spec, set.mode) }
 		end
-		if inv == 13 or inv == 21 then
-			if twoHander then
-				option(MAIN, eqScore[MAIN], score(MAIN, false) + bagBest(set.partners[2], key), false)
-			else
-				option(MAIN, eqScore[MAIN], score(MAIN, false), not eqLink[MAIN])
-			end
-		end
+		if inv == 13 or inv == 21 then option(MAIN, MAIN, nil, twoHander and set.partners[2]) end
 		if (OFFHAND_INV[inv] and (inv ~= 22 or dual)) or (inv == 13 and dual) then
-			if twoHander then
-				option(OFF, eqScore[MAIN], score(OFF, true) + bagBest(set.partners[1], key), false)
-			else
-				option(OFF, eqScore[OFF], score(OFF, true), not eqLink[OFF])
-			end
+			if twoHander then option(OFF, MAIN, nil, set.partners[1]) else option(OFF) end
 		end
 	else
-		local slot = slots[1]
-		option(slot, eqScore[slot], score(slot, false), not eqLink[slot])
+		option(slots[1])
 	end
 	if best and best.old > 0 and not best.empty then best.pct = best.delta / best.old * 100 end
 	return best
@@ -2303,7 +2303,7 @@ local function compare(link)
 	local st, wait = { c = c }, nil
 	st.link, st.info, wait = wornItems()
 	if wait then return nil, true end
-	local r = measure(key, info, st, setOf(c.w, c.spec, c.mode, st.info))
+	local r = measure(key, info, st, setOf(c, c.w, c.spec, c.mode, st.info))
 	if not r then return nil end
 	r.minLevel = minLevel
 	-- Ein Gegenstand fuer eine hoehere Stufe laesst sich jetzt nicht tragen: kein Gewinn (Polestar rechnet "ab Stufe N" selbst).
@@ -2417,7 +2417,8 @@ function API.GetWeights(classFile, spec, level, setup)
 		end
 		local key = SPEC_ALIAS[spec] or spec
 		local own = pClass == classFile and context()
-		local w, pick = weightsFor(classFile, key, tonumber(level) or pLevel, own and own.mode or modeOf(classFile))
+		level = tonumber(level) or pLevel
+		local w, pick = weightsFor(classFile, key, level, own and own.mode or modeOf(classFile, level))
 		if not w then return nil end
 		local out = toApiWeights(w, classFile, key)
 		if next(out) == nil then return nil end
@@ -2425,7 +2426,8 @@ function API.GetWeights(classFile, spec, level, setup)
 	end))
 end
 
--- -> Wertung | nil (kein Ausruestungsstueck), true solange der Gegenstand laedt
+-- -> Wertung | nil (kein Ausruestungsstueck), true solange der Gegenstand laedt. Was man nicht traegt, zaehlt mit der
+-- Grenze der Trefferchance: Polestar sucht zu einem Gewinn die zwei Wertungen, deren Unterschied er ist.
 function API.ScoreItem(link, offHand)
 	return unwrap(pcall(function()
 		local key = itemKey(link)
@@ -2435,7 +2437,8 @@ function API.ScoreItem(link, offHand)
 		local info, pending = itemInfo(key)
 		if pending then return nil, true end
 		if not info then return nil end
-		return scoreWith(info, c.w, offHand and true or false)
+		local r = compare(link)
+		return scoreWith(info, c.w, offHand and true or false) + (r and r.capped or 0)
 	end))
 end
 
@@ -2460,14 +2463,11 @@ end
 -- Fuer das Ausruestungsfenster (priv.Bewertung; fehlt, wenn das echte ForeverLevelingBiS da ist)
 ---------------------------------------------------------------------------
 
-local B = { MIN_PCT = MIN_PCT, Changed = fire } -- Changed: Der Spieler hat den Zweck einer Skillung umgestellt.
+local B = { MIN_PCT = MIN_PCT, Changed = fire, HitText = HIT.text } -- Changed: neuer Zweck; HitText: Satz zu capped
 priv.Bewertung = B
 
--- Womit das zweite Urteil rechnet (Skillung.lua) -> Talentlinie, Modus
-local function secondOf(c)
-	local n = 3 - c.skills.active
-	return priv.Skillung.second(c.spec, c.mode, c.skills[n], modeOf(c.class, c.skills, n))
-end
+-- Womit das zweite Urteil rechnet -> Talentlinie, Modus
+local function secondOf(c) return priv.Skillung.second(c, CLASSES[c.class].canHeal) end
 
 -- Wonach gerechnet wird, in einem Wort: Linie und Zweck, beide auch vom zweiten Urteil. Ein anderes heisst: Alle
 -- Ergebnisse von vorher gelten nicht mehr.
@@ -2483,10 +2483,9 @@ function B.Line()
 	end))
 end
 
--- Der Stand fuer viele Vergleiche hintereinander -> { c, line, group, groups, link, info, main, second, guessed }
--- | nil, true solange etwas laedt. main = Gewichte der aktiven Skillung fuer ihren Zweck, second = die fuer das zweite
--- Urteil, guessed: noch keine Talente gelesen, gerechnet wird mit der ueblichen Linie der Klasse; group von groups: die
--- aktive Skillung.
+-- Der Stand fuer viele Vergleiche hintereinander: { c, line, group, groups, link, info, main, second, other, guessed }
+-- | nil, true solange etwas laedt. main = Gewichte der aktiven Skillung (Nummer group von groups), second = die fuer
+-- das zweite Urteil, other = der Stand aus dessen Sicht, guessed: ohne gelesene Talente, mit der ueblichen Linie
 function B.State()
 	return unwrap(pcall(function()
 		local c = context()
@@ -2498,15 +2497,16 @@ function B.State()
 			waiting = true
 			return nil, true
 		end
-		st.main = setOf(c.w, c.spec, c.mode, st.info)
+		st.main = setOf(c, c.w, c.spec, c.mode, st.info)
 		local spec, mode = secondOf(c)
-		st.second = setOf((weightsFor(c.class, spec, c.level, mode)), spec, mode, st.info)
+		st.second = setOf(c, (weightsFor(c.class, spec, c.level, mode)), spec, mode, st.info)
+		st.other = priv.Skillung.other(st)
 		return st
 	end))
 end
 
 -- Vergleich mit dem Stand. plan: Das Teil zaehlt, als truege es die Verzauberung des getragenen; ahead: so viele Stufen ueber der
--- eigenen sind erlaubt; only: nur dieser Platz. -> { slot, delta, pct, old, new, empty, equipped, minLevel, better, effect } |
+-- eigenen sind erlaubt; only: nur dieser Platz. -> wie measure, dazu { minLevel, better, effect } |
 -- nil (nicht tragbar), true solange es laedt. effect: Schmuck oder Relikt, von denen eins keine zaehlbaren Werte hat; es wirkt
 -- ueber einen Effekt (Benutzen, Chance), und der laesst sich nicht vergleichen.
 function B.Compare(st, link, plan, ahead, only)
@@ -2579,7 +2579,7 @@ local function look()
 	specCache = nil
 	local c = old and context()
 	if not c then return end
-	if c.spec ~= old.key or c.mode ~= modeOf(c.class, old.skills, old.skills and old.skills.active) then fire() end
+	if c.spec ~= old.key or c.mode ~= modeOf(c.class, c.level, old.skills) then fire() end
 end
 
 local function lookLater()

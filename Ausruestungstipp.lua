@@ -1,5 +1,5 @@
--- Tooltip im Fenster "Ausruestung": das Teil, die Vorschlaege des Platzes mit Gewinn und Fundort und der Rechenweg. Ein Klick
--- auf einen Quest-Vorschlag fuehrt Polestar dorthin.
+-- Tooltip im Fenster "Ausruestung": das Teil, die Vorschlaege des Platzes mit Gewinn und Fundort und der Rechenweg. Ein
+-- Klick auf einen Quest-Vorschlag fuehrt Polestar dorthin.
 --
 -- Eingaben: die Felder der Zelle (link, alts, missTips, calc, siehe Find.ausrFill). Schreibt nur in den GameTooltip.
 
@@ -33,7 +33,9 @@ function Find.ausrCalc(q)
 	local plan = V.Compare(state, q.link, true, Find.AUSR_AHEAD, q.slot)
 	if not (now and plan) or now.equipped then return out end
 	local r = q.plan and plan or now
-	if r.new - x.sum > 0.05 then add("Dazu das beste Gegenstück aus den Taschen", A.points(r.new - x.sum, true)) end
+	local more = r.new - r.capped - x.sum
+	if more > 0.05 then add("Dazu das beste Gegenstück aus den Taschen", A.points(more, true)) end
+	if r.cap then add(V.HitText(r.capped, r.cap), A.points(r.capped, true)) end
 	if r.empty then return out end
 	add("Getragen", A.points(r.old, true), 1, 1, 1)
 	if r.effect then

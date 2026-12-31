@@ -14,6 +14,9 @@ Beute.lua
 Preise.lua
 Nachschub.lua
 Gold.lua
+Raidgewichte.lua
+Trefferchance.lua
+Erreichbar.lua
 Bewertung.lua
 Ausruestung.lua
 Skillung.lua

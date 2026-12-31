@@ -431,7 +431,7 @@ function A.sourceLine(s, coinFn)
 	local kind = s.kind or (s.quest and "quest" or nil)
 	if kind == "drop" then
 		local t = join(s.npc, s.place)
-		if s.chance then t = t .. " - " .. chanceText(s.chance) .. " %" end
+		t = t .. " - " .. (s.chance and chanceText(s.chance) or "?") .. " %"
 		return "|cffff9f43Beute:|r " .. GREYTXT .. t .. "|r"
 	elseif kind == "quest" then
 		return "|cffffd100Quest:|r " .. GREYTXT .. join(s.title or (s.quest and ("#" .. tostring(s.quest))), s.zone) .. "|r"
@@ -447,10 +447,12 @@ function A.sourceLine(s, coinFn)
 end
 
 -- Nimmt eine Quellzeile von Polestar an? -> Art ("drop", "vendor", "craft") oder nil. known(spell): Rezept bekannt?
-function A.acceptSource(row, known)
+-- item und world (siehe Erreichbar.lua, beide oder keins): dann zaehlt nur, was es in WoW Forever schon gibt.
+function A.acceptSource(row, known, item, world)
 	if type(row) ~= "table" or row.available == false then return nil end
+	if world and not priv.Erreichbar.source(row.src or row, item or {}, world) then return nil end
 	if row.type == "drop" then
-		if num(row.chance) >= A.MIN_CHANCE then return "drop" end
+		if world or num(row.chance) >= A.MIN_CHANCE then return "drop" end
 	elseif row.type == "vendor" then
 		return "vendor"
 	elseif row.type == "craft" then

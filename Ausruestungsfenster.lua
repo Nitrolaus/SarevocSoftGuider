@@ -1,7 +1,7 @@
 -- Das Fenster "Ausruestung": je Platz Getragenes mit Verzauberung, Besitz, Vorschlag mit Fundort und Gewinn.
 --
--- Eingaben: das letzte Ergebnis der Rechnung (Find.ausr), Getragenes und Verzauberungen frisch aus dem Spiel. Tooltip und
--- Klick stehen in Ausruestungstipp.lua, der Knopf fuer den Zweck in Skillung.lua, die Texte in Ausruestung.lua.
+-- Eingaben: das letzte Ergebnis der Rechnung (Find.ausr), Getragenes und Verzauberungen frisch aus dem Spiel. Tooltip
+-- und Klick stehen in Ausruestungstipp.lua, der Knopf fuer den Zweck in Skillung.lua, die Texte in Ausruestung.lua.
 -- Hier wird nicht gerechnet; fehlt ein Ergebnis, fordert das Fenster eins an (Find.ausrRequest).
 
 local _, priv = ...

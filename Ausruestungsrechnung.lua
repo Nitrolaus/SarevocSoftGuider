@@ -1,19 +1,32 @@
--- Die Rechnung hinter dem Fenster "Ausruestung": Besitz, Questbelohnungen und weitere Vorschlaege (Beute, Haendler, Handwerk)
--- je Platz vergleichen. Wann gerechnet wird, steht in der Hauptdatei (Find.ausrRequest, Find.ausrStep), die Vergleiche
--- selbst in Bewertung.lua, das Zusammenfuehren in Ausruestung.lua.
+-- Die Rechnung hinter dem Fenster "Ausruestung": Besitz, Questbelohnungen und weitere Vorschlaege (Beute, Haendler,
+-- Handwerk) je Platz vergleichen. Wann gerechnet wird, steht in der Hauptdatei (Find.ausrRequest, Find.ausrStep), die
+-- Vergleiche selbst in Bewertung.lua, das Zusammenfuehren in Ausruestung.lua.
 --
--- Eingaben: Find (Hauptdatei) und Polestars Codex, Lookup, Gear und ItemDB. Ergebnis: st.next mit den Zeilen der Tabelle.
--- Grenze: laeuft nur in einer Coroutine und gibt etwa alle 40 Eintraege ab; um eine Abgabe darf kein pcall stehen (Lua 5.1).
+-- Eingaben: Find (Hauptdatei) und Polestars Codex, Lookup, Gear und ItemDB. Ergebnis: st.next, die Zeilen der Tabelle.
+-- Grenze: laeuft nur in einer Coroutine und gibt ab, sobald die Zeit fuer das Bild verbraucht ist (AUSR_SLICE); um eine
+-- Abgabe darf kein pcall stehen (Lua 5.1).
 
 local _, priv = ...
 local Find = priv.Find
 
 -- Vorschlaege ueber Questbelohnungen hinaus: Teile aus Polestars Codex mit Stufe von Stufe-12 bis Stufe+3, die ein Upgrade
--- sind und eine annehmbare Quelle haben (Beute ab 5 %, Haendler, bekanntes Rezept).
+-- sind und eine annehmbare Quelle haben (Beute ab 5 %, Haendler, bekanntes Rezept), die es in WoW Forever schon gibt.
 Find.AUSR_AHEAD = 3
 Find.AUSR_BEHIND = 12
-Find.AUSR_TOP = 6 -- je Platz so viele Kandidaten bekommen eine Quellensuche
 Find.AUSR_SKIP_INV = { [4] = true, [18] = true, [19] = true, [24] = true, [27] = true } -- Hemd, Tasche, Wappenrock, Munition, Koecher
+
+Find.AUSR_SLICE = 3 -- so viele Millisekunden rechnet das Fenster hoechstens je Bild
+
+-- Die Funktion, die zwischen zwei Schritten der Rechnung gerufen wird: Ist die Zeit fuer dieses Bild verbraucht, gibt
+-- sie ab. Nach der Zeit statt nach der Zahl der Schritte, weil Polestar vieles beim ersten Lesen erst aufbaut.
+function Find.ausrTicker()
+	local start = debugprofilestop()
+	return function()
+		if debugprofilestop() - start < Find.AUSR_SLICE then return end
+		coroutine.yield()
+		start = debugprofilestop()
+	end
+end
 
 -- Fuehrt fn in einer eigenen Coroutine aus und reicht deren Abgaben nach aussen weiter: ein Fehler darin bricht nur fn ab.
 function Find.ausrSub(fn)
@@ -25,8 +38,25 @@ function Find.ausrSub(fn)
 	end
 end
 
+-- Die Welt des Spielers fuer Erreichbar.lua; nil, wenn die Datei nach einem Update noch nicht geladen ist.
+function Find.ausrWorld(ns)
+	if not priv.Erreichbar then return nil end
+	return { npc = ns.Codex.Npc, side = ns.Lookup.PlayerInfo().code, chance = Find.A.MIN_CHANCE }
+end
+
+-- Aus den Kandidaten die, an die man heute herankommt
+function Find.ausrReach(ns, ids, tick)
+	local world, out = Find.ausrWorld(ns), {}
+	if not world then return ids end
+	for _, id in ipairs(ids) do
+		tick()
+		if priv.Erreichbar.item(ns.Codex.Item(id), world) then out[#out + 1] = id end
+	end
+	return out
+end
+
 -- Kandidaten der Stufe (im Speicher gemerkt je Stufe); gibt etwa alle 300 Pruefungen ab. Nur in einer Coroutine rufen.
-function Find.ausrCand(ns, DB, level)
+function Find.ausrCand(ns, DB, level, tick)
 	local st = Find.ausr
 	if st.cand and st.cand.level == level then return st.cand.ids end
 	local C = ns.Codex
@@ -48,17 +78,44 @@ function Find.ausrCand(ns, DB, level)
 			if req >= lo and req <= hi then ids[#ids + 1] = id end
 		end
 	end
-	st.cand = { level = level, ids = ids }
-	return ids
+	st.cand = { level = level, ids = Find.ausrReach(ns, ids, tick) }
+	return st.cand.ids
 end
 
--- Sucht die Vorschlaege und haengt sie an extra; acc.pending meldet noch ladende Gegenstandsdaten.
+-- Schreibt die erste annehmbare Quelle des Kandidaten c in seine Felder (kind, npc, place, chance ...) -> true | false
+function Find.ausrSource(ns, DB, c, world)
+	local C = ns.Codex
+	local okS, rows = pcall(ns.Lookup.Sources, "item", c.item, true)
+	if not okS or type(rows) ~= "table" then return false end
+	local item = world and C.Item(c.item)
+	for _, row in ipairs(rows) do
+		local kind = Find.A.acceptSource(row, Find.knownRecipe, item, world)
+		if kind then
+			local place = row.zone
+			if row.instance and C.Instance then
+				local okI, inst = pcall(C.Instance, row.instance)
+				if okI and type(inst) == "table" and inst.name then place = inst.name end
+			end
+			local okR, rec = pcall(DB.Get, c.item)
+			c.kind, c.npc, c.place, c.prof = kind, row.label, place, row.label
+			c.chance, c.price = row.chance, row.price
+			c.limited = type(row.src) == "table" and row.src.limited and true or false
+			c.req = okR and type(rec) == "table" and rec.req or nil
+			return true
+		end
+	end
+	return false
+end
+
+-- Sucht die Vorschlaege und haengt sie an extra; acc.pending meldet noch ladende Gegenstandsdaten. Je Platz geht es vom
+-- groessten Gewinn abwaerts, bis genug Teile eine annehmbare Quelle haben: Oft fehlt den staerksten Ruf oder Rezept.
 function Find.ausrSuggest(ns, G, DB, ownedIds, extra, tick, acc, state)
 	local A, Lk, C = Find.A, ns.Lookup, ns.Codex
 	if not (Lk and Lk.Sources and C and C.Each and DB.Get) then return end
 	local level = UnitLevel("player") or 1
+	local world = Find.ausrWorld(ns)
 	local per = {}
-	for _, id in ipairs(Find.ausrCand(ns, DB, level)) do
+	for _, id in ipairs(Find.ausrCand(ns, DB, level, tick)) do
 		if not ownedIds[id] then
 			tick()
 			local r, pend = Find.reward(G, id, state)
@@ -67,33 +124,18 @@ function Find.ausrSuggest(ns, G, DB, ownedIds, extra, tick, acc, state)
 				local list = per[r.slot] or {}
 				per[r.slot] = list
 				list[#list + 1] = { slot = r.slot, delta = r.delta, pct = r.pct, empty = r.empty, effect = r.effect, item = id }
-				table.sort(list, A.better)
-				while #list > Find.AUSR_TOP do list[#list] = nil end
 			end
 		end
 	end
 	for _, list in pairs(per) do
+		table.sort(list, A.better)
+		local found = 0
 		for _, c in ipairs(list) do
 			tick()
-			local okS, rows = pcall(Lk.Sources, "item", c.item, true)
-			if okS and type(rows) == "table" then
-				for _, row in ipairs(rows) do
-					local kind = A.acceptSource(row, Find.knownRecipe)
-					if kind then
-						local place = row.zone
-						if row.instance and C.Instance then
-							local okI, inst = pcall(C.Instance, row.instance)
-							if okI and type(inst) == "table" and inst.name then place = inst.name end
-						end
-						local okR, rec = pcall(DB.Get, c.item)
-						c.kind, c.npc, c.place, c.prof = kind, row.label, place, row.label
-						c.chance, c.price = row.chance, row.price
-						c.limited = type(row.src) == "table" and row.src.limited and true or false
-						c.req = okR and type(rec) == "table" and rec.req or nil
-						extra[#extra + 1] = c
-						break
-					end
-				end
+			if Find.ausrSource(ns, DB, c, world) then
+				extra[#extra + 1] = c
+				found = found + 1
+				if found == A.MAX_ALTS then break end
 			end
 		end
 	end
@@ -103,11 +145,7 @@ end
 function Find.ausrWork(st)
 	local A, V = Find.A, Find.V
 	local owned, others, rewards, extra, pending = {}, {}, {}, {}, false
-	local n = 0
-	local function tick()
-		n = n + 1
-		if n % 40 == 0 then coroutine.yield() end
-	end
+	local tick = Find.ausrTicker()
 	local equipped = Find.ausrEquipped()
 	local ns = Polestar
 	local G, DB = ns and ns.Gear, ns and ns.ItemDB

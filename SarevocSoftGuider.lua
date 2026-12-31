@@ -678,7 +678,11 @@ end
 local MAX_STOPS = 10 -- Questgeber je Durchgang
 local GROUP_KINDS = { dungeon = true, raid = true, ["group-elite"] = true }
 
+local Erreichbar = (select(2, ...) or {}).Erreichbar -- fehlt nach einem Update, bis WoW einmal neu gestartet ist
+
+-- Kann der Charakter die Quest jetzt annehmen? In WoW Forever schon zu haben, Ruf erreicht, Vorquests erledigt.
 local function prereqsDone(q, K)
+	if Erreichbar and not Erreichbar.quest(q, K.GetFactionStanding) then return false end
 	for _, id in ipairs(q.pre or {}) do
 		if not K.IsQuestCompleted(id) then return false end
 	end
@@ -3277,7 +3281,8 @@ function Find.gear()
 		if cut then say("all", "Gear-Suche nach " .. SCAN_LIMIT .. " geprüften Quests beendet.") end
 	end
 	if #picks == 0 then
-		say("important", "Keine Quest mit Ausrüstungs-Upgrade in Reichweite gefunden." .. (pending and Find.PENDING_HINT or ""))
+		say("important", "Keine Quest mit Ausrüstungs-Upgrade in Reichweite gefunden."
+			.. (pending and Find.PENDING_HINT or ""))
 		return
 	end
 	table.sort(picks, Find.better)
