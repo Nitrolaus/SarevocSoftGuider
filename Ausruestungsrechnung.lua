@@ -107,19 +107,87 @@ function Find.ausrSource(ns, DB, c, world)
 	return false
 end
 
--- Sucht die Vorschlaege und haengt sie an extra; acc.pending meldet noch ladende Gegenstandsdaten. Je Platz geht es vom
--- groessten Gewinn abwaerts, bis genug Teile eine annehmbare Quelle haben: Oft fehlt den staerksten Ruf oder Rezept.
-function Find.ausrSuggest(ns, G, DB, ownedIds, extra, tick, acc, state)
-	local A, Lk, C = Find.A, ns.Lookup, ns.Codex
-	if not (Lk and Lk.Sources and C and C.Each and DB.Get) then return end
-	local level = UnitLevel("player") or 1
-	local world = Find.ausrWorld(ns)
+---------------------------------------------------------------- Eine Sicht: ein Stand (Bewertung.lua) und was er ergibt
+-- run = { ns, G, DB, tick, ownedIds, pending } gilt fuer die ganze Rechnung; pending: Das Spiel laedt noch Teile.
+
+-- Was man besitzt -> Teile, die sich lohnen, und die uebrigen
+local function ownParts(run, state)
+	local owned, others = {}, {}
+	for _, o in ipairs(Find.ownGear()) do
+		run.tick()
+		run.ownedIds[o.id] = true -- was man hat, ist kein Vorschlag, auch wenn es nichts taugt
+		local kind, pend = Find.ownCheck(run.G, o, state)
+		if pend then run.pending = true end
+		if kind == "better" then owned[#owned + 1] = o elseif kind then others[#others + 1] = o end
+	end
+	return owned, others
+end
+
+-- Belohnungen der Quests auf Polestars Route; alle jeder Quest, nicht nur die beste. add nimmt eine Belohnung auf.
+local function routeRewards(run, state, list, add)
+	for _, e in ipairs(list) do
+		run.tick()
+		if e.kind == "quest" and e.quest and e.item then
+			local function reward(item, r)
+				add({ slot = r.slot, delta = r.delta, pct = r.pct, empty = r.empty and true or false, effect = r.effect,
+					item = item, quest = e.quest, title = e.questTitle })
+			end
+			if not state then reward(e.item, e) end
+			for _, itemID in ipairs(Find.questItems(run.DB, e.quest)) do
+				local r, pend = Find.reward(run.G, itemID, state)
+				if pend then run.pending = true end
+				if r then reward(itemID, r) end
+			end
+		end
+	end
+end
+
+-- Questbelohnungen: Polestars Route zuerst, dann die Quests im Log und die annehmbaren. Ohne state gilt die Route allein,
+-- wenn sie etwas hergibt.
+local function questRewards(run, state)
+	local rewards, seen = {}, {}
+	local function add(c)
+		local key = tostring(c.quest) .. ":" .. tostring(c.item)
+		if c.slot and not seen[key] then seen[key] = true; rewards[#rewards + 1] = c end
+	end
+	local okR, list, meta = pcall(run.G.RouteUpgrades, true)
+	if not (okR and type(meta) == "table") then meta = {} end
+	if okR and type(list) == "table" then routeRewards(run, state, list, add) end
+	if meta.pending then run.pending = true end
+	if state or #rewards == 0 or meta.noGuide then
+		local found = {}
+		local _, pend = Find.scanGear(run.ns, run.G, run.DB, found, run.tick, state)
+		if pend then run.pending = true end
+		for _, c in ipairs(found) do add(c) end
+	end
+	return rewards
+end
+
+-- Belohnungen werden Vorschlaege der Art "quest": Gebiet der Quest und Stufe des Teils dazu
+local function describe(run, rewards)
+	local zones = {}
+	for _, r in ipairs(rewards) do
+		r.kind = "quest"
+		if zones[r.quest] == nil then
+			local okQ, q = pcall(run.DB.Quest, r.quest)
+			zones[r.quest] = okQ and type(q) == "table" and q.zoneName or false
+		end
+		r.zone = zones[r.quest] or nil
+		if run.DB.Get then
+			local okG, rec = pcall(run.DB.Get, r.item)
+			if okG and type(rec) == "table" then r.req = rec.req end
+		end
+	end
+end
+
+-- Die Kandidaten, die mit diesem Stand besser sind als das Getragene -> { [Platz] = Liste, bestes zuerst }
+local function betterParts(run, state)
 	local per = {}
-	for _, id in ipairs(Find.ausrCand(ns, DB, level, tick)) do
-		if not ownedIds[id] then
-			tick()
-			local r, pend = Find.reward(G, id, state)
-			if pend then acc.pending = true end
+	for _, id in ipairs(Find.ausrCand(run.ns, run.DB, UnitLevel("player") or 1, run.tick)) do
+		if not run.ownedIds[id] then
+			run.tick()
+			local r, pend = Find.reward(run.G, id, state)
+			if pend then run.pending = true end
 			if r and r.slot then
 				local list = per[r.slot] or {}
 				per[r.slot] = list
@@ -127,113 +195,73 @@ function Find.ausrSuggest(ns, G, DB, ownedIds, extra, tick, acc, state)
 			end
 		end
 	end
-	for _, list in pairs(per) do
-		table.sort(list, A.better)
+	for _, list in pairs(per) do table.sort(list, Find.A.better) end
+	return per
+end
+
+-- Weitere Vorschlaege (Beute, Haendler, Handwerk) in die Liste extra. Je Platz geht es vom groessten Gewinn abwaerts, bis
+-- genug Teile eine annehmbare Quelle haben: Oft fehlt den staerksten Ruf oder Rezept.
+function Find.ausrSuggest(run, state, extra)
+	local Lk, C = run.ns.Lookup, run.ns.Codex
+	if not (Lk and Lk.Sources and C and C.Each and run.DB.Get) then return end
+	local world = Find.ausrWorld(run.ns)
+	for _, list in pairs(betterParts(run, state)) do
 		local found = 0
 		for _, c in ipairs(list) do
-			tick()
-			if Find.ausrSource(ns, DB, c, world) then
+			run.tick()
+			if Find.ausrSource(run.ns, run.DB, c, world) then
 				extra[#extra + 1] = c
 				found = found + 1
-				if found == A.MAX_ALTS then break end
+				if found == Find.A.MAX_ALTS then break end
 			end
 		end
 	end
 end
 
--- Die Rechnung (laeuft in einer Coroutine): Besitz, Belohnungen, Vorschlaege, Zusammenfuehrung. Schreibt das Ergebnis erst am Ende.
-function Find.ausrWork(st)
-	local A, V = Find.A, Find.V
-	local owned, others, rewards, extra, pending = {}, {}, {}, {}, false
-	local tick = Find.ausrTicker()
-	local equipped = Find.ausrEquipped()
-	local ns = Polestar
-	local G, DB = ns and ns.Gear, ns and ns.ItemDB
-	local noGear = not (G and G.RouteUpgrades and G.CompareToEquipped and G.IsUpgrade and DB and DB.IsLoaded and DB.Quest)
-	if not noGear then
-		if not DB.IsLoaded() and DB.Load and not InCombatLockdown() then pcall(DB.Load) end
-		if not DB.IsLoaded() then noGear = true end
-	end
-	-- Der Stand fuer alle Vergleiche: Talentlinie, Gewichte, Getragenes samt Verzauberung; ohne ihn vergleicht Polestar.
-	local state
-	if V and not noGear then
-		local wait
-		state, wait = V.State()
-		if wait then pending = true end
-	end
-	if not noGear then
-		-- Besitz: Taschen, dann die gemerkte Bank.
-		local ownedIds = {}
-		for _, o in ipairs(Find.ownGear()) do
-			tick()
-			ownedIds[o.id] = true -- was man hat, ist kein Vorschlag, auch wenn es nichts taugt
-			local kind, pend = Find.ownCheck(G, o, state)
-			if pend then pending = true end
-			if kind == "better" then owned[#owned + 1] = o elseif kind then others[#others + 1] = o end
-		end
-		-- Belohnungen: Polestars Route zuerst (dazu alle Belohnungen jeder Quest), dann die Quests im Log und die annehmbaren.
-		-- Ohne state gilt die Route allein, wenn sie etwas hergibt.
-		local okR, list, meta = pcall(G.RouteUpgrades, true)
-		if not (okR and type(meta) == "table") then meta = {} end
-		local seenQ = {}
-		local function add(c)
-			local key = tostring(c.quest) .. ":" .. tostring(c.item)
-			if c.slot and not seenQ[key] then seenQ[key] = true; rewards[#rewards + 1] = c end
-		end
-		if okR and type(list) == "table" then
-			for _, e in ipairs(list) do
-				tick()
-				if e.kind == "quest" and e.quest and e.item then
-					if not state then
-						add({ slot = e.slot, delta = e.delta, pct = e.pct, empty = e.empty and true or false, item = e.item,
-							quest = e.quest, title = e.questTitle })
-					end
-					for _, itemID in ipairs(Find.questItems(DB, e.quest)) do
-						local r, pend = Find.reward(G, itemID, state)
-						if pend then pending = true end
-						if r then
-							add({ slot = r.slot, delta = r.delta, pct = r.pct, empty = r.empty, effect = r.effect, item = itemID,
-								quest = e.quest, title = e.questTitle })
-						end
-					end
-				end
-			end
-		end
-		if meta.pending then pending = true end
-		if state or #rewards == 0 or meta.noGuide then
-			local found = {}
-			local _, pend = Find.scanGear(ns, G, DB, found, tick, state)
-			if pend then pending = true end
-			for _, c in ipairs(found) do add(c) end
-		end
-		-- Questbelohnungen werden Vorschlaege der Art "quest": Gebiet der Quest und Stufe des Teils dazu.
-		local zones = {}
-		for _, r in ipairs(rewards) do
-			r.kind = "quest"
-			if zones[r.quest] == nil then
-				local okQ, q = pcall(DB.Quest, r.quest)
-				zones[r.quest] = okQ and type(q) == "table" and q.zoneName or false
-			end
-			r.zone = zones[r.quest] or nil
-			if DB.Get then
-				local okG, rec = pcall(DB.Get, r.item)
-				if okG and type(rec) == "table" then r.req = rec.req end
-			end
-		end
-		-- Weitere Vorschlaege: Beute, Haendler, Handwerk. Ein Fehler darin laesst den Rest der Tabelle stehen.
-		local acc = { pending = false }
-		Find.ausrSub(function() Find.ausrSuggest(ns, G, DB, ownedIds, extra, tick, acc, state) end)
-		if acc.pending then pending = true end
-	end
-	local rows = A.merge(equipped, owned, rewards, extra, others)
-	-- Was in der Tabelle steht, bekommt noch das zweite Urteil: mit der anderen Skillung oder fuer den anderen Zweck.
-	local function second(link, plan, slot) return Find.S.verdict(state, V.Second(state, link, plan, slot)) end
-	for _, row in ipairs(state and rows or {}) do
+-- Was in der Tabelle steht, bekommt noch das zweite Urteil: mit der anderen Skillung oder fuer den anderen Zweck.
+local function secondOpinion(state, rows)
+	local function second(link, plan, slot) return Find.S.verdict(state, Find.V.Second(state, link, plan, slot)) end
+	for _, row in ipairs(rows) do
 		local o = row.owned or row.other
 		if o then o.second = second(o.link, o.needs or false, o.slot) end
 		for _, c in ipairs(row.alts) do c.second = second("item:" .. c.item, true, c.slot) end
 	end
-	local okK, rec2 = pcall(Find.stockRec)
-	st.next = { rows = rows, pending = pending, noGear = noGear,
-		bankSeen = okK and rec2.bankTime ~= nil or false, line = state and state.line or nil }
+end
+
+-- Die Zeilen der Tabelle fuer einen Stand; ohne state vergleicht Polestar.
+local function view(run, state, equipped)
+	local owned, others = ownParts(run, state)
+	local rewards, extra = questRewards(run, state), {}
+	describe(run, rewards)
+	-- Ein Fehler in den weiteren Vorschlaegen laesst den Rest der Tabelle stehen.
+	Find.ausrSub(function() Find.ausrSuggest(run, state, extra) end)
+	local rows = Find.A.merge(equipped, owned, rewards, extra, others)
+	if state then secondOpinion(state, rows) end
+	return rows
+end
+
+-- Womit gerechnet wird -> run; ohne Polestars Ausruestungsdaten nil
+local function prepare()
+	local ns = Polestar
+	local G, DB = ns and ns.Gear, ns and ns.ItemDB
+	if not (G and G.RouteUpgrades and G.CompareToEquipped and G.IsUpgrade and DB and DB.IsLoaded and DB.Quest) then return nil end
+	if not DB.IsLoaded() and DB.Load and not InCombatLockdown() then pcall(DB.Load) end
+	if not DB.IsLoaded() then return nil end
+	return { ns = ns, G = G, DB = DB, tick = Find.ausrTicker(), ownedIds = {}, pending = false }
+end
+
+-- Die Rechnung (laeuft in einer Coroutine). Schreibt das Ergebnis erst am Ende.
+function Find.ausrWork(st)
+	local equipped, run = Find.ausrEquipped(), prepare()
+	local state, wait, rows
+	if run and Find.V then state, wait = Find.V.State() end
+	if run then
+		run.pending = wait and true or false
+		rows = view(run, state, equipped)
+	else
+		rows = Find.A.merge(equipped, {}, {}, {}, {})
+	end
+	local okK, rec = pcall(Find.stockRec)
+	st.next = { rows = rows, pending = run and run.pending or false, noGear = not run,
+		bankSeen = okK and rec.bankTime ~= nil or false, line = state and state.line or nil }
 end
