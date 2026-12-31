@@ -1,5 +1,19 @@
 # Änderungen
 
+## 1.47.0 - 2026-12-31
+- Neu: Auf Stufe 60 bringt keine Quest mehr Erfahrung, deshalb zeigt die Leiste dort etwas anderes. Aus "Nächstes Gebiet" wird der Knopf "Meine Ziele", aus dem Ausrufezeichen ein Schild mit Stern, der Knopf "Ruf". Das schaltet sich beim Einloggen und beim Aufstieg von selbst um. Bis Stufe 59 bleibt alles wie bisher, und größer wird die Leiste nicht.
+- Neu: Das Fenster "Meine Ziele" zeigt, was sich noch lohnt und wie weit du bist: der Zugang zu Onyxias Hort, Ruf, bessere Ausrüstung, die Wochenquest aus Beutebucht und Gebiete mit offenen Quests. Hak eines an, und Polestar führt dich Schritt für Schritt. Das Fenster öffnet sich nur, wenn du auf den Knopf klickst, und ist immer gleich groß.
+- Von selbst startet dort nichts. Ein gewähltes Ziel bleibt, bis es geschafft ist, du den Haken wegnimmst oder etwas anderes wählst.
+- Neu: Das Fenster "Ruf" nennt die Fraktionen, bei denen für dich noch Quests offen sind, mit deinem Rufstand und dem Ruf, den sie noch bringen. Ein Haken führt erst zu den Quests ab Stufe 48, danach zu den grauen. Dort steht "bis zu", weil ungeklärt ist, ob graue Quests auf Stufe 60 weniger Ruf geben.
+- Dungeon-Fenster: Auf Stufe 60 stehen die Dungeons oben, in denen etwas Besseres für dich liegt, mit der Zahl der Teile.
+- Gebietsliste: Auf Stufe 60 steht vorn, wo noch die meisten Quests ab Stufe 48 offen sind, auch in Gebieten unter deiner Stufe.
+- Einstellungen: "Auf Stufe 60: Ziele statt Erfahrung" schaltet das alles ab.
+- Behoben, auf jeder Stufe: Manche Quests zählten als offen, obwohl du sie nicht mehr annehmen kannst, weil du eine andere Fassung davon schon gemacht hast oder schon weiter bist.
+- Behoben: Der Knopf für den Eingang eines Dungeons führt nur noch dann neu, wenn der Weg zu diesem Dungeon gerade läuft.
+- Noch nicht dabei: Set-Teile und Ruf aus den neuen Raids. Dazu hat Polestar noch keine Daten.
+- Technik: neu sind `Stufe60.lua`, `Ziele.lua`, `Zielfenster.lua`, `Ruf.lua`, `Wochenquest.lua` und das selbst gezeichnete Bild `Ruf.tga`. Geprüft im Nachbau mit Polestars echten Daten (0.5.1), im Spiel noch nicht.
+- Update: Es kommen neue Dateien dazu. Beende WoW einmal ganz und starte es neu, ein /reload reicht nicht. Der Preisholer ist unverändert (1.3.0).
+
 ## 1.46.1 - 2026-12-31
 - Neu: Läuft Polestar im Lite-Modus, sagt der SoftGuider das einmal im Chat, kurz nach dem Einloggen oder nach dem Umschalten. Im Lite-Modus fehlen die Sterne auf dem Boden, obwohl die Linie auf der Minimap weiterläuft, und in Polestars Auswahl steht davon nichts. `/polestar full` schaltet sie ein.
 - Umgestellt wird dabei nichts. Im Vollmodus und bei abgeschalteter Bodenspur kommt kein Hinweis, und ein `/reload` allein löst ihn nicht aus.

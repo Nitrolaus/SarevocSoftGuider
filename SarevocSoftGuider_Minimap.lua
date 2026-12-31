@@ -72,10 +72,12 @@ end
 
 -- kind: head (Ueberschrift), sep (Trenner), note (Text ohne Klick), row (Aktion), check (Haken mit get).
 -- fn: Name der Funktion in ns.Menu, arg: Argument dazu; close: Menue nach der Aktion schliessen.
+-- textFn: wechselnder Text, auf Stufe 60 etwa "Meine Ziele ..." (Stufe60.lua).
 M.items = {
 	{ kind = "head", text = "SoftGuider" },
 	{ kind = "row", text = "Gebiet pr\195\188fen", fn = "checkZone", close = true },
-	{ kind = "row", text = "N\195\164chstes Gebiet ...", fn = "nextZone", close = true },
+	{ kind = "row", text = "N\195\164chstes Gebiet ...", fn = "nextZone", close = true,
+		textFn = function() return call("zoneText") or "N\195\164chstes Gebiet ..." end },
 	{ kind = "row", text = "Abgeben (Abgaberunde)", fn = "handIn", close = true },
 	{ kind = "row", text = "Flugmeister ...", fn = "flight", owner = true, close = true },
 	{ kind = "row", text = "Neu laden und Gebiet pr\195\188fen", fn = "reload" },
@@ -116,6 +118,7 @@ function M.sync()
 			if r.on then r.box:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
 			else r.box:SetColorTexture(0.3, 0.3, 0.3, 1) end
 		end
+		if r.item.textFn then r.txt:SetText(r.item.textFn()) end
 	end
 end
 

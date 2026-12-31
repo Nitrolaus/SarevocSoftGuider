@@ -26,8 +26,9 @@ $fassung = $zeile.Matches[0].Groups[1].Value
 $dateien = 'SarevocSoftGuider.toc', 'MobData.lua', 'Beute.lua', 'Preise.lua', 'Nachschub.lua', 'Gold.lua',
     'Raidgewichte.lua', 'Trefferchance.lua', 'Erreichbar.lua', 'Bewertung.lua', 'Ausruestung.lua', 'Skillung.lua',
     'SarevocSoftGuider.lua', 'Ausruestungsrechnung.lua', 'Ausruestungstipp.lua', 'Ausruestungszeile.lua',
-    'Ausruestungsfenster.lua', 'Fenstergriff.lua', 'Litemodus.lua', 'Zeichen.lua', 'Chat.lua', 'Texte.lua',
-    'Questklick.lua', 'Melder.lua', 'Bilder.tga', 'Griff.tga', 'SarevocSoftGuider_Minimap.lua',
+    'Ausruestungsfenster.lua', 'Fenstergriff.lua', 'Litemodus.lua', 'Zielfenster.lua', 'Ruf.lua',
+    'Wochenquest.lua', 'Ziele.lua', 'Stufe60.lua', 'Zeichen.lua', 'Chat.lua', 'Texte.lua',
+    'Questklick.lua', 'Melder.lua', 'Bilder.tga', 'Griff.tga', 'Ruf.tga', 'SarevocSoftGuider_Minimap.lua',
     'LICENSE', 'THIRD-PARTY-NOTICES.md', 'README.md'
 $dist = Join-Path $root 'dist'
 $stufe = Join-Path $dist 'stufe'

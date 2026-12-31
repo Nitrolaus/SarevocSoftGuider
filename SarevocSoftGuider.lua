@@ -28,6 +28,9 @@
 -- 12. Fester Weg (1.10.0): Was ein Knopf als Ziel gewaehlt hat, bleibt, bis der Spieler dort ist oder einen anderen Knopf des
 --    SoftGuiders drueckt; weder der SoftGuider noch Polestar ersetzen oder verstecken den Reiter von selbst
 --    (SarevocSoftGuiderCharDB.lock, Find.lockSet/lockClear/locked, Haken auf Polestars Engine.SelectTab).
+-- 13. Stufe 60 (1.47.0): Auf der Hoechststufe wird aus "Nächstes Gebiet" der Knopf "Meine Ziele" und aus "Meiste
+--    Erfahrung" der Knopf "Ruf". Umgeschaltet wird in Stufe60.lua, gerechnet in Ruf.lua, gezeigt in Ziele.lua; hier
+--    stehen nur die Anschluesse.
 -- /softguider zeigt die Lage, /softguider gebiet prueft das Gebiet, /softguider gebiete zeigt die Gebietswahl,
 -- /softguider leeren vergisst alle gemerkten Quests, /softguider minimap schaltet den Minimap-Knopf (SarevocSoftGuider_Minimap.lua).
 -- Lizenz: GPLv3, siehe LICENSE.
@@ -59,6 +62,7 @@ local DEFAULTS = {
 	},
 	closeTabs = true, keepRoute = false, tidyLogin = true, rememberDropped = true, rememberRepeat = true,
 	questieFocus = true, questChat = true, showBar = true, markBar = true, chanBar = true, textBar = true, ahRead = true, ahTip = true, ahNet = true, lootNote = true, farmNote = true, chat = "important", prequestZone = true, specAuto = true,
+	maxGoals = true,
 }
 
 local function acct()
@@ -680,9 +684,14 @@ local GROUP_KINDS = { dungeon = true, raid = true, ["group-elite"] = true }
 
 local Erreichbar = (select(2, ...) or {}).Erreichbar -- fehlt nach einem Update, bis WoW einmal neu gestartet ist
 
--- Kann der Charakter die Quest jetzt annehmen? In WoW Forever schon zu haben, Ruf erreicht, Vorquests erledigt.
+-- Kann der Charakter die Quest jetzt annehmen? In WoW Forever schon zu haben, Ruf erreicht, Vorquests erledigt und
+-- nicht durch eine andere ersetzt: Dieselbe Quest gibt es oft bei mehreren Gebern, und wer schon weiter ist, bekommt
+-- keinen Zubringer mehr.
 local function prereqsDone(q, K)
 	if Erreichbar and not Erreichbar.quest(q, K.GetFactionStanding) then return false end
+	for _, id in ipairs(q.closedBy or {}) do
+		if K.IsQuestCompleted(id) or K.IsOnQuest(id) then return false end
+	end
 	for _, id in ipairs(q.pre or {}) do
 		if not K.IsQuestCompleted(id) then return false end
 	end
@@ -852,9 +861,10 @@ local function logAnchor(step, id, map, K)
 end
 
 -- Der Polestar-Schritt einer Quest im Log (Ziele, dann Abgabe), `lead` steht vor seiner Notiz; nil, wenn er sich nicht bauen laesst.
-local function questLogStep(q, Lk, from, lead)
+-- opts (darf fehlen) geht unveraendert an Polestar.
+local function questLogStep(q, Lk, from, lead, opts)
 	if not Lk.QuestStep then return nil end
-	local ok, step = pcall(Lk.QuestStep, q, from)
+	local ok, step = pcall(Lk.QuestStep, q, from, opts)
 	if ok and type(step) == "table" and type(step.goals) == "table" then
 		step.note = lead .. (step.note and (" " .. step.note) or "")
 		return step
@@ -989,6 +999,9 @@ local Find = { mem = {}, version = "1.1.16", A = (select(2, ...) or {}).Ausruest
 	-- V fehlt, wenn das echte Forever Leveling BiS rechnet, und nach einem Update bis zum Neustart (S nicht geladen)
 	V = (select(2, ...) or {}).Skillung and (select(2, ...) or {}).Bewertung, S = (select(2, ...) or {}).Skillung,
 	P = (select(2, ...) or {}).Preise, G = (select(2, ...) or {}).Gold }
+function Find.maxed() return false end -- Stufe60.lua setzt sie neu; bis dahin gilt nie die Hoechststufe
+-- Weitere Woerter fuer Find.guide: [wort] = Funktion(ns, nummer) -> Fuehrung | nil, Grund (Ruf.lua, Wochenquest.lua)
+Find.words = {}
 local focus = {} -- Questie-Fokus und Hilfen der Vorquest-Reiter; hier oben, weil prequestGuide sie braucht
 local Hand = {} -- Abgaberunde (Planer sghandin); der Code steht vor Find.BTN, hier oben, weil openZone und activeTask sie brauchen
 
@@ -1351,6 +1364,16 @@ local function prequestGuide(arg)
 	return { title = title, steps = steps }
 end
 
+-- Ab welcher Queststufe gesucht wird (die Zahl selbst zaehlt nicht mehr mit) und ob die Hoechststufe gilt. Beim
+-- Leveln: alles ueber Grau. Auf der Hoechststufe gibt es keine Erfahrung mehr, aber Quests ab Stufe GOLD_FROM zahlen
+-- Gold: Dann zaehlen sie alle gleich, und die Stufe des Gebiets ist egal.
+Find.GOLD_FROM = 48
+function Find.questFloor(bandHi)
+	if Find.maxed() then return Find.GOLD_FROM - 1, true end
+	local QDB = Polestar.QuestDB
+	return QDB and QDB.GreyLevel and QDB.GreyLevel(bandHi) or 0, false
+end
+
 local function zoneGuide(map)
 	local ns = Polestar
 	local C, Lk, K = ns and ns.Codex, ns and ns.Lookup, ns and ns.Compat
@@ -1359,8 +1382,7 @@ local function zoneGuide(map)
 	if not map then return nil, "unknown" end
 	local p = Lk.PlayerInfo()
 	local bandLo, bandHi = levelBand(p)
-	local QDB = ns.QuestDB
-	local grey = QDB and QDB.GreyLevel and QDB.GreyLevel(bandHi) or 0
+	local grey = Find.questFloor(bandHi)
 	local ids, givers, list = {}, {}, {}
 	local c = col()
 	local units = (c.memberFirst and IsInGroup()) and memberUnits() or nil
@@ -1546,15 +1568,17 @@ local function continentOf(map)
 	return nil
 end
 
-local function survey()
+-- pause: wird je Quest gerufen, damit eine Coroutine zwischendurch abgeben kann (Ziele.lua).
+local function survey(pause)
 	local ns = Polestar
 	local C, Lk, K = ns.Codex, ns.Lookup, ns.Compat
 	local p = Lk.PlayerInfo()
 	local bandLo, bandHi = levelBand(p)
-	local grey = ns.QuestDB and ns.QuestDB.GreyLevel and ns.QuestDB.GreyLevel(bandHi) or 0
+	local grey, maxed = Find.questFloor(bandHi)
 	local zones = {}
 	local c = col()
 	C.Each("quest", function(id)
+		if pause then pause() end
 		local q = C.Quest(id)
 		if type(q) ~= "table" or not q.level or q.unseen then return end
 		-- Nur Quests, die ein Gebiet zum Leveln machen: keine Klassen-, Berufs-, Fest-, PvP- und wiederholbaren Quests.
@@ -1576,7 +1600,7 @@ local function survey()
 			z.g = z.g + 1
 		else
 			z.n = z.n + 1
-			z.w = z.w + ((logged or q.level >= bandHi - 2) and 1 or 0.5)
+			z.w = z.w + ((logged or maxed or q.level >= bandHi - 2) and 1 or 0.5)
 			if logged then z.log = z.log + 1 end
 		end
 	end)
@@ -1605,11 +1629,15 @@ local function ranked(zones, here)
 	local bandLo, bandHi = levelBand(Polestar.Lookup.PlayerInfo())
 	local withLevels = Polestar.Maps and Polestar.Maps.GetZoneLevels
 	local cc = col()
+	local _, maxed = Find.questFloor(bandHi)
 	local list = {}
 	for m, z in pairs(zones) do
 		local lo, hi = levelsOf(m)
-		-- Nie ein Gebiet unter der Stufe: hoechste Gebietsstufe mehr als 2 unter dem Charakter.
-		if m ~= here and z.n >= cc.minHere and z.share < cc.worn / 100 and (lo or not withLevels) and not (hi and hi < bandHi - 2) then
+		-- Beim Leveln nie ein Gebiet unter der Stufe: hoechste Gebietsstufe mehr als 2 unter dem Charakter.
+		local under = hi and hi < bandHi - 2
+		-- Auf der Hoechststufe zaehlt nur, wo noch genug offen ist: auch hier, auch wenn das meiste schon erledigt ist.
+		local fits = maxed or m ~= here and z.share < cc.worn / 100 and not under
+		if fits and z.n >= cc.minHere and (lo or not withLevels) then
 			local c = continentOf(m)
 			z.other = (cont and c and c ~= cont) and true or false
 			if cc.otherCont or not z.other then
@@ -1621,12 +1649,15 @@ local function ranked(zones, here)
 					z.contName = info and info.name or "?"
 				end
 				z.lo, z.hi = lo, hi
-				z.score = z.w * (1 - z.share) * f
+				z.score = maxed and z.n or z.w * (1 - z.share) * f
 				list[#list + 1] = z
 			end
 		end
 	end
-	table.sort(list, function(a, b) return a.score > b.score end)
+	table.sort(list, function(a, b)
+		if a.score ~= b.score then return a.score > b.score end
+		return a.map < b.map
+	end)
 	return list
 end
 
@@ -1933,10 +1964,9 @@ local function dungeonGuide(key)
 end
 
 local function noneMessage()
-	if grouped() then
-		return "Hier gibt es keine passenden Quests mehr, die ihr als Gruppe schafft."
-	end
-	return "Hier gibt es keine passenden Quests mehr, die du allein schaffst."
+	local who = grouped() and "ihr als Gruppe schafft" or "du allein schaffst"
+	return "Hier gibt es keine passenden Quests mehr, die " .. who .. "."
+		.. (Find.maxed() and " Was jetzt lohnt, steht unter \"Meine Ziele\"." or "")
 end
 
 local function openZone(map)
@@ -2116,7 +2146,8 @@ local function checkZone()
 	local low = hiHere and hiHere < bandHi - 2
 	local cc = col()
 	local thin = here.n < cc.minHere or here.share >= cc.worn / 100 or zoneHidden(map) or low
-	if thin and best and cc.suggestBetter then
+	-- Auf der Hoechststufe gibt es kein besseres Gebiet zum Leveln.
+	if thin and best and cc.suggestBetter and not Find.maxed() then
 		local K = ns.Compat
 		local name = function(m) return K.MapName and K.MapName(m) or tostring(m) end
 		local who = grouped() and ("deine Gruppe" .. bandTxt) or "dich allein"
@@ -2322,7 +2353,7 @@ local function makePicker()
 	tinsert(UISpecialFrames, "SarevocSoftGuiderZones") -- Esc schliesst
 	local title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	title:SetPoint("TOP", 0, -5)
-	title:SetText("Nächstes Gebiet - hak eines an")
+	f.head = title
 	f.rows = {}
 	for i = 1, ROWS do
 		local r = CreateFrame("Frame", nil, f)
@@ -2362,12 +2393,14 @@ local function makePicker()
 end
 
 local function nextZone()
-	Find.lockClear("next")
+	-- Auf der Hoechststufe bleibt ein Ziel, bis hier ein anderes gewaehlt ist.
+	if not Find.maxed() then Find.lockClear("next") end
 	local ns = Polestar
 	if not (ns and ns.Lookup and ns.Lookup.Guide and ns.Compat and ns.Codex) then say("error", "Polestar ist noch nicht bereit."); return end
 	if ns.Codex.Load then ns.Codex.Load() end
 	local map = ns.Compat.GetUnitZone and ns.Compat.GetUnitZone("player")
 	local f = makePicker()
+	f.head:SetText((Find.maxed() and "Gebiete mit offenen Quests" or "Nächstes Gebiet") .. " - hak eines an")
 	f.ranked = ranked(survey(), map)
 	f:Show()
 	refreshPicker()
@@ -2529,7 +2562,8 @@ end
 -- Zum Dungeon: ein Reiter mit dem Weg zum Eingang des ersten gewaehlten Dungeons (seit 1.11.0 ohne Quest-Runde bei den
 -- Questgebern; die Vorquests haben ihren eigenen Knopf). Hat der Dungeon mehrere Eingaenge, gilt der gewaehlte
 -- (Find.entPoint). Danach sind alle anderen Reiter zu und der grüne Haken steht auf "Dungeon". Gibt den Reiter zurueck.
-local function goDungeon()
+-- only: Schluessel eines gewaehlten Dungeons, zu dem es statt zum ersten geht.
+local function goDungeon(only)
 	local ns = Polestar
 	local Dg = ns and ns.Dungeons
 	local DS = ns and ns.UI and ns.UI.DungeonsSection
@@ -2537,8 +2571,8 @@ local function goDungeon()
 		say("error", "Polestars Dungeon-Teil fehlt.")
 		return nil
 	end
-	local keys = DS.Picked()
-	if #keys == 0 then return nil end
+	local key = only or DS.Picked()[1]
+	if not key then return nil end
 	setDungeonOn(true)
 	-- Sind alle sechs Reiter belegt, geht der letzte zu, damit Platz ist (unter Zuletzt geschlossen zu holen).
 	local function open(fn)
@@ -2550,13 +2584,13 @@ local function goDungeon()
 		end
 		return gid, why
 	end
-	local gid, why = open(function() return ns.Lookup.Guide(DUNGEON_PLANNER, keys[1]) end)
-	if gid == true then gid = "lookup/" .. DUNGEON_PLANNER .. "/" .. keys[1] end
+	local gid, why = open(function() return ns.Lookup.Guide(DUNGEON_PLANNER, key) end)
+	if gid == true then gid = "lookup/" .. DUNGEON_PLANNER .. "/" .. key end
 	if not gid then
 		say("error", "Zum Dungeon ging nicht (" .. tostring(why) .. ").")
 		return nil
 	end
-	local dname, en, e0, line = Find.entTold(keys[1])
+	local dname, en, e0, line = Find.entTold(key)
 	say("important", line)
 	if ns.Set then pcall(ns.Set, "ui.shown", true) end
 	closeOtherTabs(gid, true)
@@ -2567,7 +2601,7 @@ local function goDungeon()
 end
 
 local function openDungeons()
-	Find.lockClear("dungeon")
+	if not Find.maxed() then Find.lockClear("dungeon") end -- wie bei nextZone
 	local ns = Polestar
 	local Dg = ns and ns.Dungeons
 	local DS = ns and ns.UI and ns.UI.DungeonsSection
@@ -2610,6 +2644,8 @@ local function openDungeons()
 		list[#list + 1] = { header = "Niedrigere Dungeons (unter deiner Stufe)" }
 		for _, d in ipairs(lower) do list[#list + 1] = d end
 	end
+	-- Ziele.lua: auf der Hoechststufe die mit besseren Teilen nach oben
+	if Find.goalDungeons then list = Find.goalDungeons(list, DROWS) end
 	-- Offene Vorquests je Dungeon: nur beim Oeffnen des Fensters gezaehlt.
 	local shown, counts = {}, {}
 	for _, d in ipairs(list) do
@@ -2691,12 +2727,14 @@ local function openDungeons()
 			r.check:Show()
 			local q = d.quests or {}
 			local best = bestOf[d.key]
+			-- Auf der Hoechststufe zaehlt, was dort fuer einen liegt, beim Leveln, ab wann es passt.
+			local tail = Find.maxed() and Find.goalParts(d.key)
+				or best and best ~= dungeonLow(d) and (" - am besten ab " .. best) or ""
 			-- Die Zeile nennt das Gebiet des gewaehlten Eingangs (wechselt mit dem Knopf, deshalb eine Funktion).
 			local function rowText()
 				local ent = Find.entPoint(d.key) or d.entrance
 				local text = d.name .. ((ent and ent.map) and (" (" .. zoneName(ent.map) .. ")") or "") .. " - Stufe " .. dungeonLow(d) .. "-" .. (d.maxLevel or d.minLevel) .. " - "
-					.. (q[side] or 0) .. " Quests"
-					.. ((best and best ~= dungeonLow(d)) and (" - am besten ab " .. best) or "")
+					.. (q[side] or 0) .. " Quests" .. tail
 				if dungeonDone[d.key] then
 					text = "|cff808080" .. text .. " (erledigt)|r"
 				elseif (counts[d.key] or 0) > 0 then
@@ -2724,7 +2762,8 @@ local function openDungeons()
 					r.text:SetText(rowText())
 					if GameTooltip:GetOwner() == self then tip(self) end
 					-- Wird dieser Dungeon gerade angeführt, gilt der neue Eingang sofort.
-					if dungeonOn() and DS.Picked()[1] == d.key then goDungeon() end
+					local gid = "lookup/" .. DUNGEON_PLANNER .. "/" .. d.key
+					if dungeonOn() and Find.lockTab(gid) then goDungeon(d.key) end
 				end)
 				r.ent:Show()
 			else
@@ -3587,6 +3626,13 @@ function Find.guide(arg)
 	arg = tostring(arg or "")
 	local word, num = arg:match("^(%a+)(%d*)$")
 	if word == "party" and num == "" then return Find.partyGuide() end
+	local build = word and Find.words[word]
+	if build then
+		if not (ns and ns.Codex and ns.Compat and ns.Lookup) then return nil, "missing" end
+		local ok, def, why = pcall(build, ns, tonumber(num))
+		if not ok then say("error", "Führung " .. arg .. " ging nicht: " .. tostring(def)); return nil, "error" end
+		return def, why
+	end
 	if word == "class" and num == "" then
 		if not (ns and ns.Codex and ns.Compat and ns.Lookup) then return nil, "missing" end
 		local ok, def, why = pcall(Find.classGuide, ns)
@@ -3865,6 +3911,7 @@ end
 function Find.level()
 	local ns = Find.ready()
 	if not ns then return end
+	if Find.maxed() then return Find.goalsOpen() end -- hier gibt es nichts mehr zu leveln
 	if ns.Codex.Load then ns.Codex.Load() end
 	local K = ns.Compat
 	local here = K.GetUnitZone and K.GetUnitZone("player") or nil
@@ -3909,6 +3956,23 @@ function Find.classTitle()
 	return Find.CLASSNAME[cls] or "Klassenquests"
 end
 
+-- Das erste offene Glied der Kette vor einer Quest; sie selbst, wenn nichts mehr davor offen ist. nil, wenn man nicht
+-- herankommt: Ein Glied ist unbekannt oder verschlossen, oder es sind mehr als zehn.
+function Find.firstLink(q, C, K)
+	local link, hops = q, 0
+	while link and not prereqsDone(link, K) and hops < 10 do
+		local nextId
+		for _, pid in ipairs(link.pre or {}) do
+			if not K.IsQuestCompleted(pid) then nextId = pid; break end
+		end
+		if not nextId then nextId = (link.preAny or {})[1] end
+		link = nextId and C.Quest(nextId) or nil
+		hops = hops + 1
+		if type(link) ~= "table" then link = nil end
+	end
+	return link
+end
+
 -- Offene Klassenquests: { p, take = { { quest, forTitle } }, log = { ... }, later = { { title, minLevel } } }.
 -- Eine Quest, deren Vorquests nicht erledigt sind, wird durch das erste offene Glied ihrer Kette vertreten
 -- (forTitle nennt dann die Klassenquest). Nicht erledigt, nicht abgebrochen, nicht fuer andere Fraktion, Volk oder
@@ -3934,17 +3998,7 @@ function Find.classTodo(ns)
 		end
 		local why = mine and Lk.QuestBlock(q, p) or nil
 		if mine and not K.IsQuestCompleted(id) and not hidden(id) and (why == nil or why == "level") then
-			local link, hops = q, 0
-			while link and not prereqsDone(link, K) and hops < 10 do
-				local nextId
-				for _, pid in ipairs(link.pre or {}) do
-					if not K.IsQuestCompleted(pid) then nextId = pid; break end
-				end
-				if not nextId then nextId = (link.preAny or {})[1] end
-				link = nextId and C.Quest(nextId) or nil
-				hops = hops + 1
-				if type(link) ~= "table" then link = nil end
-			end
+			local link = Find.firstLink(q, C, K)
 			local lid = link and link.id
 			if lid and not seen[lid] and not hidden(lid) then
 				local forTitle = link ~= q and (q.title or "?") or nil
@@ -5489,7 +5543,9 @@ function Find.reset()
 end
 
 function Find.runBtn(b, owner)
-	Find.lockClear("button") -- ein Klick des Spielers auf einen Knopf beendet den festen Weg; der Knopf setzt ggf. einen neuen
+	-- Ein Klick des Spielers auf einen Knopf beendet den festen Weg; der Knopf setzt ggf. einen neuen.
+	-- look: Der Knopf zeigt nur ein Fenster, der Weg bleibt.
+	if not b.look then Find.lockClear("button") end
 	local ok, err = pcall(b.run, owner)
 	if not ok then say("error", Find.btnTitle(b) .. " ging nicht: " .. tostring(err)) end
 	if b.key ~= "handin" then Hand.afterButton() end
@@ -6145,6 +6201,7 @@ function Find.ausrStep()
 	pcall(Find.iconsRefresh)
 	pcall(Find.ausrFill)
 	if st.dirty then Find.ausrRequest(0) end
+	if Find.goalsRefresh then Find.goalsRefresh() end -- Ziele.lua: neue Zahlen fuer die offene Seite
 end
 
 function Find.ausrStart()
@@ -8368,6 +8425,7 @@ local function makeBar()
 	local n = Find.softButton(CreateFrame("Button", nil, bar, "UIPanelButtonTemplate"))
 	n:SetSize(132, 22)
 	n:SetPoint("TOPLEFT", 186, -1)
+	Find.zoneBtn = n -- Stufe60.lua
 	n:SetText("Nächstes Gebiet")
 	n:SetScript("OnClick", nextZone)
 	n:SetScript("OnEnter", function(self)
@@ -8515,6 +8573,7 @@ end
 local function waitForWindow()
 	if not makeBar() then C_Timer.After(2, waitForWindow); return end
 	if Find.gripBuild then Find.gripBuild(_G.PolestarGuideFrame) end -- fehlt nach einem Update bis zum Neustart
+	if Find.maxRefresh then Find.maxRefresh() end -- ebenso
 	-- Polestar holt die Reiter des Addons (lookup/...) erst einige Sekunden nach dem Einloggen zurueck; vorher
 	-- gibt es nichts aufzuraeumen (1.1.11). Darum warten, bis ein Gebiet-Reiter da ist, hoechstens etwa 30 s.
 	local tries = 0
@@ -8653,6 +8712,7 @@ local function settingsChanged()
 	apply()
 	refreshBar()
 	Find.iconsRefresh()
+	if Find.maxRefresh then Find.maxRefresh() end -- Stufe60.lua
 	if Find.Menu.marksRefresh then Find.Menu.marksRefresh() end -- Zeichen.lua
 	if Find.Menu.chanRefresh then Find.Menu.chanRefresh() end -- Chat.lua
 	if Find.Menu.textRefresh then Find.Menu.textRefresh() end -- Texte.lua
@@ -8763,6 +8823,10 @@ local GENERAL = {
 		rec = "an" },
 	{ key = "farmNote", label = "Lohnende Gegner melden",
 		tip = "Kommst du an einem Gegner vorbei, der viel mehr einbringt als auf deiner Stufe üblich, erscheint oben eine Meldung. Dieselbe Art meldet er erst wieder, wenn du ihr 15 Minuten lang nicht begegnet bist; in Dungeons bleibt er still. Grenze und Platz: weiter unten bei \"Meldungen\".",
+		rec = "an" },
+	{ key = "maxGoals", label = "Auf Stufe 60: Ziele statt Erfahrung",
+		tip = "Auf der Höchststufe bringt keine Quest mehr Erfahrung. Dann wird aus \"Nächstes Gebiet\" der Knopf "
+			.. "\"Meine Ziele\" und aus dem Ausrufezeichen der Knopf \"Ruf\". Vorher ändert sich nichts.",
 		rec = "an" },
 	-- Steht mit Absicht zuletzt: Darunter folgt die Quellenangabe.
 	{ key = "ahNet", label = "Preise aus dem Netz übernehmen",
@@ -9138,8 +9202,9 @@ local function refreshZoneTab()
 				local gid = t.guideId
 				if type(gid) == "string" then
 					local arg = gid:match("^lookup/sgprequest/(.+)$")
-					if gid == "lookup/sgfind/class" then
-						todo[#todo + 1] = { gid = gid, kind = "sgfind", arg = "class" }
+					local word, num = gid:match("^lookup/sgfind/(%a+)(%d*)$")
+					if word == "class" or Find.words[word] then
+						todo[#todo + 1] = { gid = gid, kind = "sgfind", arg = word .. num }
 					elseif gid == zoneGid then
 						todo[#todo + 1] = { gid = gid, kind = "sgzone", arg = map }
 					elseif arg then
@@ -9583,6 +9648,16 @@ Find.Menu = {
 	toggleText = function() S().textBar = not S().textBar; settingsChanged() end,
 	showQuest = function() return S().questChat and true or false end, -- Doppelklick in Questies Liste (Questklick.lua)
 	setOn = function(key, on) S()[key] = on; settingsChanged() end,
+}
+-- Dieselben Werkzeuge fuer Stufe60, Ruf, Wochenquest, Ziele und Zielfenster, damit Auswahl und Meldungen ueberall
+-- gleich bleiben.
+Find.tools = {
+	say = say, S = S, db = db, col = col, grouped = grouped, hidden = hidden,
+	inLog = inLog, inDungeon = inDungeon, allowedClass = allowedClass, prereqsDone = prereqsDone,
+	giverIn = giverIn, giverAnywhere = giverAnywhere, takeNearest = takeNearest,
+	logStep = questLogStep, logAnchor = logAnchor, zoneName = zoneName, zoneHidden = zoneHidden,
+	survey = survey, ranked = ranked, nextZone = nextZone, openZone = openZone,
+	openDungeons = openDungeons, goDungeon = goDungeon, afterButton = Hand.afterButton, MAX_STOPS = MAX_STOPS,
 }
 if select(2, ...) then select(2, ...).Menu, select(2, ...).Find = Find.Menu, Find end
 

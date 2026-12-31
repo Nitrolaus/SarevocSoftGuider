@@ -157,12 +157,13 @@ class Bild:
     def glanz(self, *flaechen, deckt=0.5):
         self.form(list(flaechen), (255, 255, 255), 0, deckt)
 
-    def fertig(self):
-        """Das Zeichenfeld, verkleinert. Ragt die Zeichnung hinaus, rueckt es mit; ist sie zu gross, waechst es."""
+    def fertig(self, kante=ZELLE - 2):
+        """Das Zeichenfeld, verkleinert auf kante Pixel. Ragt die Zeichnung hinaus, rueckt es mit; ist sie zu gross,
+        waechst es."""
         l, o, r, u = self.im.getchannel("A").getbbox()
         s = max(FELD, r - l, u - o)
         x, y = min(max(LUFT, r - s), l), min(max(LUFT, u - s), o)
-        return self.im.crop((x, y, x + s, y + s)).resize((ZELLE - 2, ZELLE - 2), Image.LANCZOS)
+        return self.im.crop((x, y, x + s, y + s)).resize((kante, kante), Image.LANCZOS)
 
 
 def gesicht(b, farben=GELB, cx=32, cy=32, r=27):

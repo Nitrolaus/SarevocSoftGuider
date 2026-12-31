@@ -97,6 +97,7 @@ function Find.ausrSource(ns, DB, c, world)
 			end
 			local okR, rec = pcall(DB.Get, c.item)
 			c.kind, c.npc, c.place, c.prof = kind, row.label, place, row.label
+			c.inst = row.instance -- Polestars Schluessel des Dungeons, fuer Find.ausrPlaces
 			c.chance, c.price = row.chance, row.price
 			c.limited = type(row.src) == "table" and row.src.limited and true or false
 			c.req = okR and type(rec) == "table" and rec.req or nil
@@ -257,6 +258,30 @@ local function nameLast(rows)
 		if row.slot == 18 then row.label = Find.slotName(18) end
 	end
 	return rows
+end
+
+-- Wo Vorschlaege ohne Dungeon herkommen
+local WHERE = { quest = "Questbelohnungen", vendor = "Händler", craft = "Handwerk" }
+
+-- Zaehlt die Vorschlaege beider Sichten je Fundort, jedes Teil einmal; was sich nicht vergleichen laesst, zaehlt nicht.
+-- -> Zahl der Teile, { { name, n, key }, ... }; key: Polestars Schluessel des Dungeons, sonst nil
+function Find.ausrPlaces(rows)
+	local total, list, byName, seen = 0, {}, {}, {}
+	local function take(c)
+		if c.effect or seen[c.item] then return end
+		seen[c.item], total = true, total + 1
+		local name = not c.inst and WHERE[c.kind] or c.place or "Beute in der Welt"
+		if not byName[name] then
+			byName[name] = { name = name, n = 0, key = c.inst }
+			list[#list + 1] = byName[name]
+		end
+		byName[name].n = byName[name].n + 1
+	end
+	for _, row in ipairs(rows) do
+		for _, c in ipairs(row.alts) do take(c) end
+		for _, c in ipairs(row.twin and row.twin.alts or {}) do take(c) end
+	end
+	return total, list
 end
 
 -- Die Rechnung (laeuft in einer Coroutine). Schreibt das Ergebnis erst am Ende. Die Zeilen gelten fuer die aktive
