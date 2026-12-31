@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.46.0 - 2026-12-31
+- Neu: ein Griff zum Verschieben, vier goldene Pfeile rechts neben "Nächstes Gebiet". Linke Maustaste darauf halten und ziehen: Polestars Fenster und die Knöpfe gehen zusammen mit, und die Stelle bleibt gespeichert. Bisher ging das nur an Polestars oberen Zeilen und am Fuß, und dass man dort ziehen kann, sah man nicht.
+- Der Griff ist immer zu sehen: auch bei fast durchsichtigem Fenster, auch bei ausgeschalteter Knopfleiste, und am Bildschirmrand rückt er ins Bild. Nur wo Polestar sein Fenster selbst versteckt, etwa im Dungeon, verschwindet er mit.
+- Ist in Polestar "Fenster sperren" an, hält auch der Griff still. Der Hinweis an der Maus sagt dann, wo du die Sperre löst.
+- Technik: neu sind `Fenstergriff.lua` und das selbst gezeichnete Bild `Griff.tga`. Bewegt und gespeichert wird mit Polestars eigenen Funktionen. Geprüft im Nachbau mit diesen Funktionen aus Polestar 0.5.1, im Spiel noch nicht.
+- Anleitung: In der README steht jetzt, was hilft, wenn die Sterne nur auf der Minimap und nicht auf dem Boden zu sehen sind.
+- Update: Es kommen neue Dateien dazu. Beende WoW einmal ganz und starte es neu, ein /reload reicht nicht. Der Preisholer ist unverändert (1.3.0).
+
 ## 1.45.1 - 2026-12-31
 - Behoben: War der Platz für das Relikt leer und lag ein Totem, ein Buchband oder ein Götze in der Tasche, stand im Fenster Ausrüstung "nichts im Besitz". Jetzt steht da "Anziehen: ... freier Platz", und die Figur leuchtet grün.
 - Ist der Platz leer und hast du kein Relikt, nennt das Fenster welche, die sich holen lassen, zum Beispiel das Totem des Zorns aus den Schwarzfelstiefen. Zwei Relikte vergleicht es weiterhin nicht: Sie wirken nur über ihren Text, und der lässt sich nicht in Punkte fassen.

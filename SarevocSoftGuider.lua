@@ -8514,6 +8514,7 @@ end
 -- Das Fenster entsteht erst, wenn Polestar es braucht: bis dahin alle 2 Sekunden nachsehen.
 local function waitForWindow()
 	if not makeBar() then C_Timer.After(2, waitForWindow); return end
+	if Find.gripBuild then Find.gripBuild(_G.PolestarGuideFrame) end -- fehlt nach einem Update bis zum Neustart
 	-- Polestar holt die Reiter des Addons (lookup/...) erst einige Sekunden nach dem Einloggen zurueck; vorher
 	-- gibt es nichts aufzuraeumen (1.1.11). Darum warten, bis ein Gebiet-Reiter da ist, hoechstens etwa 30 s.
 	local tries = 0

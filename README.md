@@ -27,6 +27,7 @@ Seit 1.13.0 liegen in diesem Fenster zwei Rahmen mit Überschrift: AUFGABE um di
 | --- | --- |
 | **Zwei grüne Pfeile** | Lädt die Oberfläche neu wie `/reload` und prüft danach das Gebiet neu. |
 | **Zahnrad** | Öffnet die Einstellungsseite (siehe unten). |
+| **Vier goldene Pfeile** (ganz rechts) | Halten und ziehen verschiebt Polestars Fenster samt den Knöpfen, die Stelle bleibt gespeichert. Der Griff ist immer zu sehen, auch bei durchsichtigem Fenster und ausgeschalteter Knopfleiste. Ist in Polestar "Fenster sperren" an, hält er still und sagt dir, wo du die Sperre löst. |
 | **Gebiet prüfen** | Sucht im aktuellen Gebiet die Quests, die du schaffst, und öffnet einen Polestar-Reiter mit den Questgebern auf kurzem Weg. Passt das Gebiet nicht mehr (zu wenig Quests, weitgehend abgespielt oder unter deiner Stufe), schlägt es ein besseres vor. Solange ein Gebiet geführt wird, zeigt der Knopf einen grünen Haken und "Gebiet wird gespielt"; ein Klick prüft dann neu und meldet das Ergebnis im Chat. |
 | **Nächstes Gebiet** | Zeigt die Gebiete, die für diesen Charakter am besten passen, mit Questzahl, Stufenbereich und Anteil schon erledigter Quests. Hak eines an, dann geht es dort weiter. "Fertig" blendet ein Gebiet für diesen Charakter aus, "Mag ich nicht" für alle Charaktere. Gebiete unter deiner Stufe kommen nie vor. |
 | **Solo spielen** | Fest auf Solo: Polestar-Profil "Default", es zählen nur Quests, die du allein schaffst - auch wenn du in einer Gruppe bist. |
@@ -204,7 +205,7 @@ und "Im Explorer anzeigen" wählen. Dort in `_forever_\Interface\AddOns` wechsel
 ### 2. Polestar installieren
 
 Auf der Seite von [Polestars neuester Fassung](https://github.com/Polestar-Guides/polestar/releases/latest) unten bei
-"Assets" die Datei `Polestar-<Fassung>.zip` laden (rund 95 MB, nicht "Source code") und nach Polestars
+"Assets" die Datei `Polestar-<Fassung>.zip` laden (rund 80 MB, nicht "Source code") und nach Polestars
 Anleitung installieren. Danach liegt in `AddOns` ein Ordner `Polestar`.
 
 ### 3. Den SoftGuider installieren
@@ -301,6 +302,10 @@ SoftGuider angelegt hat, bleiben in Polestar und lassen sich dort löschen.
   eine Ebene zu tief (Schritt 4), oder WoW lief beim Hineinziehen noch.
 - **Keine Knöpfe unter dem Polestar-Fenster:** Ist Polestar eingeschaltet? Die Knöpfe erscheinen, sobald
   das Polestar-Fenster offen ist.
+- **Sterne nur auf der Minimap, nicht auf dem Boden:** Wahrscheinlich läuft Polestar im Lite-Modus. Den stellt es beim
+  ersten Start zur Wahl, und darin gibt es keine Bodenspur. `/polestar full` schaltet in den Vollmodus. Fehlt sie dann
+  immer noch, muss in der Addon-Liste "Polestar-Bodenspur" stehen und angehakt sein. In Gebäuden und auf Flügen zeigt
+  Polestar sie ab Werk nicht.
 - **Keine Preise aus dem Netz:** In der Addon-Liste muss "Sarevoc's PoleStar SoftGuider - Preise" stehen und
   angehakt sein. Fehlt es, lief WoW beim ersten Holen schon: einmal ganz beenden und neu starten. `/softguider ah`
   sagt, von wann die Preise sind und woher.
