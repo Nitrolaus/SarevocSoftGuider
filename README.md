@@ -303,9 +303,9 @@ SoftGuider angelegt hat, bleiben in Polestar und lassen sich dort löschen.
 - **Keine Knöpfe unter dem Polestar-Fenster:** Ist Polestar eingeschaltet? Die Knöpfe erscheinen, sobald
   das Polestar-Fenster offen ist.
 - **Sterne nur auf der Minimap, nicht auf dem Boden:** Wahrscheinlich läuft Polestar im Lite-Modus. Den stellt es beim
-  ersten Start zur Wahl, und darin gibt es keine Bodenspur. `/polestar full` schaltet in den Vollmodus. Fehlt sie dann
-  immer noch, muss in der Addon-Liste "Polestar-Bodenspur" stehen und angehakt sein. In Gebäuden und auf Flügen zeigt
-  Polestar sie ab Werk nicht.
+  ersten Start zur Wahl, und darin gibt es keine Bodenspur. `/polestar full` schaltet in den Vollmodus. Seit 1.46.1
+  steht das auch im Chat, kurz nach dem Einloggen. Fehlt sie im Vollmodus immer noch, muss in der Addon-Liste
+  "Polestar-Bodenspur" stehen und angehakt sein. In Gebäuden und auf Flügen zeigt Polestar sie ab Werk nicht.
 - **Keine Preise aus dem Netz:** In der Addon-Liste muss "Sarevoc's PoleStar SoftGuider - Preise" stehen und
   angehakt sein. Fehlt es, lief WoW beim ersten Holen schon: einmal ganz beenden und neu starten. `/softguider ah`
   sagt, von wann die Preise sind und woher.

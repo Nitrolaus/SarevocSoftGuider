@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.46.1 - 2026-12-31
+- Neu: Läuft Polestar im Lite-Modus, sagt der SoftGuider das einmal im Chat, kurz nach dem Einloggen oder nach dem Umschalten. Im Lite-Modus fehlen die Sterne auf dem Boden, obwohl die Linie auf der Minimap weiterläuft, und in Polestars Auswahl steht davon nichts. `/polestar full` schaltet sie ein.
+- Umgestellt wird dabei nichts. Im Vollmodus und bei abgeschalteter Bodenspur kommt kein Hinweis, und ein `/reload` allein löst ihn nicht aus.
+- Technik: neu ist `Litemodus.lua`. Geprüft im Nachbau mit Polestars echten Einstellungen (0.5.1), im Spiel noch nicht.
+- Update: Wer 1.46.0 hat und die Sterne auf dem Boden sieht, braucht diese Fassung nicht. Sonst WoW ganz beenden, denn es kommt eine neue Datei dazu. Der Preisholer ist unverändert (1.3.0).
+
 ## 1.46.0 - 2026-12-31
 - Neu: ein Griff zum Verschieben, vier goldene Pfeile rechts neben "Nächstes Gebiet". Linke Maustaste darauf halten und ziehen: Polestars Fenster und die Knöpfe gehen zusammen mit, und die Stelle bleibt gespeichert. Bisher ging das nur an Polestars oberen Zeilen und am Fuß, und dass man dort ziehen kann, sah man nicht.
 - Der Griff ist immer zu sehen: auch bei fast durchsichtigem Fenster, auch bei ausgeschalteter Knopfleiste, und am Bildschirmrand rückt er ins Bild. Nur wo Polestar sein Fenster selbst versteckt, etwa im Dungeon, verschwindet er mit.
