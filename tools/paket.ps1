@@ -24,8 +24,9 @@ if (-not $zeile) { throw 'Keine "## Version:"-Zeile in SarevocSoftGuider.toc.' }
 $fassung = $zeile.Matches[0].Groups[1].Value
 
 $dateien = 'SarevocSoftGuider.toc', 'MobData.lua', 'Beute.lua', 'Preise.lua', 'Nachschub.lua', 'Gold.lua',
-    'Bewertung.lua', 'Ausruestung.lua', 'Skillung.lua', 'SarevocSoftGuider.lua', 'Zeichen.lua', 'Chat.lua',
-    'Texte.lua', 'Questklick.lua', 'Melder.lua', 'Bilder.tga', 'SarevocSoftGuider_Minimap.lua', 'LICENSE',
+    'Bewertung.lua', 'Ausruestung.lua', 'Skillung.lua', 'SarevocSoftGuider.lua',
+    'Ausruestungsrechnung.lua', 'Ausruestungstipp.lua', 'Ausruestungsfenster.lua', 'Zeichen.lua', 'Chat.lua', 'Texte.lua',
+    'Questklick.lua', 'Melder.lua', 'Bilder.tga', 'SarevocSoftGuider_Minimap.lua', 'LICENSE',
     'THIRD-PARTY-NOTICES.md', 'README.md'
 $dist = Join-Path $root 'dist'
 $stufe = Join-Path $dist 'stufe'

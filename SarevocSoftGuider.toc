@@ -18,6 +18,9 @@ Bewertung.lua
 Ausruestung.lua
 Skillung.lua
 SarevocSoftGuider.lua
+Ausruestungsrechnung.lua
+Ausruestungstipp.lua
+Ausruestungsfenster.lua
 Zeichen.lua
 Chat.lua
 Texte.lua
