@@ -15,7 +15,7 @@ Find.AUSR_AHEAD = 3
 Find.AUSR_BEHIND = 12
 Find.AUSR_SKIP_INV = { [4] = true, [18] = true, [19] = true, [24] = true, [27] = true } -- Hemd, Tasche, Wappenrock, Munition, Koecher
 
-Find.AUSR_SLICE = 3 -- so viele Millisekunden rechnet das Fenster hoechstens je Bild
+Find.AUSR_SLICE = 3 -- Millisekunden je Bild; ein angefangener Schritt wird noch fertig
 
 -- Die Funktion, die zwischen zwei Schritten der Rechnung gerufen wird: Ist die Zeit fuer dieses Bild verbraucht, gibt
 -- sie ab. Nach der Zeit statt nach der Zahl der Schritte, weil Polestar vieles beim ersten Lesen erst aufbaut.
@@ -55,7 +55,7 @@ function Find.ausrReach(ns, ids, tick)
 	return out
 end
 
--- Kandidaten der Stufe (im Speicher gemerkt je Stufe); gibt etwa alle 300 Pruefungen ab. Nur in einer Coroutine rufen.
+-- Kandidaten der Stufe (im Speicher gemerkt je Stufe)
 function Find.ausrCand(ns, DB, level, tick)
 	local st = Find.ausr
 	if st.cand and st.cand.level == level then return st.cand.ids end
@@ -67,11 +67,10 @@ function Find.ausrCand(ns, DB, level, tick)
 	pcall(C.Each, "item", function(id, _, quality, status)
 		if (quality or 0) >= 2 and status ~= "retired" then all[#all + 1] = id end
 	end)
-	local ids, n = {}, 0
+	local ids = {}
 	local lo, hi = level - Find.AUSR_BEHIND, level + Find.AUSR_AHEAD
 	for _, id in ipairs(all) do
-		n = n + 1
-		if n % 300 == 0 then coroutine.yield() end
+		tick()
 		local okG, rec = pcall(DB.Get, id)
 		if okG and type(rec) == "table" and (rec.inv or 0) > 0 and not Find.AUSR_SKIP_INV[rec.inv] then
 			local req = rec.req or 0
@@ -167,6 +166,7 @@ end
 local function describe(run, rewards)
 	local zones = {}
 	for _, r in ipairs(rewards) do
+		run.tick()
 		r.kind = "quest"
 		if zones[r.quest] == nil then
 			local okQ, q = pcall(run.DB.Quest, r.quest)
@@ -219,9 +219,10 @@ function Find.ausrSuggest(run, state, extra)
 end
 
 -- Die Vorschlaege bekommen fuer ihren Tooltip noch das Urteil der anderen Sicht.
-local function secondOpinion(state, rows)
+local function secondOpinion(run, state, rows)
 	for _, row in ipairs(rows) do
 		for _, c in ipairs(row.alts) do
+			run.tick()
 			c.second = Find.S.verdict(state, Find.V.Second(state, "item:" .. c.item, true, c.slot))
 		end
 	end
@@ -235,7 +236,7 @@ local function view(run, state, equipped)
 	-- Ein Fehler in den weiteren Vorschlaegen laesst den Rest der Tabelle stehen.
 	Find.ausrSub(function() Find.ausrSuggest(run, state, extra) end)
 	local rows = Find.A.merge(equipped, owned, rewards, extra, others)
-	if state then secondOpinion(state, rows) end
+	if state then secondOpinion(run, state, rows) end
 	return rows
 end
 

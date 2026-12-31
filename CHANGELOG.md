@@ -1,5 +1,20 @@
 # Änderungen
 
+## 1.45.0 - 2026-12-31
+- Ausrüstung: Das Fenster zeigt jetzt zwei Sichten nebeneinander, links für Raid oder Dungeon, rechts fürs Solospielen. In beiden steht zu jedem Platz, welches Teil aus Tasche oder Bank du anziehen solltest und welches sich zu holen lohnt, mit Gewinn und Fundort. Hast du zwei Skillungen, gehört je eine Sicht zu einer davon, etwa "Frost im Raid" und "Arkan solo".
+- Neu: eigene Werte für Raids, ab Stufe 60 und für alle 28 Talentlinien. Dort zählt zum Beispiel Trefferchance viel mehr als im Dungeon. Ab Stufe 60 gelten sie von selbst anstelle der Werte für Dungeons, auch für die Pfeile in den Taschen und die Zahlen in den Tooltips. Hast du am Knopf im Fenster schon selbst gewählt, bleibt deine Wahl.
+- Der Knopf unten rechts stellt reihum auf Solo, Dungeon und Raid um. Über der Sicht, nach der sich Pfeile, Tooltips und die grüne Figur richten, steht "gilt für Taschenpfeile und Tooltips".
+- Neu: Trefferchance zählt nur noch, bis nichts mehr danebengeht. Die Grenze liegt mit Waffen und mit Zaubern solo bei 5 und 4 %, im Dungeon bei 6 und 6 %, im Raid bei 8 und 17 %. Bisher riet der SoftGuider, immer mehr davon zu sammeln.
+- Neu: Vorgeschlagen wird nur, was es in WoW Forever schon gibt. Auf Stufe 60 kamen die Vorschläge bisher fast alle aus Raids, die noch geschlossen sind. Auch Weltbosse und die Händler, die einen Rang im Kampf gegen Spieler verlangen, fallen weg.
+- Quests, die Ruf verlangen, zählen erst, wenn du ihn hast. Das gilt auch für "Gebiet prüfen", "Meiste Erfahrung" und die Vorquests der Dungeons.
+- Beute, die in Forever schon jemand beim Boss gefunden hat, deren Chance aber noch niemand kennt, steht jetzt mit "? %" da. Bisher fehlte sie.
+- Behoben: Manche Plätze blieben ohne Vorschlag, obwohl es einen gab. Die Suche gab nach den sechs stärksten Teilen auf, jetzt geht sie weiter, bis drei erreichbare gefunden sind.
+- Behoben: Jäger bekamen Wurfwaffen vorgeschlagen.
+- Gerechnet wird nur etwa 3 Millisekunden je Bild, damit nichts ruckelt. Auf schmalen Bildschirmen öffnet sich das Fenster kleiner, statt über den Rand zu ragen.
+- Noch nicht dabei: die Beute der neuen Raids Hügelgrabtiefen und Hyjalgipfel. Polestar kennt sie noch nicht. Sobald es sie kennt, erscheint sie von selbst.
+- Technik: neu sind `Raidgewichte.lua` (Zahlen von PoleSim), `Trefferchance.lua` und `Erreichbar.lua`. Das Fenster selbst zog aus der Hauptdatei in vier eigene Dateien um. Geprüft im Nachbau mit Polestars echten Daten, im Spiel noch nicht.
+- Update: Es kommen neue Dateien dazu. Beende WoW einmal ganz und starte es neu, ein /reload reicht nicht. Der Preisholer ist unverändert (1.3.0): Wer ihn schon hat, ersetzt nur den Ordner `SarevocSoftGuider`.
+
 ## 1.44.0 - 2026-12-30
 - Ausrüstung: Hast du zwei Skillungen, rechnet das Fenster jede für ihren Zweck, die eine fürs Solospielen und Farmen, die andere für Dungeons. Bisher galten für beide die Gewichte für Dungeons. Solo ist die erste Skillung, die weder schützt noch heilt.
 - Neu: ein Knopf unten rechts im Fenster, "Fürs Solospielen rechnen" oder "Für Dungeons rechnen". Er stellt die aktive Skillung um, und der SoftGuider merkt es sich für diese Skillung auf diesem Charakter. Die Werte in den Tooltips und die Pfeile in den Taschen richten sich danach.

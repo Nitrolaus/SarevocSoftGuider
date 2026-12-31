@@ -15,7 +15,7 @@ Der SoftGuider selbst steht unter der GPLv3 (siehe `LICENSE`). Folgende Teile st
 
 ## PoleSim und wowsims - MIT
 
-Die Gewichtsbänder in `Gear/SpecData.lua` hat Polestar mit PoleSim (https://polesim.petllama.com) simuliert, das auf wowsims (https://github.com/wowsims) aufbaut. Sie stehen unverändert in `Bewertung.lua`. Lizenztext von wowsims:
+Die Gewichtsbänder in `Gear/SpecData.lua` hat Polestar mit PoleSim (https://polesim.petllama.com) simuliert, das auf wowsims (https://github.com/wowsims) aufbaut. Sie stehen unverändert in `Bewertung.lua`. Die Gewichte für Raids in `Raidgewichte.lua` stammen aus derselben Quelle, bezogen über PoleSim Gear (siehe unten). Lizenztext von wowsims:
 
 ```
 MIT License
@@ -40,6 +40,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## PoleSim Gear 1.1.1 - GPL-3.0
+
+- Quelle: https://github.com/petllama/polesim-gear, Autor petllama, Lizenz GNU General Public License, Version 3 (GPL-3.0-only)
+- Was übernommen wurde:
+  - `Raidgewichte.lua` ist ein **veränderter Auszug** aus `Data/Weights.lua`: nur die Zahlen für Raids ab Stufe 60 und die Trefferchance aus Talenten, in der Form von `Bewertung.lua`, ohne die Werte für das Tempo der Waffen. Die Zahlen sind unverändert; gerechnet hat sie PoleSim (MIT, siehe oben). Erzeugt von `tools\raidgewichte.py`, nicht von Hand geändert.
+  - `Trefferchance.lua` folgt der Rechnung aus `Bands.lua` und `Score.lua`: die Grenzen je Zweck und was jenseits davon mit zwei Waffen noch zählt. Neu geschrieben, kein kopierter Code.
+- Nicht enthalten sind das Addon selbst, seine Gegenstandsdaten und seine Bilder.
 
 ## MobData.lua: Auszug aus Tnny's Mob Loot - GPL-3.0 und CC BY-SA 4.0
 

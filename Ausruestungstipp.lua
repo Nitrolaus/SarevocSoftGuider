@@ -67,13 +67,13 @@ function Find.ausrRowClick(row)
 end
 
 -- Tooltip einer Zelle: das Teil; bei der Vorschlagszelle danach alle Vorschlaege des Platzes mit Gewinn und Fundort; darunter
--- der Rechenweg.
+-- der Rechenweg. Eine Zelle ohne Verweis (leerer Platz, noch nichts gerechnet) hat keinen.
 function Find.ausrHover(self)
 	local A = Find.A
 	local alts = self.alts
-	if not self.link and not (alts and #alts > 0) and not self.missTips then return end
+	if not self.link then return end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	local shown = self.link and pcall(GameTooltip.SetHyperlink, GameTooltip, self.link)
+	local shown = pcall(GameTooltip.SetHyperlink, GameTooltip, self.link)
 	if not shown then GameTooltip:ClearLines() end
 	if alts and #alts > 0 then
 		if shown then GameTooltip:AddLine(" ") end

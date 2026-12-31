@@ -53,7 +53,8 @@ local function head(f, k)
 	bar:SetColorTexture(BAR[k][1], BAR[k][2], BAR[k][3], 0.9)
 	h.title = text(h, "GameFontHighlightSmall", "LEFT", 8, 0)
 	h.title:SetTextColor(INK[k][1], INK[k][2], INK[k][3])
-	h.note = text(h, "GameFontDisableSmall", "RIGHT", -8, 0)
+	h.note = text(h, "GameFontHighlightSmall", "RIGHT", -8, 0)
+	h.note:SetTextColor(0.85, 0.85, 0.85) -- das uebliche Grau ist auf dem Balken kaum zu lesen
 	return h
 end
 
