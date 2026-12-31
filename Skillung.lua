@@ -110,40 +110,35 @@ local WHERE = { questing = "solo", dungeon = "im Dungeon", raid = "im Raid", hea
 -- "Arkan solo", "Frost im Raid"
 function S.what(spec, mode) return A.line(spec) .. " " .. WHERE[mode] end
 
--- Kurzer Name des zweiten Urteils: die andere Linie oder, bei derselben, der andere Zweck. "Wiederherstellung -13 %"
--- passt nicht in die Spalte "Gewinn".
-local function short(state)
-	local s = state.second
-	if s.spec == state.c.spec then return WHERE[s.mode] end
-	return s.spec == "restoration" and "Wiederh." or A.line(s.spec)
-end
-
--- Das zweite Urteil zu einem Teil mit seinem Namen -> { pct, name } | nil
+-- Das zweite Urteil zu einem Teil mit seinem Namen, der anderen Linie oder, bei derselben, dem anderen Zweck
+-- -> { pct, name } | nil
 function S.verdict(state, pct)
-	return pct and { pct = pct, name = short(state) } or nil
+	local s = state.second
+	return pct and { pct = pct, name = s.spec == state.c.spec and WHERE[s.mode] or A.line(s.spec) } or nil
 end
 
--- Was hinter dem kurzen Namen steckt
-local function legend(state)
-	local s, what = state.second, nil
-	if s.spec ~= state.c.spec then
-		what = "deine " .. A.skill(3 - state.group, state.groups) .. " " .. WHERE[s.mode]
-	else
-		what = s.mode == "questing" and "beim Questen und Farmen ohne Gruppe" or "in der Gruppe"
-	end
-	return "\"" .. short(state) .. "\" = " .. what .. "."
+---------------------------------------------------------------- Die beiden Sichten im Fenster (state und state.other)
+
+local HEAD = { questing = "Fürs Solospielen", dungeon = "Für Dungeons", raid = "Für den Raid", healing = "Als Heiler" }
+
+-- Ueberschrift einer Sicht: der Zweck; gehoert die andere zu einer anderen Talentlinie, dann mit der Linie
+function S.title(state)
+	local c = state.c
+	return state.second.spec == c.spec and HEAD[c.mode] or S.what(c.spec, c.mode)
 end
 
--- Fusszeile des Fensters
-function S.status(state)
-	return "Gerechnet für " .. S.what(state.c.spec, state.c.mode) .. ", samt Verzauberung. Vorschläge zählen, als wären"
-		.. " sie verzaubert wie dein Teil. " .. legend(state)
+-- Steht die andere Sicht links? Solo steht immer rechts, sonst die primaere Skillung links. So bleibt jede Sicht auf
+-- ihrer Seite, gleich welche Skillung gerade aktiv ist.
+function S.otherLeft(state)
+	local solo = state.c.mode == "questing"
+	if solo ~= (state.other.c.mode == "questing") then return solo end
+	return state.other.group < state.group
 end
 
 ---------------------------------------------------------------- Knopf im Fenster (now = state.c: Linie und Zweck jetzt)
 
 local SOLO = "solo, also fürs Questen und Farmen ohne Gruppe"
-local CLICK = { questing = "Fürs Solospielen rechnen", dungeon = "Für Dungeons rechnen", raid = "Für Raids rechnen" }
+local CLICK = { questing = "Umstellen auf Solo", dungeon = "Umstellen auf Dungeon", raid = "Umstellen auf Raid" }
 
 -- Was ein Klick einstellt: reihum solo, Dungeon und, wo es ihn gibt, Raid
 local function following(now)
@@ -158,8 +153,8 @@ local function tip(self)
 	GameTooltip:AddLine("Gerechnet wird für " .. A.line(spec) .. " " .. (mode == "questing" and SOLO or WHERE[mode])
 		.. ". Ein Klick stellt um auf " .. (new == "questing" and SOLO or new == "raid" and "Raid" or "Dungeon") .. ".",
 		1, 1, 1, true)
-	GameTooltip:AddLine("Das gilt auch für die Pfeile in den Taschen und die Werte in den Tooltips. Der SoftGuider"
-		.. " merkt es sich für diese Skillung auf diesem Charakter.", 1, 1, 1, true)
+	GameTooltip:AddLine("Danach richten sich die Pfeile in den Taschen, die Werte in den Tooltips und der Ritter am"
+		.. " Knopf. Der SoftGuider merkt es sich für diese Skillung auf diesem Charakter.", 1, 1, 1, true)
 	if RAID and self.now.level < RAID.LEVEL then
 		GameTooltip:AddLine("Eigene Gewichte für Raids gibt es ab Stufe " .. RAID.LEVEL .. ".", 0.6, 0.6, 0.6, true)
 	end

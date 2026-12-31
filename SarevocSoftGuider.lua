@@ -5204,13 +5204,17 @@ Find.BTN = {
 		icon = function() return Find.itemIcon(6948) end, auto = Find.yes, run = function() Find.service("inn") end },
 	-- side = true: steht gross links neben den Reihen, unter Neu laden und Zahnrad (seit 1.37.0; in der Reihe war die Figur kaum zu sehen).
 	{ key = "gear", title = "Ausrüstung", side = true,
-		tip = "Öffnet die Tabelle: je Platz das Getragene, ein besseres Teil im Besitz und die beste Questbelohnung in Reichweite. Die Figur wird dort grün, wo es ein Upgrade gibt: Hals und Schmuck an der Brust, der Umhang an den Schultern, Ringe und Waffen an den Händen.",
+		tip = "Öffnet die Tabelle: je Platz das Getragene und daneben zwei Sichten, etwa für den Raid und fürs Solospielen, mit deinem besten Teil und dem besten Vorschlag. Die Figur wird dort grün, wo es für deine jetzige Skillung ein Upgrade gibt: Hals und Schmuck an der Brust, der Umhang an den Schultern, Ringe und Waffen an den Händen.",
 		doll = function(btn) return Find.dollDraw(btn) end, tipExtra = function() return Find.ausrTip() end,
 		icon = function()
 			local ok, t = pcall(GetInventoryItemTexture, "player", 5)
 			return (ok and t) or Find.itemIcon(2589)
 		end,
-		auto = function() return Polestar and Polestar.Gear and true or false end, run = function() Find.ausrOpen() end },
+		auto = function() return Polestar and Polestar.Gear and true or false end,
+		run = function()
+			if Find.ausrOpen then return Find.ausrOpen() end
+			say("important", "Für das Ausrüstungsfenster fehlen neue Dateien. Starte WoW einmal ganz neu.")
+		end },
 	{ key = "class", title = "Klassenquest", tip = "Die nächsten offenen Quests deiner Klasse.",
 		titleFn = function() return Find.classTitle() end,
 		icon = function()
@@ -5890,14 +5894,12 @@ function Find.betterOwned(G, state)
 end
 
 ---------------------------------------------------------------------------
--- Ausruestung (ab 1.5.0): Tabelle je Platz - getragen, im Besitz, Vorschlaege mit Fundort -, die Figur im
--- Knopf und die Rechnung im Hintergrund. Die reine Logik steht in Ausruestung.lua (Find.A = priv.Ausruestung), der Vergleich
--- in Bewertung.lua (Find.V), der Zweck der Skillung, solo oder Dungeon, in Skillung.lua (Find.S). Jedes Teil zaehlt
+-- Ausruestung (ab 1.5.0): was getragen wird, wann gerechnet wird und die Figur im Knopf. Die reine Logik steht in
+-- Ausruestung.lua (Find.A), der Vergleich in Bewertung.lua (Find.V), der Zweck der Skillung in Skillung.lua (Find.S),
+-- die Rechnung in Ausruestungsrechnung.lua, das Fenster in Ausruestungsfenster.lua (beide ab 1.45.0). Jedes Teil zaehlt
 -- samt Verzauberung, ein Vorschlag, als truege er die des getragenen, ein eigenes Teil, wie es ist.
--- Gerechnet wird nur ausserhalb des Kampfs, hoechstens alle 30 Sekunden, die Quests in einer Coroutine mit etwa
--- 40 Eintraegen je Bild. Innerhalb der Coroutine steht kein pcall um eine Abgabe (Lua 5.1 erlaubt das nicht);
--- geschuetzt wird sie als Ganzes durch coroutine.resume.
--- Ein Ergebnis gilt nur fuer Talentlinie und Zweck, mit denen es gerechnet ist (st.line). Wechselt etwas davon,
+-- Gerechnet wird nur ausserhalb des Kampfs, hoechstens alle 30 Sekunden, in einer Coroutine mit fester Zeit je Bild.
+-- Ein Ergebnis gilt nur fuer die Linien und Zwecke, mit denen es gerechnet ist (st.line). Wechselt etwas davon,
 -- verschwindet es sofort, und die neue Rechnung beginnt gleich, ohne die 30 Sekunden Abstand.
 ---------------------------------------------------------------------------
 

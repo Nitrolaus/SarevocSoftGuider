@@ -142,8 +142,8 @@ local function routeRewards(run, state, list, add)
 	end
 end
 
--- Questbelohnungen: Polestars Route zuerst, dann die Quests im Log und die annehmbaren. Ohne state gilt die Route allein,
--- wenn sie etwas hergibt.
+-- Questbelohnungen: Polestars Route zuerst, dann die Quests im Log und die annehmbaren. Ohne state gilt die Route
+-- allein, wenn sie etwas hergibt.
 local function questRewards(run, state)
 	local rewards, seen = {}, {}
 	local function add(c)
@@ -199,8 +199,8 @@ local function betterParts(run, state)
 	return per
 end
 
--- Weitere Vorschlaege (Beute, Haendler, Handwerk) in die Liste extra. Je Platz geht es vom groessten Gewinn abwaerts, bis
--- genug Teile eine annehmbare Quelle haben: Oft fehlt den staerksten Ruf oder Rezept.
+-- Weitere Vorschlaege (Beute, Haendler, Handwerk) in die Liste extra. Je Platz geht es vom groessten Gewinn abwaerts,
+-- bis genug Teile eine annehmbare Quelle haben: Oft fehlt den staerksten Ruf oder Rezept.
 function Find.ausrSuggest(run, state, extra)
 	local Lk, C = run.ns.Lookup, run.ns.Codex
 	if not (Lk and Lk.Sources and C and C.Each and run.DB.Get) then return end
@@ -218,13 +218,12 @@ function Find.ausrSuggest(run, state, extra)
 	end
 end
 
--- Was in der Tabelle steht, bekommt noch das zweite Urteil: mit der anderen Skillung oder fuer den anderen Zweck.
+-- Die Vorschlaege bekommen fuer ihren Tooltip noch das Urteil der anderen Sicht.
 local function secondOpinion(state, rows)
-	local function second(link, plan, slot) return Find.S.verdict(state, Find.V.Second(state, link, plan, slot)) end
 	for _, row in ipairs(rows) do
-		local o = row.owned or row.other
-		if o then o.second = second(o.link, o.needs or false, o.slot) end
-		for _, c in ipairs(row.alts) do c.second = second("item:" .. c.item, true, c.slot) end
+		for _, c in ipairs(row.alts) do
+			c.second = Find.S.verdict(state, Find.V.Second(state, "item:" .. c.item, true, c.slot))
+		end
 	end
 end
 
@@ -244,13 +243,16 @@ end
 local function prepare()
 	local ns = Polestar
 	local G, DB = ns and ns.Gear, ns and ns.ItemDB
-	if not (G and G.RouteUpgrades and G.CompareToEquipped and G.IsUpgrade and DB and DB.IsLoaded and DB.Quest) then return nil end
+	if not (G and G.RouteUpgrades and G.CompareToEquipped and G.IsUpgrade) then return nil end
+	if not (DB and DB.IsLoaded and DB.Quest) then return nil end
 	if not DB.IsLoaded() and DB.Load and not InCombatLockdown() then pcall(DB.Load) end
 	if not DB.IsLoaded() then return nil end
 	return { ns = ns, G = G, DB = DB, tick = Find.ausrTicker(), ownedIds = {}, pending = false }
 end
 
--- Die Rechnung (laeuft in einer Coroutine). Schreibt das Ergebnis erst am Ende.
+-- Die Rechnung (laeuft in einer Coroutine). Schreibt das Ergebnis erst am Ende. Die Zeilen gelten fuer die aktive
+-- Skillung und ihren Zweck; twin an jeder Zeile ist derselbe Platz aus der anderen Sicht (state.other), etwa solo statt
+-- Raid.
 function Find.ausrWork(st)
 	local equipped, run = Find.ausrEquipped(), prepare()
 	local state, wait, rows
@@ -258,6 +260,9 @@ function Find.ausrWork(st)
 	if run then
 		run.pending = wait and true or false
 		rows = view(run, state, equipped)
+		if state then
+			for i, twin in ipairs(view(run, state.other, equipped)) do rows[i].twin = twin end
+		end
 	else
 		rows = Find.A.merge(equipped, {}, {}, {}, {})
 	end

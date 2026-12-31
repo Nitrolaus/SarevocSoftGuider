@@ -23,6 +23,7 @@ Skillung.lua
 SarevocSoftGuider.lua
 Ausruestungsrechnung.lua
 Ausruestungstipp.lua
+Ausruestungszeile.lua
 Ausruestungsfenster.lua
 Zeichen.lua
 Chat.lua

@@ -1,16 +1,19 @@
 -- Tooltip im Fenster "Ausruestung": das Teil, die Vorschlaege des Platzes mit Gewinn und Fundort und der Rechenweg. Ein
 -- Klick auf einen Quest-Vorschlag fuehrt Polestar dorthin.
 --
--- Eingaben: die Felder der Zelle (link, alts, missTips, calc, siehe Find.ausrFill). Schreibt nur in den GameTooltip.
+-- Eingaben: die Felder der Zelle (link, alts, missTips, calc, siehe Ausruestungszeile.lua). Schreibt nur in den
+-- GameTooltip.
 
 local _, priv = ...
 local Find = priv.Find
 
 -- Rechenweg eines Teils fuer den Tooltip: Zeilen { links, rechts | nil, r, g, b }; leer, wenn Polestar vergleicht.
--- q = { link, slot, ench = Text der getragenen Verzauberung, plan = mit ihr gerechnet, worn = das getragene Teil selbst }
+-- q = { link, slot, ench = Text der getragenen Verzauberung, plan = mit ihr gerechnet, worn = das getragene Teil
+-- selbst, twin = fuer die andere Sicht (state.other) }
 function Find.ausrCalc(q)
 	local A, V = Find.A, Find.V
 	local state = V and q and V.State()
+	if state and q.twin then state = state.other end
 	local x = state and V.Explain(state, q.link, q.slot, q.plan)
 	if not x then return {} end
 	local out = { { "Rechnung (" .. Find.S.what(state.c.spec, state.c.mode) .. ")", "Punkte", 1, 0.82, 0 } }
@@ -53,6 +56,7 @@ function Find.ausrCalc(q)
 	return out
 end
 
+-- row: Zeile aus A.merge, aus der die angeklickte Textzeile stammt
 function Find.ausrRowClick(row)
 	local r = row and row.reward
 	if not (r and r.kind == "quest" and r.quest) then return end

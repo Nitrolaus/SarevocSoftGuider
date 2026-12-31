@@ -148,18 +148,6 @@ function A.clash(pct, second)
 	return nil
 end
 
--- Zweite Zeile eines eigenen Teils: "Taschen +15 %", "Taschen +18 %, wenn verzaubert", "Bank -23 %", "Bank +9 %, ab Stufe 57".
--- o = { where, pct (verzaubert wie das getragene), now (wie es ist), needs, req, empty, effect, second }
-function A.ownLine(o)
-	local where = tostring(o.where)
-	if o.effect and not o.empty then return where .. ", nicht vergleichbar" end
-	local p = (o.needs or o.req) and o.pct or o.now or o.pct
-	if o.empty or not p then return where .. " " .. A.gain(o) .. (o.req and ", ab Stufe " .. o.req or "") end
-	local note = (o.req and "ab Stufe " .. o.req) or (o.needs and "wenn verzaubert") or A.clash(p, o.second)
-	local text = A.pct(p)
-	return where .. (text:find("%%") and " " or ", ") .. text .. (note and ", " .. note or "")
-end
-
 ---------------------------------------------------------------------------
 -- Talentlinie und Rechenweg
 ---------------------------------------------------------------------------
