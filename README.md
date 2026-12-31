@@ -179,7 +179,7 @@ Einloggen schließen, Merkliste, Questie-Fokus, Quest per Doppelklick in den Cha
 ## Voraussetzungen
 
 - World of Warcraft mit dem Classic-Client von WoW Forever
-- [Polestar](https://github.com/fitzforge/polestar) (Pflicht)
+- [Polestar](https://github.com/Polestar-Guides/polestar) (Pflicht)
 - Questie (freiwillig, für den Questie-Fokus und den Doppelklick in seiner Liste)
 - Tnny's Mob Loot ist nicht mehr nötig (ein Auszug seiner Daten ist eingebaut; ist das Addon da, hat es Vorrang), Auctionator (freiwillig, die Preise im Auktionshaus liest der SoftGuider selbst)
 - SoftGuider Preisholer (freiwillig, für Preise aus dem Netz; liegt mit im Download, braucht Windows 10 oder 11 mit 64 Bit)
@@ -203,7 +203,7 @@ und "Im Explorer anzeigen" wählen. Dort in `_forever_\Interface\AddOns` wechsel
 
 ### 2. Polestar installieren
 
-Auf der Seite von [Polestars neuester Fassung](https://github.com/fitzforge/polestar/releases/latest) unten bei
+Auf der Seite von [Polestars neuester Fassung](https://github.com/Polestar-Guides/polestar/releases/latest) unten bei
 "Assets" die Datei `Polestar-<Fassung>.zip` laden (rund 95 MB, nicht "Source code") und nach Polestars
 Anleitung installieren. Danach liegt in `AddOns` ein Ordner `Polestar`.
 

@@ -83,6 +83,13 @@ auf dem Forever-Client; Knopfzeile (Aufbau, Zahl der Plätze, Auswahl je Charakt
 ## Offen
 
 - Englische Texte, falls das Addon einmal breiter verteilt wird (etwa über CurseForge).
+- Nächste Fassung des Preisholers (Ju, 31.12.2026: "Ja, zuklappen"): In der Addon-Liste des Spiels stehen neun Preiseinträge
+  untereinander. Sie kommen unter eine Überschrift, die sich zuklappen lässt: `## Group: SarevocSoftGuider_Preise` in
+  `Addonordner.Kopf` und `Nachschub.Kopf`, dazu in `Addonordner.Kopf` `## Category: SoftGuider Preise`. Beleg ist Blizzards
+  `AddonList.lua` (Zweig `forever`, ab Zeile 441): `Group` muss dem Namen des Elternaddons genau gleichen, die Kategorie zählt
+  nur an ihm, und das Spiel merkt sich, was zugeklappt ist. Bestehende Einträge schreibt der Preisholer beim Start neu,
+  sichtbar wird es beim nächsten Start von WoW. Den Quelltext erst mit der neuen Fassung ändern: `tools\paket.ps1` packt den
+  Preisholer nicht, wenn sich sein Quelltext seit dem Bau geändert hat.
 
 ## Wie gearbeitet wird
 
