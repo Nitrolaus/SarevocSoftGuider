@@ -2505,10 +2505,17 @@ function B.State()
 	end))
 end
 
+-- Schmuck oder Relikt, das nur ueber einen Effekt wirkt (Benutzen, Chance) oder gegen ein solches antritt: Der Effekt
+-- laesst sich nicht in Punkte fassen, also auch nicht vergleichen. Auf dem leeren Platz gilt das nur fuer Schmuck.
+local function onlyEffect(r, inv)
+	if r.equipped or (inv ~= 12 and inv ~= 28) then return false end
+	if r.empty then return inv == 12 and r.new == 0 end
+	return r.old == 0 or r.new == 0
+end
+
 -- Vergleich mit dem Stand. plan: Das Teil zaehlt, als truege es die Verzauberung des getragenen; ahead: so viele Stufen ueber der
 -- eigenen sind erlaubt; only: nur dieser Platz. -> wie measure, dazu { minLevel, better, effect } |
--- nil (nicht tragbar), true solange es laedt. effect: Schmuck oder Relikt, von denen eins keine zaehlbaren Werte hat; es wirkt
--- ueber einen Effekt (Benutzen, Chance), und der laesst sich nicht vergleichen.
+-- nil (nicht tragbar), true solange es laedt. effect: siehe onlyEffect.
 function B.Compare(st, link, plan, ahead, only)
 	return unwrap(pcall(function()
 		local key = itemKey(link)
@@ -2520,8 +2527,10 @@ function B.Compare(st, link, plan, ahead, only)
 		if not usable or minLevel > st.c.level + (ahead or 0) then return nil end
 		local r = measure(key, info, st, st.main, plan, only)
 		if not r then return nil end
-		r.minLevel, r.better = minLevel, isBetter(r)
-		r.effect = (info.inv == 12 or info.inv == 28) and not r.empty and not r.equipped and (r.old == 0 or r.new == 0)
+		-- Ein Relikt ist auch ohne Werte besser als ein leerer Platz. Schmuck nicht: Was dort ohne Werte in der Tasche
+		-- liegt, ist oft nur ein Reisegeraet oder gehoert zu einer Quest.
+		r.minLevel, r.better = minLevel, isBetter(r) or (r.empty and info.inv == 28)
+		r.effect = onlyEffect(r, info.inv)
 		return r
 	end))
 end

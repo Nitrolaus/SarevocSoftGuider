@@ -251,6 +251,14 @@ local function prepare()
 	return { ns = ns, G = G, DB = DB, tick = Find.ausrTicker(), ownedIds = {}, pending = false }
 end
 
+-- Der letzte Platz heisst je nach Klasse Fernkampf oder Relikt; Ausruestung.lua kennt die Klasse nicht.
+local function nameLast(rows)
+	for _, row in ipairs(rows) do
+		if row.slot == 18 then row.label = Find.slotName(18) end
+	end
+	return rows
+end
+
 -- Die Rechnung (laeuft in einer Coroutine). Schreibt das Ergebnis erst am Ende. Die Zeilen gelten fuer die aktive
 -- Skillung und ihren Zweck; twin an jeder Zeile ist derselbe Platz aus der anderen Sicht (state.other), etwa solo statt
 -- Raid.
@@ -268,6 +276,6 @@ function Find.ausrWork(st)
 		rows = Find.A.merge(equipped, {}, {}, {}, {})
 	end
 	local okK, rec = pcall(Find.stockRec)
-	st.next = { rows = rows, pending = run and run.pending or false, noGear = not run,
+	st.next = { rows = nameLast(rows), pending = run and run.pending or false, noGear = not run,
 		bankSeen = okK and rec.bankTime ~= nil or false, line = state and state.line or nil }
 end

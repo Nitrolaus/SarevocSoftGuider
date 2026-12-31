@@ -2817,6 +2817,12 @@ Find.SLOT = {
 	[15] = "Rücken", [16] = "Waffenhand", [17] = "Schildhand", [18] = "Fernkampf",
 }
 
+-- Bei Schamane, Paladin und Druide nimmt der letzte Platz ein Relikt auf (Totem, Buchband, Goetze).
+function Find.slotName(slot)
+	if slot == 18 and UnitHasRelicSlot and UnitHasRelicSlot("player") then return "Relikt" end
+	return Find.SLOT[slot]
+end
+
 -- Polestar bereit? Sonst Hinweis und nil.
 function Find.ready()
 	local ns = Polestar
@@ -3217,7 +3223,7 @@ function Find.scanGear(ns, G, DB, sink, tick, state)
 				for _, itemID in ipairs(rec.items or {}) do consider(itemID) end
 				if best then
 					best.quest, best.title = id, q.title or rec.name
-					best.slot = Find.SLOT[best.slot]
+					best.slot = Find.slotName(best.slot)
 					out[#out + 1] = best
 				end
 			end
@@ -3263,11 +3269,12 @@ function Find.gear()
 					if r and not (best and Find.better(best, r)) then best = r; best.item = id end
 				end
 				if best then
-					picks[#picks + 1] = { item = best.item, slot = Find.SLOT[best.slot], pct = best.pct, delta = best.delta,
-						empty = best.empty, effect = best.effect, quest = e.quest, title = e.questTitle }
+					picks[#picks + 1] = { item = best.item, slot = Find.slotName(best.slot), pct = best.pct,
+						delta = best.delta, empty = best.empty, effect = best.effect, quest = e.quest,
+						title = e.questTitle }
 				end
 			elseif e.kind == "quest" and e.quest then
-				local slot = (e.slotName and e.slotName ~= "") and e.slotName or Find.SLOT[e.slot]
+				local slot = (e.slotName and e.slotName ~= "") and e.slotName or Find.slotName(e.slot)
 				picks[#picks + 1] = { item = e.item, link = e.link, name = e.name, slot = slot, pct = e.pct, delta = e.delta,
 					empty = e.empty and true or false, quest = e.quest, title = e.questTitle }
 			end

@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.45.1 - 2026-12-31
+- Behoben: War der Platz für das Relikt leer und lag ein Totem, ein Buchband oder ein Götze in der Tasche, stand im Fenster Ausrüstung "nichts im Besitz". Jetzt steht da "Anziehen: ... freier Platz", und die Figur leuchtet grün.
+- Ist der Platz leer und hast du kein Relikt, nennt das Fenster welche, die sich holen lassen, zum Beispiel das Totem des Zorns aus den Schwarzfelstiefen. Zwei Relikte vergleicht es weiterhin nicht: Sie wirken nur über ihren Text, und der lässt sich nicht in Punkte fassen.
+- Behoben: Bei Schamane, Paladin und Druide heißt der letzte Platz jetzt Relikt statt Fernkampf.
+- Behoben: Schmuck, der nur eine Wirkung hat, fehlte in der Liste, solange ein Schmuckplatz leer war. Er steht jetzt als "Im Besitz" da, ohne Rat, denn oft ist es nur ein Reisegerät.
+- Technik: Geprüft im Nachbau mit Polestars echten Daten, im Spiel noch nicht. Neu ist auch ein Test für den allerersten Start mit frisch installiertem Polestar.
+- Update: Läuft 1.45.0 schon, genügt ein /reload. Kommst du von einer älteren Fassung, beende WoW einmal ganz und starte es neu. Der Preisholer ist unverändert (1.3.0).
+
 ## 1.45.0 - 2026-12-31
 - Ausrüstung: Das Fenster zeigt jetzt zwei Sichten nebeneinander, links für Raid oder Dungeon, rechts fürs Solospielen. In beiden steht zu jedem Platz, welches Teil aus Tasche oder Bank du anziehen solltest und welches sich zu holen lohnt, mit Gewinn und Fundort. Hast du zwei Skillungen, gehört je eine Sicht zu einer davon, etwa "Frost im Raid" und "Arkan solo".
 - Neu: eigene Werte für Raids, ab Stufe 60 und für alle 28 Talentlinien. Dort zählt zum Beispiel Trefferchance viel mehr als im Dungeon. Ab Stufe 60 gelten sie von selbst anstelle der Werte für Dungeons, auch für die Pfeile in den Taschen und die Zahlen in den Tooltips. Hast du am Knopf im Fenster schon selbst gewählt, bleibt deine Wahl.
