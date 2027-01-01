@@ -1,5 +1,13 @@
 # Änderungen
 
+## 1.50.2 - 2027-01-02
+- Behoben: Der Pfeil im Dungeon fand im Spiel keinen Standort, es blieb bei "Standort wird gesucht". In einem Besuch von über zwei Stunden gelang keine einzige Ortung.
+- Sehr wahrscheinlich lag es an einer Angabe des Spiels, die vorher niemand nachgemessen hatte: wie breit der Rahmen der Zielmarke ist. Daraus rechnete der SoftGuider aus, wie weit die Marke vom Bildschirmrand entfernt bleibt. Stimmt dieser Abstand nicht fast genau, passt keine Rechnung. Jetzt liest er ihn an den Marken selbst ab, auch auf anderen Bildschirmen.
+- Außerdem begann die Suche schon bei der kleinsten Schwankung dieser Angabe wieder von vorn. Das passiert jetzt nur noch, wenn sich das Sichtfeld oder die Form des Fensters wirklich ändert.
+- Bleibt der Standort doch einmal aus, hält die gespeicherte Mitschrift bis zu zwölf gescheiterte Rechnungen mit allen Ablesungen fest. Damit lässt sich die Ursache außerhalb des Spiels nachrechnen.
+- Technik: Nachgerechnet mit echten Zielmarken aus zwei Dungeonbesuchen, Gnomeregan und Schwarzfelstiefen. Jede der 878 Runden für sich genommen, steht der Standort in drei von vier Fällen nach wenigen Sekunden fest, zur Hälfte höchstens 0,14 Yards neben dem, den Dungeon Maps berechnet hatte. Im Spiel ist diese Fassung noch nicht gelaufen.
+- Update: Hast du WoW seit dem Einspielen von 1.48.0 schon einmal neu gestartet, reicht ein /reload. Sonst beende WoW einmal ganz und starte es neu. Der Preisholer ist unverändert (1.3.0).
+
 ## 1.50.1 - 2027-01-01
 - Beute: Neue Daten aus Forever, Stand 31.12.2026 (aus Tnny's Mob Loot 1.14.0). Bei 150 Gegnern stehen jetzt gemessene statt geschätzter Chancen, bisher waren es 146. Neu dabei sind Geringer Wasserelementar, Silbermähnenpirscher, Räuber der Grimmtotem und Naturalist der Grimmtotem. Bei zwei weiteren sind die gemessenen Chancen genauer geworden. Zu 67 Gegnern gibt es erste Aufzeichnungen, aber noch zu wenige Kills für verlässliche Chancen.
 - Das gilt für alle, die Tnny's Mob Loot nicht installiert haben. Mit dem Addon kommen die Daten aus dessen eigenem Update.

@@ -6,7 +6,8 @@
 --     Wechsel abgelesen, wo die Marke des vorigen steht. Selbst geschaltet wird dann nichts.
 --   selbst schalten: in kurzen Runden, nur wenn eine gebraucht wird. Was der Spieler verfolgt, ist gemerkt und kommt am
 --     Ende zurueck; die Marke des Spiels bleibt so lange unsichtbar.
--- Ergebnis: v.report(Flugpunkt, x, y, now, zoom) je Ablesung, x und y ab Bildmitte in Einheiten des WorldFrame.
+-- Ergebnis: v.report(Flugpunkt, x, y, now, zoom) je Ablesung, x und y ab Bildmitte. Die Einheit ist bei jeder
+-- Aufloesung und Skalierung gleich: HIGH davon sind die Hoehe des Fensters.
 -- Selbst geschaltet wird nie im Kampf, bei offener Weltkarte, bei gezeigtem Tooltip oder waehrend jemand auf die
 -- Oberflaeche klickt: Jeder Wechsel laesst das Spiel Questliste und Karte neu aufbauen, und ein Klick ginge verloren.
 -- Quelle fuer die Regeln beim Schalten: Forever Dungeon Routes von Checkov23 (GPL-3.0), hier neu geschrieben.
@@ -21,6 +22,7 @@ local TAXI = Enum and Enum.SuperTrackingMapPinType and Enum.SuperTrackingMapPinT
 local TYPE = Enum and Enum.SuperTrackingType or {}
 local MARKER = { Occluded = 0.6, InRange = 1 } -- so deutlich zeichnet Blizzard seine Marke in diesen Zustaenden
 
+local HIGH = 1152 -- Einheiten; so haelt die Marke 12 davon Abstand zum Rand, siehe Zielmarke.lua
 local FRAMES = 2 -- so viele Bilder braucht die Marke bis zum neuen Ziel
 local MOVED = 4 -- Einheiten, an denen man ihren Sprung erkennt
 local LAG, SETTLE = 0.05, 0.12 -- Sekunden bis zum Sprung, solange nicht gemessen; danach ist sie sicher dort
@@ -41,14 +43,13 @@ end
 
 ---------------------------------------------------------------- Ablesen
 
--- Fenster, wie Zielmarke.lua es braucht, und ein Name fuer seine Form. nil, solange das Spiel keine Marke hat.
+-- Fenster, wie Zielmarke.lua es braucht, und ein Name fuer seine Form. nil, wenn das Spiel sein Sichtfeld verschweigt.
+-- Nach der Groesse der Marke wird es nicht gefragt: Bis 1.50.1 hing jede Rechnung daran, und im Spiel gelang keine.
 function V.window()
-	local nav = C_Navigation.GetFrame()
-	local size, fov = nav and plain(nav:GetWidth()), tonumber(plain(GetCVar("cameraFov")))
-	if not size or not fov then return nil end
-	local width, height = WorldFrame:GetWidth(), WorldFrame:GetHeight()
-	local half = size / 2 * nav:GetEffectiveScale() / WorldFrame:GetEffectiveScale()
-	return W.window(width, height, fov, half), ("%.3f:%d"):format(width / height, fov)
+	local fov = tonumber(plain(GetCVar("cameraFov")))
+	if not fov then return nil end
+	local aspect = WorldFrame:GetWidth() / WorldFrame:GetHeight()
+	return W.window(HIGH * aspect, HIGH, fov, HIGH / 96), ("%.3f:%.0f"):format(aspect, fov)
 end
 
 -- Ort der Marke ab Bildmitte oder nil.
@@ -59,7 +60,8 @@ local function marker()
 	x, y = plain(x), plain(y)
 	if not x or not y then return nil end
 	local scale, midX, midY = nav:GetEffectiveScale() / WorldFrame:GetEffectiveScale(), WorldFrame:GetCenter()
-	return x * scale - midX, y * scale - midY
+	local unit = HIGH / WorldFrame:GetHeight()
+	return (x * scale - midX) * unit, (y * scale - midY) * unit
 end
 
 local function read(v, now)

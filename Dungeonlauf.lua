@@ -5,7 +5,8 @@
 -- Eingaben: L.enter beim Betreten, L.frame in jedem Bild, L.leave beim Verlassen.
 -- Ergebnis: L.where nennt Ort, Blick und Stockwerk. Fehler gehen an den Aufrufer weiter, der den Besuch dann beendet.
 -- Gespeichert: SarevocSoftGuiderDB.dungeonLens, die gelernten Grenzwinkel je Fensterform, und dungeonLog, die
--- Mitschrift des letzten Besuchs. In ihr laesst sich nachrechnen, was war, wenn der Pfeil einmal falsch zeigt.
+-- Mitschrift des letzten Besuchs. In ihr laesst sich nachrechnen, was war, wenn der Pfeil einmal falsch zeigt oder
+-- gar keinen Ort findet.
 -- Lizenz: GPLv3, siehe LICENSE.
 
 local _, priv = ...
@@ -14,9 +15,11 @@ local L = {}
 priv.Dungeonlauf = L
 
 local BUDGET = 1 -- Millisekunden Rechenzeit je Bild
-local LOOK_AGAIN = 1 -- Sekunden, bis Fenstergroesse und Sichtfeld wieder geprueft werden
+local LOOK_AGAIN = 1 -- Sekunden, bis Form des Fensters und Sichtfeld wieder geprueft werden
+local SAME_VIEW = 1 -- Einheiten der Brennweite; erst darueber gilt das Sichtfeld als geaendert
 local FLOOR_EVERY = 0.5 -- Sekunden zwischen zwei Fragen nach dem Stockwerk
 local NOTE_EVERY, NOTES = 3, 400 -- Sekunden zwischen zwei Zeilen der Mitschrift und wie viele hoechstens bleiben
+local RAW_EVERY, RAWS = 15, 12 -- dasselbe fuer Ablesungen, aus denen kein Ort wurde
 
 local run -- der laufende Besuch
 local deadline = 0
@@ -44,8 +47,30 @@ end
 local function note(now)
 	local t, log = run.t, run.log
 	log[#log + 1] = ("%.1f;%.1f;%.1f;%.1f;%.3f;%s;%.1f;%d;%d"):format(now, t.north + t.stepsNorth - t.baseNorth,
-		t.west + t.stepsWest - t.baseWest, t.height, t.yaw, tostring(run.floor), now - t.at, t.good, t.bad)
+		t.west + t.stepsWest - t.baseWest, t.height, t.yaw, tostring(run.floor), now - t.at, run.good + t.good,
+		run.bad + t.bad)
 	if #log > NOTES then table.remove(log, 1) end
+end
+
+-- Solange der Besuch noch keinen Ort hat, haelt die Mitschrift ab und zu die Ablesungen einer gescheiterten Rechnung
+-- fest, jede nur einmal. Damit laesst sie sich ausserhalb des Spiels wiederholen. Eine Zeile: Zeit der juengsten
+-- Ablesung; Zoom; halbe Breite; Brennweite; Abstand zum Rand; gelaufener Weg; je Flugpunkt Nord, West, x, y und wie
+-- viele Sekunden vor der juengsten.
+local function keep(now)
+	local t, raw = run.t, run.log.raw
+	if run.first or t.missed == run.kept or now < run.rawAt or #raw >= RAWS then return end
+	run.kept, run.rawAt = t.missed, now + RAW_EVERY
+	local w, parts, newest, oldest = t.window, {}, t.missed[1], t.missed[#t.missed]
+	for i, r in ipairs(t.missed) do
+		parts[i] = ("%.1f,%.1f,%.2f,%.2f,%.2f"):format(r.from.north, r.from.west, r.x, r.y, newest.from.at - r.from.at)
+	end
+	raw[#raw + 1] = ("%.1f;%.1f;%.1f;%.1f;%.2f;%.1f;%s"):format(newest.from.at, newest.from.zoom, w.x + w.half, w.f,
+		w.half, math.sqrt(oldest.wayNorth ^ 2 + oldest.wayWest ^ 2), table.concat(parts, " "))
+end
+
+-- Uebernimmt die Zaehler einer Ortung, die zu Ende geht.
+local function tally(visit)
+	visit.good, visit.bad = visit.good + visit.t.good, visit.bad + visit.t.bad
 end
 
 local function summary(done, now)
@@ -55,8 +80,9 @@ local function summary(done, now)
 	log.refused = 0
 	for _ in pairs(v.refused) do log.refused = log.refused + 1 end
 	if t then
-		log.form, log.good, log.bad = done.form, t.good, t.bad
-		log.edge, log.back, log.count = t.lens.edge, t.lens.back, t.lens.count
+		tally(done)
+		log.form, log.starts, log.good, log.bad = done.form, done.starts, done.good, done.bad
+		log.edge, log.back, log.count, log.half = t.lens.edge, t.lens.back, t.lens.count, t.window.half
 	end
 end
 
@@ -69,7 +95,8 @@ function L.enter(instance)
 	if not map then return nil end
 	R.listen()
 	R.forget()
-	local new = { map = map, since = GetTime(), checkAt = 0, floorAt = 0, noteAt = 0, worst = 0, log = {} }
+	local new = { map = map, since = GetTime(), checkAt = 0, floorAt = 0, noteAt = 0, rawAt = 0, worst = 0,
+		starts = 0, good = 0, bad = 0, log = { raw = {} } }
 	new.area = { homes = K.homes(map) }
 	function new.area.plausible(north, west, height) return K.plausible(map, north, west, height) end
 	new.eye = { north = new.area.homes[1][1], west = new.area.homes[1][2] }
@@ -92,15 +119,16 @@ end
 
 ---------------------------------------------------------------- Takt
 
--- Legt die Ortung an, sobald das Spiel eine Marke zeigt, und neu, wenn sich das Fenster aendert.
+-- Legt die Ortung an und faengt sie neu an, wenn sich die Form des Fensters oder das Sichtfeld aendert. Nur dann: Ein
+-- neuer Anfang kostet den bekannten Ort, und bis zum ersten vergeht mehr Zeit als zwischen zwei Blicken hierher.
 local function prepare(now)
 	if now < run.checkAt then return end
 	local window, form = V.window()
 	if not window then return end
 	run.checkAt = now + LOOK_AGAIN
-	local old = run.window
-	if old and form == run.form and old.x == window.x and old.y == window.y then return end
-	run.window, run.form = window, form
+	if run.t and form == run.form and math.abs(window.f - run.t.window.f) < SAME_VIEW then return end
+	if run.t then tally(run) end
+	run.form, run.starts = form, run.starts + 1
 	run.t = O.new(window, lens(form), run.area)
 	store("dungeonLens")[form] = run.t.lens
 end
@@ -141,6 +169,7 @@ function L.frame(elapsed, wanted)
 	if t then
 		calculate(now)
 		locate(now)
+		keep(now)
 	end
 end
 

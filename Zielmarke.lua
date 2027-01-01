@@ -3,7 +3,7 @@
 -- Wozu: In Dungeons nennt das Spiel einem Addon keinen Standort. Die Marke zeichnet es dort aber weiter, und aus ihrem
 -- Ort rechnet Standort.lua zurueck. Dafuer muss man auch wissen, wo sie steht, wenn das Ziel nicht im Bild liegt.
 -- Eingaben: Fenster (W.window) und Richtung zum Ziel im Kamerabild als Einheitsvektor, dazu die Neigung der Kamera.
--- Ergebnis: Ort der Marke ab Bildmitte, nach rechts und nach oben, in Einheiten des WorldFrame.
+-- Ergebnis: Ort der Marke ab Bildmitte, nach rechts und nach oben, in den Einheiten des Fensters.
 --
 -- Das Gesetz ist gemessen, Blizzard beschreibt es nirgends: 4.812 Ablesungen aus Gnomeregan (31.12.2026, Fenster von
 -- 2167 x 1149 Einheiten, Sichtfeld 90) trifft es in der Mitte auf 0,3 Einheiten und 99 von 100 auf 1,3. Dreht man
@@ -12,6 +12,8 @@
 --   bis w.blend    hinueber auf eine Seitenbahn, die mit der Drehung zum unteren Rand sinkt
 --   bis w.back     am linken oder rechten Rand auf dieser Bahn
 --   ab w.corner    am unteren Rand, genau hinter der Kamera in der Mitte; davor der Uebergang um die Ecke
+-- Am Rand haelt ihre Mitte ueberall denselben Abstand, in beiden vermessenen Fenstern ein 96stel der Hoehe. Auf eine
+-- viertel Einheit kommt es an, sonst passt keine Lage; deshalb liest W.learn ihn an den Ablesungen nach.
 -- Grenze: w.edge und w.back haengen von der Form des Fensters ab. Der Anfangswert ist geraten, Standort.lua lernt
 -- beide.
 -- Lizenz: GPLv3, siehe LICENSE.
@@ -27,6 +29,8 @@ local BLEND, CORNER = rad(20), rad(5) -- Breite der beiden Uebergaenge
 local START = rad(0.19) -- so weit vor w.edge beginnt die Bahn
 local BACK = rad(104.08)
 local EDGE_PART = 14 / 15 -- so viel des halben waagerechten Sichtfelds ist w.edge im gemessenen Fenster
+local SAME, SHARED = 0.2, 3 -- Einheiten; so viele Marken muessen gleich weit vom Rand stehen
+local STRIP = 1 / 12 -- Teil der halben Hoehe; weiter innen klebt keine Marke am Rand
 
 -- Setzt die beiden Grenzwinkel und was an ihnen haengt.
 function W.turn(w, edge, back)
@@ -34,12 +38,33 @@ function W.turn(w, edge, back)
 	w.back, w.corner = back, back + CORNER
 end
 
--- width, height: WorldFrame; fov: die CVar cameraFov; half: halbe Breite der Marke.
-function W.window(width, height, fov, half)
-	local w = { f = height / 2 / math.tan(rad(fov) * 0.3), x = width / 2 - half, y = height / 2 - half, half = half }
+-- Setzt den Abstand, den die Mitte der Marke zum Rand haelt.
+local function rim(w, half)
+	w.x, w.y, w.half = w.x + w.half - half, w.y + w.half - half, half
 	w.top = w.y - 2 * half
+end
+
+-- width, height: Fenster; fov: die CVar cameraFov; half: Abstand der Marke zum Rand.
+function W.window(width, height, fov, half)
+	local w = { f = height / 2 / math.tan(rad(fov) * 0.3), x = width / 2, y = height / 2, half = 0 }
+	rim(w, half)
 	W.turn(w, math.atan(width / 2 / w.f) * EDGE_PART, BACK)
 	return w
+end
+
+-- Liest an Ablesungen { x, y } nach, wie weit vom Rand die Marke haelt: Weiter aussen steht nie eine, und fast immer
+-- kleben mehrere genau dort. Sind es zu wenige, bleibt der bisherige Abstand.
+function W.learn(w, readings)
+	local gaps, least = {}, math.huge
+	for i, r in ipairs(readings) do
+		gaps[i] = min(w.x + w.half - abs(r.x), w.y + w.half - abs(r.y))
+		least = min(least, gaps[i])
+	end
+	local sum, count = 0, 0
+	for _, gap in ipairs(gaps) do
+		if gap < least + SAME then sum, count = sum + gap, count + 1 end
+	end
+	if count >= SHARED and least < (w.y + w.half) * STRIP then rim(w, sum / count) end
 end
 
 -- Lochkamera fuer Ziele rechts der Mitte: am oberen und unteren Rand zur Mitte hin gestaucht, dann seitlich begrenzt.

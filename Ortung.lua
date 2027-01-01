@@ -19,7 +19,7 @@
 -- Lizenz: GPLv3, siehe LICENSE.
 
 local _, priv = ...
-local S = priv.Standort
+local S, W = priv.Standort, priv.Zielmarke
 local O = {}
 priv.Ortung = O
 
@@ -299,7 +299,7 @@ local function finish(t, job, place, last)
 		t.good, t.failed = t.good + 1, 0
 		return take(t, job, place, last)
 	end
-	t.bad, t.failed, t.doubt = t.bad + 1, t.failed + 1, nil
+	t.bad, t.failed, t.doubt, t.missed = t.bad + 1, t.failed + 1, nil, job.readings
 	if t.failed >= GIVE_UP then t.failed, t.lens.count = 1, 0 end
 end
 
@@ -325,6 +325,7 @@ local function begin(t, now, spent)
 	local readings = fresh(t, last, start and PLENTY or MOST, start and FRESH or PATIENT)
 	if #readings < (start and ENOUGH or FIRST) then return end
 	if t.yaw then shift(readings, 0) elseif start then shift(readings, start[YAW]) end
+	W.learn(t.window, readings)
 	local job = { window = t.window, readings = readings, blank = not t.at or t.doubt and t.doubt.blank }
 	job.pause = function() if spent() then coroutine.yield() end end
 	t.run = coroutine.create(function() finish(t, job, calculate(t, job, start, last), last) end)
