@@ -51,7 +51,7 @@ SOFTWARE.
 
 ## MobData.lua: Auszug aus Tnny's Mob Loot - GPL-3.0 und CC BY-SA 4.0
 
-`MobData.lua` ist ein **veränderter Auszug** aus den Datendateien von Tnny's Mob Loot 1.13.2-data20261227 (Autor Tony Perez, Addon-Code GPL-3.0). Die Datei steckt im Paket, damit Leder, Stoff und Gold ohne das Addon laufen; ist Tnny's Mob Loot installiert, lädt sie nicht.
+`MobData.lua` ist ein **veränderter Auszug** aus den Datendateien von Tnny's Mob Loot 1.14.0-data20261231 (Autor Tony Perez, Addon-Code GPL-3.0). Die Datei steckt im Paket, damit Leder, Stoff und Gold ohne das Addon laufen; ist Tnny's Mob Loot installiert, lädt sie nicht.
 
 - Klassik-Schätzungen (`StarterData.lua`, hier `starter`): aus dem Projekt CMaNGOS classic-db (https://github.com/cmangos/classic-db), Lizenz GPL-3.0, Datei über Tnny's Mob Loot bezogen (Tony Perez, GPL-3.0)
 - Forever-Dropraten (`ForeverData.lua`, hier `forever`): Everloot contributors (https://everloot.app), Lizenz Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/. Auszüge davon stehen weiter unter CC BY-SA 4.0.

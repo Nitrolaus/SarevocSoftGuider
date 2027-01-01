@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.50.1 - 2027-01-01
+- Beute: Neue Daten aus Forever, Stand 31.12.2026 (aus Tnny's Mob Loot 1.14.0). Bei 150 Gegnern stehen jetzt gemessene statt geschätzter Chancen, bisher waren es 146. Neu dabei sind Geringer Wasserelementar, Silbermähnenpirscher, Räuber der Grimmtotem und Naturalist der Grimmtotem. Bei zwei weiteren sind die gemessenen Chancen genauer geworden. Zu 67 Gegnern gibt es erste Aufzeichnungen, aber noch zu wenige Kills für verlässliche Chancen.
+- Das gilt für alle, die Tnny's Mob Loot nicht installiert haben. Mit dem Addon kommen die Daten aus dessen eigenem Update.
+- Update: Hast du WoW seit dem Einspielen von 1.48.0 schon einmal neu gestartet, reicht ein /reload. Sonst beende WoW einmal ganz und starte es neu. Der Preisholer ist unverändert (1.3.0).
+
 ## 1.50.0 - 2027-01-01
 - Geändert: Das Fenster "Ausrüstung" schaltet jetzt sichtbar mit um. Links steht immer, was gerade gilt, darüber "aktiv, gilt für Taschenpfeile und Tooltips". Rechts steht die andere Sicht, darüber "gerade nicht aktiv". Wechselst du die Skillung, tauschen die beiden die Seiten.
 - Bisher blieb jede Sicht auf ihrer Seite, und nur der kleine Hinweis darüber wanderte. Gerechnet wurde auch bisher für die aktive Skillung, nur war es am Fenster kaum zu sehen.
