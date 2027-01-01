@@ -5,6 +5,7 @@
 -- Der Hinweis kommt hoechstens einmal, bis die Oberflaeche neu laedt: kurz nach dem Einloggen, oder sobald jemand in
 -- den Lite-Modus wechselt und dort bleibt. Ein /reload allein loest ihn nicht aus, und wer die Spur in Polestar
 -- abgeschaltet hat, bekommt ihn nie. Umgestellt wird nichts, die Wahl gehoert dem Spieler.
+-- applyLook stellt je Profil einmal den vollen Modus ein (Stand 8); der Hinweis gilt dem, der danach auf Lite geht.
 -- Lizenz: GPLv3, siehe LICENSE.
 
 local TEXT = "|cff4aa3ffSoftGuider|r: Polestar läuft im Lite-Modus, darin fehlen die Sterne auf dem Boden. "

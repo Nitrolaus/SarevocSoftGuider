@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.49.0 - 2027-01-01
+- Neu: Die Sternenspur auf dem Boden ist jetzt überall gleich eingestellt, ob allein, in der Gruppe oder mit der Gilde: rund 59 Meter lang, mit feineren Sternen und auch in Gebäuden. Bisher schaltete der SoftGuider sie nur ein. Länge und Aussehen blieben so, wie Polestar sie ab Werk hat (rund 27 Meter), und im Lite-Modus fehlte sie ganz.
+- Dafür stellt der SoftGuider in jedem der drei Profile einmal Polestars vollen Modus und die Werte der Spur ein. Hattest du die Spur ausgeschaltet, anders eingestellt oder den Lite-Modus gewählt, musst du das danach einmal neu einstellen. Ab dann bleibt deine Wahl.
+- In Dungeons, in Raids und auf Flügen zeichnet Polestar weiterhin keine Spur.
+- Technik: Stand 8 der Ansicht (`LOOK_VERSION`). Geprüft im Nachbau mit Polestars echtem Einstellungsspeicher, seinen Profilen und der Steuerung der Spur (0.5.1). Im Spiel noch nicht.
+- Update: Hast du WoW seit dem Einspielen von 1.48.0 schon einmal neu gestartet, reicht ein /reload. Sonst beende WoW einmal ganz und starte es neu. Der Preisholer ist unverändert (1.3.0).
+
 ## 1.48.1 - 2027-01-01
 - Richtiggestellt: WoW Forever hat zu keinem Dungeon eine Karte, auch zu den alten nicht. Die Beschreibung von 1.48.0 klang anders. Die Koordinaten, die der Pfeil zeigt und die `/way` im Dungeon versteht, gelten auf Blizzards Dungeonkarten aus dem heutigen WoW. Auf diese Karten beziehen sich auch die Koordinaten auf Wowheads Seiten zum heutigen WoW. Was jemand auf einer anderen Karte abgelesen hat, passt nicht.
 - Die neuen Dungeons gibt es auf diesen Karten nicht. Dort bleibt es dabei: keine Koordinaten, aber Questziele und Bosse. Die Antwort auf `/way` sagt das jetzt so.

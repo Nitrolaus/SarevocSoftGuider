@@ -140,7 +140,7 @@ end
 
 -- Polestar-Ansicht wie beim Autor (transparent, Nacht, Sterne, aufgeraeumt), einmal je Profil gesetzt,
 -- danach in Polestars Einstellungen frei umstellbar. Neue Fassung: LOOK_VERSION erhoehen.
-local LOOK_VERSION = 7
+local LOOK_VERSION = 8
 local LOOK = {
 	["ui.outlevelNotice"] = false,      -- Banner "fuer diesen Guide ueberlevelt"
 	["guideWindow.foldDone"] = true,    -- erledigte Ziele zu einer Zeile buendeln
@@ -165,7 +165,10 @@ local LOOK_4 = { ["nav.distanceUnit"] = "metres" }
 -- Stand 6 (18.12.2026): mehr Luft ueber dem Schritttitel (16 statt 10), Platz fuer die Ueberschrift AUFGABE.
 -- Stand 7 (18.12.2026): Polestars Leiste (Fortschritt, Schrittanzeige, Reiter) wieder oben am Fenster; das
 -- Fenster waechst weiter nach oben, unsere Knoepfe bleiben stehen. Sichtbarkeit der Leiste: Bloecke.leiste.
--- (LOOK_5 bis LOOK_7 stehen als Tabellen in applyLook: die Datei ist an der Grenze von 200 lokalen Namen.)
+-- Stand 8 (01.01.2027): die Sternenspur auf dem Boden in jedem Profil gleich und Polestar im vollen Modus
+-- (im Lite-Modus zeichnet es keine Spur). In "Gilde" stand Polestar im Lite-Modus, in "Gruppe" war die Spur
+-- nur halb so lang.
+-- (LOOK_5 bis LOOK_8 stehen als Tabellen in applyLook: die Datei ist an der Grenze von 200 lokalen Namen.)
 
 local function applyLook()
 	local ns, P = Polestar, Polestar and Polestar.Profiles
@@ -180,6 +183,21 @@ local function applyLook()
 		local LOOK_5 = { ["ui.growUp"] = true, ["ui.barsBottom"] = true }
 		local LOOK_6 = { ["guideWindow.stepSpace"] = 16 }
 		local LOOK_7 = { ["ui.barsBottom"] = false }
+		local LOOK_8 = {
+			["ui.mode"] = "full",
+			["nav.worldTrail"] = true,
+			["nav.worldTrailIndoors"] = true,
+			["nav.worldTrailLength"] = 65,
+			["nav.worldTrailWidth"] = 1.3,
+			["nav.worldTrailSize"] = 9,
+			["nav.worldTrailMax"] = 240,
+			["nav.worldTrailGap"] = 0.8,
+			["nav.worldTrailFade"] = 0.4,
+			["nav.worldTrailIntensity"] = 0.85,
+			["nav.worldTrailSubtlety"] = 0.25,
+			["nav.worldTrailAhead"] = 4.5,
+			["nav.worldTrailLift"] = 0.2,
+		}
 		local function stand5()
 			local old = ns.Get("ui.growUp")
 			local pos = ns.Get("ui.pos")
@@ -200,7 +218,11 @@ local function applyLook()
 			end
 			ns.Set("ui.pos", { pos[1], math.max(130, pos[2] - cap) })
 		end
-		for _, stand in ipairs({ { 1, LOOK }, { 2, LOOK_2 }, { 3, LOOK_3 }, { 4, LOOK_4 }, { 5, stand5 }, { 6, LOOK_6 }, { 7, LOOK_7 } }) do
+		local staende = {
+			{ 1, LOOK }, { 2, LOOK_2 }, { 3, LOOK_3 }, { 4, LOOK_4 }, { 5, stand5 }, { 6, LOOK_6 }, { 7, LOOK_7 },
+			{ 8, LOOK_8 },
+		}
+		for _, stand in ipairs(staende) do
 			if have < stand[1] then
 				if type(stand[2]) == "function" then
 					pcall(stand[2])

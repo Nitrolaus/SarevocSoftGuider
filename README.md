@@ -359,10 +359,10 @@ SoftGuider angelegt hat, bleiben in Polestar und lassen sich dort löschen.
   eine Ebene zu tief (Schritt 4), oder WoW lief beim Hineinziehen noch.
 - **Keine Knöpfe unter dem Polestar-Fenster:** Ist Polestar eingeschaltet? Die Knöpfe erscheinen, sobald
   das Polestar-Fenster offen ist.
-- **Sterne nur auf der Minimap, nicht auf dem Boden:** Wahrscheinlich läuft Polestar im Lite-Modus. Den stellt es beim
-  ersten Start zur Wahl, und darin gibt es keine Bodenspur. `/polestar full` schaltet in den Vollmodus. Seit 1.46.1
-  steht das auch im Chat, kurz nach dem Einloggen. Fehlt sie im Vollmodus immer noch, muss in der Addon-Liste
-  "Polestar-Bodenspur" stehen und angehakt sein. In Gebäuden und auf Flügen zeigt Polestar sie ab Werk nicht.
+- **Sterne nur auf der Minimap, nicht auf dem Boden:** Seit 1.49.0 stellt der SoftGuider die Bodenspur und Polestars vollen
+  Modus in jedem Profil einmal ein. Hast du danach den Lite-Modus gewählt, fehlt sie, denn darin zeichnet Polestar keine.
+  Das steht dann auch im Chat, und `/polestar full` schaltet zurück. Fehlt sie im Vollmodus immer noch, muss in der
+  Addon-Liste "Polestar-Bodenspur" stehen und angehakt sein. In Dungeons, in Raids und auf Flügen gibt es sie nicht.
 - **Kein Pfeil im Dungeon:** Auf der Einstellungsseite muss "Pfeil im Dungeon" angehakt sein, und Polestars eigener Pfeil muss
   eingeschaltet sein. Nach einem Fehler schaltet sich der Pfeil von selbst ab und sagt das im Chat; nach `/reload` läuft er wieder.
 - **Keine Preise aus dem Netz:** In der Addon-Liste muss "Sarevoc's PoleStar SoftGuider - Preise" stehen und
@@ -389,7 +389,8 @@ du kannst alles in Polestars Einstellungen wieder ändern.
   diesen einen Wert; danach kannst du sie dort wieder umstellen.
 - Die Ansicht einmal je Profil: transparent, Farbschema Nacht, Größe 85 %, Breite 346, Sternenpfad,
   aufgeräumtes Fenster (kein Hinweis "überlevelt", erledigte Ziele in einer Zeile, ohne Plan-Zeile und ohne
-  "Noch offen"), Dungeon-Fenster ohne Hintergrund.
+  "Noch offen"), Dungeon-Fenster ohne Hintergrund. Dazu der volle Modus und die Sternenspur auf dem Boden, auch in
+  Gebäuden: 65 Yards lang (rund 59 m), 1,3 breit, Sterne in Größe 9, höchstens 240 davon.
 
 ## Befehle
 
