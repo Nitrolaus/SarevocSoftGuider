@@ -62,7 +62,7 @@ local DEFAULTS = {
 	},
 	closeTabs = true, keepRoute = false, tidyLogin = true, rememberDropped = true, rememberRepeat = true,
 	questieFocus = true, questChat = true, showBar = true, markBar = true, chanBar = true, textBar = true, ahRead = true, ahTip = true, ahNet = true, lootNote = true, farmNote = true, chat = "important", prequestZone = true, specAuto = true,
-	maxGoals = true,
+	maxGoals = true, dungeonArrow = true,
 }
 
 local function acct()
@@ -8713,6 +8713,7 @@ local function settingsChanged()
 	refreshBar()
 	Find.iconsRefresh()
 	if Find.maxRefresh then Find.maxRefresh() end -- Stufe60.lua
+	if Find.dungeonRefresh then Find.dungeonRefresh() end -- Dungeonbesuch.lua
 	if Find.Menu.marksRefresh then Find.Menu.marksRefresh() end -- Zeichen.lua
 	if Find.Menu.chanRefresh then Find.Menu.chanRefresh() end -- Chat.lua
 	if Find.Menu.textRefresh then Find.Menu.textRefresh() end -- Texte.lua
@@ -8800,6 +8801,10 @@ local GENERAL = {
 		tip = "Zeigt die Knopfleiste unter dem Polestar-Fenster (samt Neu-laden-Knopf).", rec = "an" },
 	{ key = "markBar", label = "Zeichen und Pings anzeigen",
 		tip = "Zeigt eine eigene Leiste mit den acht Zielmarkierungen und den vier Pings, nur die Symbole ohne Hintergrund. Zum Verschieben erscheint links ein Griff, sobald die Maus auf der Leiste ist; ein Rechtsklick darauf öffnet ihre Einstellungen. Gesetzte Zeichen stehen groß über dem Gegner.", rec = "an" },
+	{ key = "dungeonArrow", label = "Pfeil im Dungeon",
+		tip = "Zeigt auch in Dungeons und Raids einen Pfeil: zum nächsten offenen Questziel, zu einem Boss oder zu "
+			.. "Koordinaten, die du mit /way 48 62 eingibst. Er zeigt die Luftlinie, Wände kennt er nicht.",
+		rec = "an" },
 	{ key = "chanBar", label = "Kanalknöpfe am Chatfenster",
 		tip = "Zeigt am Chatfenster kleine Knöpfe für Sagen, Gruppe, Schlachtzug, Gilde, Flüstern und deine nummerierten Kanäle, jeden in der Farbe seines Kanals. Ein Klick stellt das Eingabefeld um und öffnet es. Betrittst du eine Gruppe, geht deine nächste Nachricht dorthin, nach dem Verlassen wieder ins Sagen. Mit Rechtsklick auf einen Knopf wählst du aus, welche Knöpfe da sind, ob sie unten links oder oben rechts stehen, wie durchsichtig ihr Hintergrund ist und ob der Kanal mit der Gruppe wechselt.",
 		rec = "an" },

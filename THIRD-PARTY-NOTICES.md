@@ -58,6 +58,16 @@ SOFTWARE.
 - Änderungen: Übernommen sind alle Mobs mit Beute oder Häuten, von jedem aber nur die Felder, die der SoftGuider liest. Der Merker für Weltdrops und die Karte fehlen. Inhaltlich sind die Werte unverändert.
 - Erzeugt von `tools\mobdaten.py` aus den Originaldateien (nicht von Hand geändert). Der Quellcode von Tnny's Mob Loot ist nicht enthalten.
 
+## Dungeondaten.lua: Auszug aus Forever Dungeon Routes - GPL-3.0
+
+- Quelle: Forever Dungeon Routes 1.8.3 (https://github.com/Checkov23/ForeverDungeonRoutes, Stand c5361eb66dfa9d8ac83e361fbfa909a47419dfd6 vom 29.12.2026), Copyright (c) 2026 Checkov23
+- Lizenz: GNU General Public License, Version 3 oder später (GPL-3.0-or-later). Die Questziele darin (`Data/Quests.lua`) stehen nur unter Version 3, weil sie aus der Weltdatenbank des Projekts CMaNGOS stammen (classic-db, https://github.com/cmangos/classic-db, Commit 04bc476, GPL-3.0).
+- Was übernommen wurde:
+  - `Dungeondaten.lua` ist ein **veränderter Auszug** aus sieben Dateien im Ordner `Data`: Plätze der Bosse, Orte der Questziele, Verlauf der Gänge, Maße und Namen der Stockwerke, Raumnamen und Flugpunkte. Die Orte sind in Yards umgerechnet und gerundet, 25 fehlende deutsche Namen von Bossen ergänzt. Erzeugt von `tools\dungeondaten.py`, nicht von Hand geändert.
+  - `Verfolgung.lua` folgt den Regeln aus `Locator.lua`: wann ein Addon den verfolgten Flugpunkt wechseln darf und woran es erkennt, dass die Zielmarke angekommen ist. Neu geschrieben, kein kopierter Code.
+- Woher die Plätze dort kommen, nennt die README des Addons im Abschnitt "Credits": Routen nach Karten von aetherflask.com, abgeglichen mit den Kartendaten des Spiels; in den beiden neuen Raids nach öffentlichen Protokollen auf Warcraft Logs; in den neuen Dungeons nach Anleitungen und Videos. Namen, Maße und Flugpunkte stammen aus den Tabellen des Spiels World of Warcraft (Blizzard Entertainment).
+- Nicht enthalten sind das Addon selbst, seine Texte, Zeichnungen und Kampfdaten und alle Kartenbilder. Die Karten von Santiago Reyes und die Kacheln von Blizzard stehen nicht unter der GPL.
+
 ## Forever Leveling BiS
 
 Nichts aus dem Addon ForeverLevelingBiS ist enthalten oder kopiert. `Bewertung.lua` übernimmt nur die Namen und die Form der öffentlichen Schnittstelle `ForeverLevelingBiS_API` (Fassung 2), wie sie Polestar in `Gear/FLB.lua` beschreibt, und tritt hinter das echte Addon zurück, sobald es installiert ist.

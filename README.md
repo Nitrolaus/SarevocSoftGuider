@@ -69,6 +69,32 @@ weniger Ruf geben.
 Das **Dungeon-Fenster** stellt auf Stufe 60 die Dungeons nach oben, in denen etwas Besseres für dich liegt. Das Suchwort `leveln` und die
 Zeile "Bestes Gebiet zum Leveln" im Menü an der Minimap öffnen dort "Meine Ziele", denn zu leveln gibt es nichts mehr.
 
+### Pfeil im Dungeon
+
+In Dungeons und Raids verrät das Spiel keinem Addon, wo du stehst. Deshalb geht Polestars Pfeil dort aus. Der SoftGuider findet
+deinen Standort auf einem Umweg: Er lässt das Spiel kurz hintereinander Flugpunkte draußen in der Welt anpeilen und rechnet aus ihren
+Richtungen aus, wo du bist. Der Pfeil sieht aus wie der von Polestar und steht an derselben Stelle. Verschiebst du einen, geht der
+andere mit.
+
+| Das tust du | Das passiert |
+| --- | --- |
+| **Nichts** | Er zeigt zum nächsten offenen Questziel aus deinem Questlog, mit Entfernung und Namen. Klein darunter stehen deine Koordinaten und die des Ziels, bei einem anderen Stockwerk auch dessen Name. Ohne offenes Questziel siehst du nur deine eigenen Koordinaten. |
+| **Linksklick** | Das nächste Questziel ist dran. |
+| **Rechtsklick** | Ein Menü mit den Questzielen, den Bossen und "Pfeil im Dungeon ausschalten". Zu einem Boss zeigt er nur, wenn du ihn dort wählst. |
+| **`/way 48 62`** | Er zeigt zu diesen Koordinaten. Dahinter darf ein Text stehen (`/way 48 62 Truhe`), davor der Name eines anderen Stockwerks (`/way Tüftlerhof 48 62`). `/way reset` führt zurück zum Questziel. Nennst du ein Gebiet draußen, bekommt Polestar die Zeile wie immer. |
+| **Ziehen** | Verschiebt ihn. |
+
+- Er zeigt die **Luftlinie**. Wände, Treppen und Höhen kennt er nicht.
+- Nach dem Betreten sucht er ein paar Sekunden, auch nach dem Blinzeln und nach einem Teleport braucht er einen Moment. Steht dort
+  "Dreh die Kamera ein Stück", liegt in deiner Blickrichtung kein Flugpunkt.
+- Im Kampf peilt er nichts an und zählt nur deine Schritte mit. Nach 15 Sekunden ohne neue Messung wird er blass.
+- Solange er selbst peilt, ist die Zielmarke des Spiels ausgeblendet. Danach gilt wieder, was du vorher verfolgt hast. Wählst du
+  zwischendurch selbst etwas aus, hat das Vorrang.
+- In den neuen Dungeons von WoW Forever hat das Spiel keine Karte. Dort gibt es keine Koordinaten, und die Plätze der Bosse sind
+  ungefähr.
+- Hast du Dungeon Maps oder Forever Dungeon Routes, liest er bei ihnen mit und schaltet selbst nichts um. Nötig ist keines von beiden.
+- Ein gewähltes Ziel und besiegte Bosse vergisst er beim Neuladen.
+
 ### Knopfzeile, Suchfeld und Bestand
 
 - **Knopfzeile:** Unter den Modusknöpfen steht links groß die Rüstungsfigur der Ausrüstung (öffnet das Fenster "Ausrüstung", siehe unten), daneben stehen bis zu 9 Symbolknöpfe je Reihe, ohne die Figur 10: Meiste Erfahrung (gelbes "!": die Quest in Reichweite, die die meiste Erfahrung bringt; auf Stufe 60 steht hier "Ruf"), Abgeben (gelbes "?": alle abgabebereiten Quests im Log in der kürzesten Reihenfolge von Abgabeort zu Abgabeort, ohne Dungeon-Abgaben und ohne unbekannten Abgabeort; die Runde bleibt, bis alles abgegeben ist oder du einen anderen Knopf oder Modus wählst), Flugmeister (öffnet ein Menü: oben der nächste Flugmeister im Gebiet, darunter die Flugpunkte, die dir noch fehlen, nächste zuerst mit Gebiet und Reisezeit; ein Klick führt hin, die unterste Zeile wechselt den Kontinent; Polestar kennt die fehlenden Flugpunkte eines Kontinents erst, wenn du dort einmal die Flugkarte geöffnet hast), Gasthaus, Klassenquest, je nach Beruf Leder (öffnet ein Menü: "Hier im Gebiet" für das Gebiet, in dem du stehst, ohne Treffer grau mit Hinweis, oder "Bestes Gebiet für meine Stufe"; im Flug wartet die Suche bis zur Landung), Kräuter, Erz, Fischschwärme und, bei jedem Beruf, Stoff (öffnet ein zweistufiges Menü: oben die Stoff-Mobs im Gebiet, darunter "Deine Berufe"; ein Klick auf einen Beruf öffnet rechts sein Untermenü mit "Nächsten Rang lernen" - der Lehrer, der nach deiner Fertigkeit den nächsten Rang lehrt, auch in einem Dungeon, dann führt Polestar bis zum Eingang -, "Lehrer für Rezepte", "Verkäufer für <Bedarf>" und "Handwerkswaren" nach Reisezeit, nur deine Seite, und darunter je nach Beruf Leder, Kräuter, Erz, Fischschwärme oder Stoff im Gebiet und im besten Gebiet für dich; ein Klick führt hin), zuletzt Gold (öffnet die Liste "Beste Beute", siehe unten). Welche es sind, wählt der SoftGuider je Charakter nach Klasse und Berufen. Auf der Einstellungsseite unter "Knopfzeile (dieser Charakter)" lässt sich das ausschalten und von Hand wählen. Sind es mehr, als in die erste Reihe passen, steht der Rest in einer zweiten Reihe direkt darunter, und Suchfeld und Fragezeichen rücken nach unten.
@@ -110,7 +136,7 @@ Zeile "Bestes Gebiet zum Leveln" im Menü an der Minimap öffnen dort "Meine Zie
 ### Minimap-Knopf und Menü
 
 - **Knopf:** Am Rand der Minimap sitzt ein Knopf mit dem Symbol einer Landkarte. Mit der linken Maustaste ziehst du ihn am Rand entlang an eine andere Stelle; sie gilt für das ganze Konto. `/softguider minimap` blendet ihn aus und wieder ein.
-- **Menü:** Ein Klick öffnet es, ein zweiter Klick oder Esc schließt es. Es hat die Aktionen der Knopfleiste: Gebiet prüfen, Nächstes Gebiet (auf Stufe 60 "Meine Ziele"), Abgeben, Flugmeister, Neu laden und Gebiet prüfen, die Spielweise (Automatik, Solo spielen, Gruppe, Dungeon), die Schnellsuche (Leveln, Ausrüstungs-Upgrade, Klassenquests, Gasthaus, Gruppenmitglied), die Haken "Knopfleiste anzeigen", "Zeichen und Pings anzeigen", "Kanalknöpfe am Chatfenster" und "Emote- und Textknöpfe am Chat" und die Einstellungen. Ist JuPolestar aktiv, steht dort nur ein Hinweis.
+- **Menü:** Ein Klick öffnet es, ein zweiter Klick oder Esc schließt es. Es hat die Aktionen der Knopfleiste: Gebiet prüfen, Nächstes Gebiet (auf Stufe 60 "Meine Ziele"), Abgeben, Flugmeister, Neu laden und Gebiet prüfen, die Spielweise (Automatik, Solo spielen, Gruppe, Dungeon), die Schnellsuche (Leveln, Ausrüstungs-Upgrade, Klassenquests, Gasthaus, Gruppenmitglied), die Haken "Knopfleiste anzeigen", "Zeichen und Pings anzeigen", "Pfeil im Dungeon", "Kanalknöpfe am Chatfenster" und "Emote- und Textknöpfe am Chat" und die Einstellungen. Ist JuPolestar aktiv, steht dort nur ein Hinweis.
 
 ### Zeichen und Pings
 
@@ -204,7 +230,7 @@ Die meisten Zeilen gibt es je Spielweise einzeln, in drei Spalten **Solo**, **Gr
 | Polestar | Profil je Spielweise; was Polestar mit Gruppenquests und abgebrochenen Quests tut |
 
 Je Charakter: die Knopfzeile (automatisch oder von Hand gewählt). Für alle gemeinsam: Dungeon-Vorquests im Gebiet zeigen, Reiter automatisch schließen (fertige Guides, höchstens zwei Reiter, Gebietswechsel), dabei die Levelroute behalten, doppelte Reiter beim
-Einloggen schließen, Merkliste, Questie-Fokus, auf Stufe 60 Ziele statt Erfahrung zeigen, Quest per Doppelklick in den Chat, Knopfleiste anzeigen, Zeichen und Pings anzeigen, Kanalknöpfe am Chatfenster, Emote- und Textknöpfe am Chatfenster samt ihren Bildern und Texten, Preise im Auktionshaus lesen, Händler oder Auktionshaus im Tooltip, Preise aus dem Netz übernehmen, wertvolle Beute und lohnende Gegner melden samt Grenzen und Platz und wie viele Meldungen im Chat erscheinen.
+Einloggen schließen, Merkliste, Questie-Fokus, auf Stufe 60 Ziele statt Erfahrung zeigen, Pfeil im Dungeon, Quest per Doppelklick in den Chat, Knopfleiste anzeigen, Zeichen und Pings anzeigen, Kanalknöpfe am Chatfenster, Emote- und Textknöpfe am Chatfenster samt ihren Bildern und Texten, Preise im Auktionshaus lesen, Händler oder Auktionshaus im Tooltip, Preise aus dem Netz übernehmen, wertvolle Beute und lohnende Gegner melden samt Grenzen und Platz und wie viele Meldungen im Chat erscheinen.
 
 ## Voraussetzungen
 
@@ -335,6 +361,8 @@ SoftGuider angelegt hat, bleiben in Polestar und lassen sich dort löschen.
   ersten Start zur Wahl, und darin gibt es keine Bodenspur. `/polestar full` schaltet in den Vollmodus. Seit 1.46.1
   steht das auch im Chat, kurz nach dem Einloggen. Fehlt sie im Vollmodus immer noch, muss in der Addon-Liste
   "Polestar-Bodenspur" stehen und angehakt sein. In Gebäuden und auf Flügen zeigt Polestar sie ab Werk nicht.
+- **Kein Pfeil im Dungeon:** Auf der Einstellungsseite muss "Pfeil im Dungeon" angehakt sein, und Polestars eigener Pfeil muss
+  eingeschaltet sein. Nach einem Fehler schaltet sich der Pfeil von selbst ab und sagt das im Chat; nach `/reload` läuft er wieder.
 - **Keine Preise aus dem Netz:** In der Addon-Liste muss "Sarevoc's PoleStar SoftGuider - Preise" stehen und
   angehakt sein. Fehlt es, lief WoW beim ersten Holen schon: einmal ganz beenden und neu starten. `/softguider ah`
   sagt, von wann die Preise sind und woher.
@@ -369,6 +397,7 @@ du kannst alles in Polestars Einstellungen wieder ändern.
 | `/softguider gebiet` | Wie der Knopf "Gebiet prüfen" |
 | `/softguider gebiete` | Wie der Knopf "Nächstes Gebiet"; auf Stufe 60 die Liste "Gebiete mit offenen Quests" |
 | `/softguider leeren` | Vergisst alle gemerkten abgebrochenen und wiederholbaren Quests |
+| `/way 48 62` | Im Dungeon: Der Pfeil zeigt zu diesen Koordinaten, siehe [Pfeil im Dungeon](#pfeil-im-dungeon). Draußen macht das Polestar |
 | `/softguider minimap` | Blendet den Knopf an der Minimap aus oder ein |
 | `/softguider ah` | Sagt, wie viele Preise aus dem Auktionshaus gemerkt sind, von wann und ob sie aus dem Netz kommen |
 

@@ -1,5 +1,17 @@
 # Änderungen
 
+## 1.48.0 - 2027-01-01
+- Neu: ein Pfeil im Dungeon und im Raid. Polestars Pfeil geht dort aus, weil das Spiel keinem Addon verrät, wo du stehst. Der SoftGuider peilt Flugpunkte draußen in der Welt an und rechnet deinen Standort daraus aus. Der Pfeil sieht aus wie der von Polestar und steht an derselben Stelle.
+- Von selbst zeigt er zum nächsten offenen Questziel, darunter stehen deine Koordinaten und die des Ziels. Linksklick: das nächste Questziel. Rechtsklick: ein Menü mit den Questzielen, den Bossen und dem Ausschalten.
+- `/way 48 62` führt auch im Dungeon zu diesen Koordinaten, auf Wunsch mit einem Text dahinter oder dem Namen eines anderen Stockwerks davor. `/way reset` kehrt zum Questziel zurück.
+- Er zeigt die Luftlinie. Wände, Treppen und Höhen kennt er nicht; liegt das Ziel auf einem anderen Stockwerk, steht dessen Name dabei.
+- Nach dem Betreten braucht er ein paar Sekunden. Steht dort "Dreh die Kamera ein Stück", liegt in deiner Blickrichtung kein Flugpunkt. Im Kampf peilt er nichts an, er zählt dann nur deine Schritte mit und wird nach 15 Sekunden blass.
+- In den neuen Dungeons von WoW Forever hat das Spiel keine Karte. Dort gibt es keine Koordinaten, und die Plätze der Bosse sind ungefähr.
+- Läuft daneben Dungeon Maps oder Forever Dungeon Routes, liest er bei ihnen mit und schaltet selbst nichts um. Nötig ist keines von beiden.
+- Einstellungen und Menü am Minimap-Knopf: "Pfeil im Dungeon" schaltet ihn aus und wieder ein.
+- Technik: 13 neue Lua-Dateien, von `Zielmarke.lua` (wo das Spiel eine Zielmarke zeichnet) bis `Dungeonbesuch.lua` (Ablauf). Die Orte in `Dungeondaten.lua` stammen aus Forever Dungeon Routes (GPL-3.0). Geprüft im Nachbau mit Polestars echtem Pfeil (0.5.1) und mit Zielmarken, die in einem echten Dungeon aufgezeichnet wurden. Im Spiel hat den Pfeil noch niemand gesehen.
+- Update: Es kommen neue Dateien dazu. Beende WoW einmal ganz und starte es neu, ein /reload reicht nicht. Der Preisholer ist unverändert (1.3.0).
+
 ## 1.47.0 - 2026-12-31
 - Neu: Auf Stufe 60 bringt keine Quest mehr Erfahrung, deshalb zeigt die Leiste dort etwas anderes. Aus "Nächstes Gebiet" wird der Knopf "Meine Ziele", aus dem Ausrufezeichen ein Schild mit Stern, der Knopf "Ruf". Das schaltet sich beim Einloggen und beim Aufstieg von selbst um. Bis Stufe 59 bleibt alles wie bisher, und größer wird die Leiste nicht.
 - Neu: Das Fenster "Meine Ziele" zeigt, was sich noch lohnt und wie weit du bist: der Zugang zu Onyxias Hort, Ruf, bessere Ausrüstung, die Wochenquest aus Beutebucht und Gebiete mit offenen Quests. Hak eines an, und Polestar führt dich Schritt für Schritt. Das Fenster öffnet sich nur, wenn du auf den Knopf klickst, und ist immer gleich groß.
