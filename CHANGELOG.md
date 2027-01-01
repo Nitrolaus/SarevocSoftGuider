@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.50.0 - 2027-01-01
+- Geändert: Das Fenster "Ausrüstung" schaltet jetzt sichtbar mit um. Links steht immer, was gerade gilt, darüber "aktiv, gilt für Taschenpfeile und Tooltips". Rechts steht die andere Sicht, darüber "gerade nicht aktiv". Wechselst du die Skillung, tauschen die beiden die Seiten.
+- Bisher blieb jede Sicht auf ihrer Seite, und nur der kleine Hinweis darüber wanderte. Gerechnet wurde auch bisher für die aktive Skillung, nur war es am Fenster kaum zu sehen.
+- Mit nur einer Skillung gilt dasselbe für den Knopf unten rechts: Stellst du zum Beispiel von "Raid" auf "Solo", steht danach solo links.
+- Technik: Geprüft im Nachbau, im Spiel noch nicht.
+- Update: Hast du WoW seit dem Einspielen von 1.48.0 schon einmal neu gestartet, reicht ein /reload. Sonst beende WoW einmal ganz und starte es neu. Der Preisholer ist unverändert (1.3.0).
+
 ## 1.49.0 - 2027-01-01
 - Neu: Die Sternenspur auf dem Boden ist jetzt überall gleich eingestellt, ob allein, in der Gruppe oder mit der Gilde: rund 59 Meter lang, mit feineren Sternen und auch in Gebäuden. Bisher schaltete der SoftGuider sie nur ein. Länge und Aussehen blieben so, wie Polestar sie ab Werk hat (rund 27 Meter), und im Lite-Modus fehlte sie ganz.
 - Dafür stellt der SoftGuider in jedem der drei Profile einmal Polestars vollen Modus und die Werte der Spur ein. Hattest du die Spur ausgeschaltet, anders eingestellt oder den Lite-Modus gewählt, musst du das danach einmal neu einstellen. Ab dann bleibt deine Wahl.

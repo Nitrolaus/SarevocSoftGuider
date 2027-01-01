@@ -127,14 +127,6 @@ function S.title(state)
 	return state.second.spec == c.spec and HEAD[c.mode] or S.what(c.spec, c.mode)
 end
 
--- Steht die andere Sicht links? Solo steht immer rechts, sonst die primaere Skillung links. So bleibt jede Sicht auf
--- ihrer Seite, gleich welche Skillung gerade aktiv ist.
-function S.otherLeft(state)
-	local solo = state.c.mode == "questing"
-	if solo ~= (state.other.c.mode == "questing") then return solo end
-	return state.other.group < state.group
-end
-
 ---------------------------------------------------------------- Knopf im Fenster (now = state.c: Linie und Zweck jetzt)
 
 local SOLO = "solo, also fürs Questen und Farmen ohne Gruppe"

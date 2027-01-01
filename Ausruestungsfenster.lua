@@ -1,16 +1,18 @@
--- Das Fenster "Ausruestung": je Platz das Getragene und daneben zwei Sichten, etwa links fuer den Raid und rechts fuers
--- Solospielen, jede mit dem besten Teil, das man hat, und dem besten Vorschlag. Wie eine Zeile aussieht, steht in
--- Ausruestungszeile.lua.
+-- Das Fenster "Ausruestung": je Platz das Getragene und daneben zwei Sichten, jede mit dem besten Teil, das man hat,
+-- und dem besten Vorschlag. Links steht immer, was gerade gilt, etwa Frost im Raid, rechts die andere, etwa Arkan
+-- solo. Nach einem Wechsel der Skillung oder des Zwecks tauschen sie die Seiten; bis 1.49.0 blieb jede auf ihrer, und
+-- der Wechsel war kaum zu sehen. Wie eine Zeile aussieht, steht in Ausruestungszeile.lua.
 --
--- Eingaben: das letzte Ergebnis der Rechnung (Find.ausr), Getragenes und Verzauberungen frisch aus dem Spiel. Welche
--- Sicht links steht, wie sie heisst und der Knopf fuer den Zweck kommen aus Skillung.lua. Hier wird nicht gerechnet;
--- fehlt ein Ergebnis, fordert das Fenster eins an (Find.ausrRequest).
+-- Eingaben: das letzte Ergebnis der Rechnung (Find.ausr), Getragenes und Verzauberungen frisch aus dem Spiel. Wie die
+-- Sichten heissen und der Knopf fuer den Zweck kommen aus Skillung.lua. Hier wird nicht gerechnet; fehlt ein Ergebnis,
+-- fordert das Fenster eins an (Find.ausrRequest).
 
 local _, priv = ...
 local Find = priv.Find
 
 local WIDTH, TOP = 1290, 62 -- Breite; so weit unter der Oberkante beginnen die Zeilen
-local NOTE = "gilt für Taschenpfeile und Tooltips"
+-- Hinweis ueber der linken und ueber der rechten Sicht
+local NOTE, REST = "aktiv, gilt für Taschenpfeile und Tooltips", "gerade nicht aktiv"
 local COUNTED = "Gerechnet samt Verzauberung. Vorschläge zählen, als wären sie verzaubert wie dein Teil."
 local EMPTY = { own = { text = "" }, get = { text = "" } }
 
@@ -41,7 +43,7 @@ local function text(parent, font, point, x, y)
 	return fs
 end
 
--- Balken ueber einer Sicht, 1 = links, 2 = rechts: der Zweck, dazu der Hinweis bei der Sicht, die auch sonst gilt
+-- Balken ueber einer Sicht, 1 = links, 2 = rechts: der Zweck, dazu der Hinweis, ob sie gerade gilt
 local BAR = { { 0.42, 0.25, 0.09 }, { 0.09, 0.24, 0.34 } }
 local INK = { { 1, 0.62, 0.26 }, { 0.43, 0.78, 1 } }
 local function head(f, k)
@@ -100,7 +102,7 @@ function Find.ausrAwait(wait)
 end
 
 -- Die Ueberschriften der Sichten; ohne state gibt es nur die linke.
-local function showHeads(f, state, twinLeft)
+local function showHeads(f, state)
 	local main, twin = f.heads[1], f.heads[2]
 	if not state then
 		main.title:SetText("Im Besitz und Vorschläge")
@@ -108,17 +110,16 @@ local function showHeads(f, state, twinLeft)
 		twin:Hide()
 		return
 	end
-	if twinLeft then main, twin = twin, main end
 	main.title:SetText(Find.S.title(state))
 	main.note:SetText(NOTE)
 	twin.title:SetText(Find.S.title(state.other))
-	twin.note:SetText("")
-	f.heads[2]:Show()
+	twin.note:SetText(REST)
+	twin:Show()
 end
 
 -- Die Zeilen; das Getragene kommt jedes Mal frisch aus dem Spiel, damit eine neue Verzauberung sofort erscheint.
 -- -> Plaetze fuer die Zusammenfassung der Verzauberungen, true solange das Spiel noch Teile laedt
-local function showRows(f, state, twinLeft, level)
+local function showRows(f, state, level)
 	local st, eq, bagKits = Find.ausr, Find.ausrEquipped(), Find.ausrBagKits()
 	local done = st.rows and not st.noGear -- sonst ist nichts verglichen
 	local counted, wait = {}, false
@@ -127,7 +128,7 @@ local function showRows(f, state, twinLeft, level)
 		local worn = Find.ausrWorn(d.slot, e, bagKits)
 		local main = Find.ausrSide(done and d, e, level)
 		local twin = state and Find.ausrSide(done and d.twin, e, level, true) or EMPTY
-		Find.ausrShowRow(f.rows[i], d.label, worn, twinLeft and { twin, main } or { main, twin })
+		Find.ausrShowRow(f.rows[i], d.label, worn, { main, twin })
 		wait = wait or worn.wait or main.wait or twin.wait
 		local mark = worn.ench and "done" or worn.open and "open"
 		if mark then counted[#counted + 1] = { label = d.label, state = mark } end
@@ -171,9 +172,8 @@ function Find.ausrFill()
 	if Find.ausrTurn() then return end -- fuellt selbst
 	local level = UnitLevel("player") or 1
 	local state = Find.V and Find.V.State() or nil
-	local twinLeft = state and Find.S.otherLeft(state)
-	showHeads(f, state, twinLeft)
-	local counted, wait = showRows(f, state, twinLeft, level)
+	showHeads(f, state)
+	local counted, wait = showRows(f, state, level)
 	Find.ausrAwait(wait)
 	showInfo(f, state, level, counted)
 	showFooter(f, state)
