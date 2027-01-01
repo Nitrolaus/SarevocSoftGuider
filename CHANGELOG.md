@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.48.1 - 2027-01-01
+- Richtiggestellt: WoW Forever hat zu keinem Dungeon eine Karte, auch zu den alten nicht. Die Beschreibung von 1.48.0 klang anders. Die Koordinaten, die der Pfeil zeigt und die `/way` im Dungeon versteht, gelten auf Blizzards Dungeonkarten aus dem heutigen WoW. Auf diese Karten beziehen sich auch die Koordinaten auf Wowheads Seiten zum heutigen WoW. Was jemand auf einer anderen Karte abgelesen hat, passt nicht.
+- Die neuen Dungeons gibt es auf diesen Karten nicht. Dort bleibt es dabei: keine Koordinaten, aber Questziele und Bosse. Die Antwort auf `/way` sagt das jetzt so.
+- Neu: `/way` versteht im Dungeon auch dessen Namen, etwa `/way Gnomeregan 48 62`. Gemeint ist das Stockwerk, auf dem du stehst. Bisher ging so eine Zeile an Polestar, und dort gibt es kein Gebiet mit diesem Namen.
+- Technik: Verglichen mit Wowheads Angaben zu 36 Bossen liegen 33 höchstens drei Prozentpunkte auseinander, die übrigen höchstens fünf. Geprüft im Nachbau, im Spiel noch nicht.
+- Update: Hast du WoW seit dem Einspielen von 1.48.0 schon einmal neu gestartet, reicht ein /reload. Sonst beende WoW einmal ganz und starte es neu. Der Preisholer ist unverändert (1.3.0).
+
 ## 1.48.0 - 2027-01-01
 - Neu: ein Pfeil im Dungeon und im Raid. Polestars Pfeil geht dort aus, weil das Spiel keinem Addon verrät, wo du stehst. Der SoftGuider peilt Flugpunkte draußen in der Welt an und rechnet deinen Standort daraus aus. Der Pfeil sieht aus wie der von Polestar und steht an derselben Stelle.
 - Von selbst zeigt er zum nächsten offenen Questziel, darunter stehen deine Koordinaten und die des Ziels. Linksklick: das nächste Questziel. Rechtsklick: ein Menü mit den Questzielen, den Bossen und dem Ausschalten.

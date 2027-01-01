@@ -36,7 +36,7 @@ local function questlog()
 	return log
 end
 
--- "47, 61" wie auf der Karte des Spiels; nil, wenn das Stockwerk unbekannt ist oder keine Karte hat.
+-- "47, 61" in Prozent der Dungeonkarte; nil, wenn das Stockwerk unbekannt ist oder keine Karte hat.
 local function coords(place)
 	local x, y
 	if place.floor then x, y = K.percent(place.floor, place.north, place.west) end

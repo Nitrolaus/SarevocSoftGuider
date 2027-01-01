@@ -11,7 +11,8 @@
 --     quests[Quest] = { { Art, Anzahl, n, of, Gegenstand, Orte }, ... }: das n-te von "of" Zielen dieser Art,
 --     Orte[Stockwerk] = { Nord, West, Nord, West, ... }
 --   FLOORS[Stockwerk] = { name, map = { Nord von, West von, Nord bis, West bis }, ways = { { Nord, West, ... }, ... } }
---     map fehlt, wo das Spiel keine Karte hat und Prozentangaben nichts bedeuten; ways nur bei mehreren Stockwerken
+--     map: Blizzards Karte aus dem heutigen WoW, auf ihr gelten die Prozentangaben; fehlt bei den neuen Dungeons
+--     ways: Wege, nur bei mehreren Stockwerken
 --   ROOMS[Instanz][Raumname] = Stockwerk: nur Namen, die es dort auf genau einem Stockwerk gibt
 -- Grenze: Hoehen fehlen. In den neuen Dungeons von WoW Forever sind die Orte der Bosse ungefaehr, und Questziele ohne
 -- bekannten Ort fehlen ganz.

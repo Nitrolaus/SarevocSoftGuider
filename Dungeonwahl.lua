@@ -3,7 +3,7 @@
 -- Eingaben: z aus Dungeonziele.lua, das Stockwerk der Figur, eine getippte Zeile.
 -- Ergebnisse: gewaehlte Ziele landen ueber Dungeonziele.lua beim Pfeil; C.way gibt zurueck, was dem Spieler zu sagen
 -- ist.
--- Grenze: Prozente gibt es nur, wo das Spiel eine Karte des Stockwerks hat.
+-- Grenze: Prozente gibt es nur, wo Blizzard eine Karte des Stockwerks hat, siehe Dungeonkarte.lua.
 -- Lizenz: GPLv3, siehe LICENSE.
 
 local _, priv = ...
@@ -14,7 +14,7 @@ priv.Dungeonwahl = C
 local ROWS = 14 -- so viele Questziele zeigt das Menue hoechstens
 local HOW = "So geht es: /way 48 62 oder /way 48 62 Truhe, mit Stockwerk davor auch für ein anderes."
 local SEARCHING = "Der Standort wird noch gesucht. Versuch es gleich noch einmal."
-local NO_MAP = "Zu diesem Stockwerk hat das Spiel keine Karte, deshalb gibt es hier keine Koordinaten."
+local NO_MAP = "Zu diesem Stockwerk gibt es keine Karte von Blizzard, deshalb auch keine Koordinaten."
 
 ---------------------------------------------------------------- /way
 
@@ -36,12 +36,24 @@ local function parse(message)
 	return nil
 end
 
--- Das genannte Stockwerk dieses Dungeons; nil, wenn der Name zu einem anderen Gebiet gehoert.
-local function named(map, place)
-	for _, floor in ipairs(map.floors) do
-		if place == "#" .. floor or place:lower() == K.name(floor):lower() then return floor end
+local function same(a, b)
+	return a:lower() == b:lower()
+end
+
+-- Welches Stockwerk gemeint ist und ob der Name ueberhaupt in diesen Dungeon gehoert. Ohne Namen und beim Namen des
+-- Dungeons ("Scharlachrotes Kloster" auch ohne den Fluegel) ist es das der Figur, nil, solange das unbekannt ist.
+local function meant(z, place, here)
+	if place == "" then return here, true end
+	for _, floor in ipairs(z.map.floors) do
+		if place == "#" .. floor or same(place, K.name(floor)) then return floor, true end
 	end
-	return nil
+	for _, dungeon in ipairs(z.map.dungeons) do
+		local whole = same(place, dungeon.name)
+		local inside = not here or z.wing[here] == dungeon
+		if inside and (whole or same(place, dungeon.name:match("^[^:]+"))) then return here, true end
+		if whole then return dungeon.floors[1], true end
+	end
+	return nil, false
 end
 
 -- Fuehrt /way im Dungeon aus. here: Stockwerk der Figur oder nil. Ergebnis: ob die Zeile hierher gehoerte, und ein Satz
@@ -54,9 +66,8 @@ function C.way(z, here, message)
 	end
 	local place, x, y, text = parse(message)
 	if not place then return true, HOW end
-	local floor = here
-	if place ~= "" then floor = named(z.map, place) end
-	if place ~= "" and not floor then return false end
+	local floor, ours = meant(z, place, here)
+	if not ours then return false end
 	if not floor then return true, SEARCHING end
 	if not K.official(floor) then return true, NO_MAP end
 	local north, west = K.yards(floor, x, y)

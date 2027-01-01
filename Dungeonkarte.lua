@@ -1,10 +1,12 @@
 -- Dungeonkarte.lua (ab 1.48.0): rechnet in einem Dungeon zwischen Yards, Stockwerken und Kartenprozenten um.
 --
 -- Eingaben: Dungeondaten.lua und Orte als Nord und West in Yards im Koordinatensystem der Instanz.
--- Ergebnisse: das Stockwerk zu einem Ort, seine Prozentangabe wie auf der Karte des Spiels und der Weg zurueck, dazu
--- was der Standortsuche hilft: von wo sie ausgehen kann und welche Orte moeglich sind.
+-- Ergebnisse: das Stockwerk zu einem Ort, seine Prozentangabe und der Weg zurueck, dazu was der Standortsuche hilft:
+-- von wo sie ausgehen kann und welche Orte moeglich sind.
+-- Prozente: WoW Forever hat zu keinem Dungeon eine Karte. Sie gelten auf Blizzards Karten aus dem heutigen WoW, so wie
+-- die Koordinaten auf Wowheads Seiten dazu. Die neuen Dungeons gibt es dort nicht, also haben sie keine Prozente.
 -- Grenze: Hoehen kennen die Daten nicht. Liegen zwei Stockwerke uebereinander, entscheidet zuerst der Raumname, den das
--- Spiel nennt, dann der naechste bekannte Ort. Die neuen Dungeons haben keine Karte im Spiel, also keine Prozente.
+-- Spiel nennt, dann der naechste bekannte Ort.
 -- Lizenz: GPLv3, siehe LICENSE.
 
 local _, priv = ...
@@ -59,7 +61,7 @@ end
 
 ---------------------------------------------------------------- Prozente
 
--- Ob es zu diesem Stockwerk eine Karte im Spiel gibt, auf der Prozentangaben etwas bedeuten.
+-- Ob es zu diesem Stockwerk eine Karte von Blizzard gibt, auf der Prozentangaben etwas bedeuten.
 function K.official(floor)
 	return D.FLOORS[floor].map ~= nil
 end

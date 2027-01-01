@@ -81,7 +81,7 @@ andere mit.
 | **Nichts** | Er zeigt zum nächsten offenen Questziel aus deinem Questlog, mit Entfernung und Namen. Klein darunter stehen deine Koordinaten und die des Ziels, bei einem anderen Stockwerk auch dessen Name. Ohne offenes Questziel siehst du nur deine eigenen Koordinaten. |
 | **Linksklick** | Das nächste Questziel ist dran. |
 | **Rechtsklick** | Ein Menü mit den Questzielen, den Bossen und "Pfeil im Dungeon ausschalten". Zu einem Boss zeigt er nur, wenn du ihn dort wählst. |
-| **`/way 48 62`** | Er zeigt zu diesen Koordinaten. Dahinter darf ein Text stehen (`/way 48 62 Truhe`), davor der Name eines anderen Stockwerks (`/way Tüftlerhof 48 62`). `/way reset` führt zurück zum Questziel. Nennst du ein Gebiet draußen, bekommt Polestar die Zeile wie immer. |
+| **`/way 48 62`** | Er zeigt zu diesen Koordinaten. Dahinter darf ein Text stehen (`/way 48 62 Truhe`), davor der Name des Dungeons oder eines anderen Stockwerks (`/way Tüftlerhof 48 62`). `/way reset` führt zurück zum Questziel. Nennst du ein Gebiet draußen, bekommt Polestar die Zeile wie immer. |
 | **Ziehen** | Verschiebt ihn. |
 
 - Er zeigt die **Luftlinie**. Wände, Treppen und Höhen kennt er nicht.
@@ -90,8 +90,10 @@ andere mit.
 - Im Kampf peilt er nichts an und zählt nur deine Schritte mit. Nach 15 Sekunden ohne neue Messung wird er blass.
 - Solange er selbst peilt, ist die Zielmarke des Spiels ausgeblendet. Danach gilt wieder, was du vorher verfolgt hast. Wählst du
   zwischendurch selbst etwas aus, hat das Vorrang.
-- In den neuen Dungeons von WoW Forever hat das Spiel keine Karte. Dort gibt es keine Koordinaten, und die Plätze der Bosse sind
-  ungefähr.
+- Die **Koordinaten** gelten auf Blizzards Dungeonkarten aus dem heutigen WoW, ebenso wie die auf Wowheads Seiten zum heutigen WoW.
+  WoW Forever selbst hat zu keinem Dungeon eine Karte. Zahlen von einer anderen Karte passen nicht.
+- Die neuen Dungeons gibt es auf diesen Karten nicht. Dort zeigt der Pfeil Questziele und Bosse, aber keine Koordinaten, und die
+  Plätze der Bosse sind ungefähr.
 - Hast du Dungeon Maps oder Forever Dungeon Routes, liest er bei ihnen mit und schaltet selbst nichts um. Nötig ist keines von beiden.
 - Ein gewähltes Ziel und besiegte Bosse vergisst er beim Neuladen.
 
