@@ -1,10 +1,10 @@
--- Texte.lua (ab 1.38.0): was die Emote- und Textknoepfe am Chatfenster senden. Hier stehen die Plaetze mit Bild und Text, das
--- Erkennen der Befehle und der geliehene Kanal beim Klick. Die Leiste selbst baut Textleiste.lua, das Fenster zum Aendern
--- Textfenster.lua; alle drei teilen sich die Tabelle T (ns.Menu.texte).
+-- Texte.lua (ab 1.38.0): was die Emote- und Textknoepfe am Chatfenster senden. Hier stehen die Plaetze mit Bild und
+-- Text in beiden Sprachen, das Erkennen der Befehle und der geliehene Kanal beim Klick. Die Leiste selbst baut
+-- Textleiste.lua, das Fenster zum Aendern Textfenster.lua; alle drei teilen sich die Tabelle T (ns.Menu.texte).
 --
--- Im Bosskampf sperrt der Client Nachrichten, die ein Addon sendet. Deshalb ist jeder Knopf ein SecureActionButton mit einer
--- Makrozeile, und gesendet wird vom Spiel selbst. Ein Text ohne Schraegstrich geht dabei in den Kanal des Eingabefelds, also
--- in den, den die Kanalknoepfe hervorheben (Chat.lua).
+-- Im Bosskampf sperrt der Client Nachrichten, die ein Addon sendet. Deshalb ist jeder Knopf ein SecureActionButton
+-- mit einer Makrozeile, und gesendet wird vom Spiel selbst. Ein Text ohne Schraegstrich geht dabei in den Kanal des
+-- Eingabefelds, also in den, den die Kanalknoepfe hervorheben (Chat.lua).
 -- Die Bilder sind selbst gezeichnet (tools\bilder.py).
 -- Lizenz: GPLv3, siehe LICENSE.
 
@@ -14,45 +14,97 @@ ns.Menu = ns.Menu or {}
 
 local X = ns.Menu
 local K = X.kanal -- Chat.lua
--- SIZE: Kantenlaenge eines Bilds, GAP: Abstand, MAX: Zahl der Plaetze.
-local T = { SIZE = 22, GAP = 3, MAX = 12 }
+-- SIZE: Kantenlaenge eines Bilds, GAP: Abstand, MAX: Zahl der Plaetze, ROW: so viele davon stehen in der unteren Reihe.
+local T = { SIZE = 22, GAP = 3, MAX = 24, ROW = 12 }
 X.texte = T
 
--- Bilder.tga: 512 x 256 Punkte, darin von links oben 8 Bilder je Reihe zu 48 x 48. Gemerkt wird die Nummer eines Bilds, neue
--- kommen deshalb nur hinten dazu.
+-- Bilder.tga: 512 x 256 Punkte, darin von links oben 8 Bilder je Reihe zu 48 x 48. Gemerkt wird die Nummer eines
+-- Bilds, neue kommen deshalb nur hinten dazu. Die zwei Flaggen liegen auf den letzten Feldern des Blatts und stehen
+-- nicht zur Wahl.
 T.FILE = "Interface\\AddOns\\SarevocSoftGuider\\Bilder.tga"
 T.NAMES = { "Lächeln", "Lachen", "Zwinkern", "Kuss", "Weinen", "Wütend", "Staunen", "Schlafen",
 	"Winken", "Daumen hoch", "Klatschen", "Herz", "Musik", "Jubel", "Zauberhut", "Pfeil",
 	"Sprechblase", "Frage", "Ausruf", "Haken", "Kreuz", "Uhr", "Krug", "Stern",
-	"Schwerter", "Schild", "Heilung", "Mana", "Totenkopf", "Münzen", "Brot", "Portal" }
+	"Schwerter", "Schild", "Heilung", "Mana", "Totenkopf", "Münzen", "Brot", "Portal",
+	"Stopp", "Pokal" }
+T.FLAGS = { german = 39, english = 40 }
 
--- Ab Werk: Bild und Text je Platz.
+-- Ab Werk je Platz: Bild, deutscher Text, englischer Text. Emotes uebersetzt das Spiel selbst. Der letzte Platz
+-- bittet um einfaches Englisch und hat deshalb keinen deutschen Text; sein vierter Wert sagt, was der englische
+-- heisst.
 T.FACTORY = {
 	{ 9, "/winken" }, { 12, "/danken" }, { 2, "/lachen" }, { 13, "/tanzen" }, { 14, "/jubeln" }, { 15, "/verbeugen" },
-	{ 17, "Hallo zusammen!" }, { 20, "Bin bereit." }, { 28, "Brauche kurz Mana." }, { 22, "Bin gleich wieder da." },
-	{ 24, "Glückwunsch!" }, { 10, "Danke für die Gruppe, bis bald!" },
+	{ 17, "Hallo zusammen!", "Hi everyone!" },
+	{ 20, "Bin bereit.", "I'm ready." },
+	{ 28, "Brauche kurz Mana.", "Need mana, one moment please." },
+	{ 22, "Bin gleich wieder da.", "Be right back." },
+	{ 24, "Glückwunsch!", "Congrats!" },
+	{ 10, "Danke für die Gruppe, bis bald!", "Thanks for the group, see you!" },
+	{ 11, "/klatschen" }, { 3, "/zwinkern" }, { 5, "/weinen" },
+	{ 33, "Wartet bitte kurz.", "Please wait a moment." },
+	{ 27, "Brauche bitte Heilung.", "Need a heal, please." },
+	{ 19, "Achtung, da kommen noch welche!", "Careful, adds incoming!" },
+	{ 7, "Sorry, mein Fehler.", "Sorry, my bad." },
+	{ 34, "Gut gemacht!", "Well done!" },
+	{ 31, "Wer möchte Wasser oder Brot?", "Anyone need water or food?" },
+	{ 1, "Ja, gerne.", "Yes, sure." },
+	{ 21, "Nein, danke.", "No, thanks." },
+	{ 18, "", "My English is not great, simple words please.",
+		"Mein Englisch ist nicht so gut, bitte einfache Worte." },
 }
 
--- Merker, fuer das Konto: SarevocSoftGuiderDB.texte[Platz] = { icon, text }, nur wo er von ab Werk abweicht. Ein leerer Text
--- heisst: Der Platz ist frei, und sein Knopf fehlt.
-local function db()
+-- Merker, fuer das Konto, in SarevocSoftGuiderDB[key]:
+-- texte[Platz] = { icon, text, en }, nur wo ein Platz von ab Werk abweicht. text ist der deutsche Text. en, der
+--   englische, fehlt, solange der Spieler keinen eigenen schreibt. Sind beide leer, ist der Platz frei, und sein
+--   Knopf fehlt.
+-- textLeiste = { x, y, en }: x und y sind die rechte untere Ecke der frei gestellten Leiste; ohne sie steht sie am
+--   Chat. en ist wahr, solange die Knoepfe Englisch senden.
+function T.store(key)
 	SarevocSoftGuiderDB = type(SarevocSoftGuiderDB) == "table" and SarevocSoftGuiderDB or {}
-	local d = SarevocSoftGuiderDB.texte
-	if type(d) ~= "table" then d = {}; SarevocSoftGuiderDB.texte = d end
+	local d = SarevocSoftGuiderDB[key]
+	if type(d) ~= "table" then d = {}; SarevocSoftGuiderDB[key] = d end
 	return d
 end
 
-function T.get(i)
-	local e, f = db()[i], T.FACTORY[i]
-	if type(e) ~= "table" then return f[1], f[2] end
-	return T.NAMES[e.icon] and e.icon or f[1], type(e.text) == "string" and e.text or f[2]
+-- Das Englische ab Werk, solange es zum deutschen Text passt: Zu einem eigenen Text waere es falsch.
+local function translation(i, text)
+	local f = T.FACTORY[i]
+	return (f[2] == "" or text == f[2]) and f[3] or ""
 end
 
-function T.set(i, icon, text)
+-- Bild, deutscher und englischer Text eines Platzes, dazu der englische noch einmal, wenn der Spieler ihn selbst
+-- schrieb.
+function T.get(i)
+	local e, f = T.store("texte")[i], T.FACTORY[i]
+	if type(e) ~= "table" then return f[1], f[2], f[3] or "" end
+	local text = type(e.text) == "string" and e.text or f[2]
+	local own = type(e.en) == "string" and e.en or nil
+	return T.NAMES[e.icon] and e.icon or f[1], text, own or translation(i, text), own
+end
+
+-- Ohne en richtet sich der englische Text nach dem deutschen.
+function T.set(i, icon, text, en)
 	local f = T.FACTORY[i]
-	db()[i] = (icon ~= f[1] or text ~= f[2]) and { icon = icon, text = text } or nil
+	if en == translation(i, text) then en = nil end
+	local factory = icon == f[1] and text == f[2] and not en
+	T.store("texte")[i] = not factory and { icon = icon, text = text, en = en } or nil
 	T.refresh()
 end
+
+-- Was ein Platz auf Deutsch und was er auf Englisch sendet; fehlt ein Text, gilt der andere fuer beides. Dazu die
+-- deutsche Bedeutung des englischen Texts, soweit bekannt.
+function T.sends(i)
+	local _, text, en = T.get(i)
+	local f = T.FACTORY[i]
+	if en == "" then return text, text end
+	if text == "" then return en, en, en == f[3] and f[4] or nil end
+	return text, en, text ~= en and text or nil
+end
+
+function T.english() return T.store("textLeiste").en == true end
+
+-- Zeilen mit # oder - am Anfang haelt das Spiel in einem Makro fuer Anmerkungen; ein Leerzeichen davor hilft.
+function T.line(text) return (text:gsub("^[#-]", " %0")) end
 
 function T.paint(t, n)
 	local x, y = (n - 1) % 8 * 48, math.floor((n - 1) / 8) * 48
@@ -100,9 +152,9 @@ function T.emotes(cmd)
 	return false, table.concat(near, ", ", 1, math.min(4, #near))
 end
 
--- Was hinter einem Befehl steckt: eine Kanalart (bei /2 mit der Nummer), CMD fuer alles andere, nil fuer unbekannt, dann mit
--- aehnlichen Emotes. Die Verzeichnisse des Clients werden dabei nur gelesen: Fuellt ein Addon sie, sperrt der Client im
--- Bosskampf auch getippte Befehle.
+-- Was hinter einem Befehl steckt: eine Kanalart (bei /2 mit der Nummer), CMD fuer alles andere, nil fuer unbekannt,
+-- dann mit aehnlichen Emotes. Die Verzeichnisse des Clients werden dabei nur gelesen: Fuellt ein Addon sie, sperrt
+-- der Client im Bosskampf auch getippte Befehle.
 function T.command(word)
 	local no = word:match("^/(%d+)$")
 	if no then return "CHANNEL", tonumber(no) end
@@ -142,10 +194,10 @@ end
 
 ---------------------------------------------------------------- Klick
 
--- Das Spiel nimmt den Kanal immer aus dem Feld des ersten Chatfensters. Schreibt der Spieler gerade in einem anderen, bekommt
--- jenes ihn fuer diesen einen Klick geliehen. Ebenso, wenn es Gruppe oder Gilde nicht mehr gibt: Dann gilt Sagen, wie beim
--- Oeffnen des Felds. Einen verborgenen Namen (Bosskampf) darf ein Addon nicht weitergeben; die Nachricht geht dann an
--- niemanden statt an den Falschen.
+-- Das Spiel nimmt den Kanal immer aus dem Feld des ersten Chatfensters. Schreibt der Spieler gerade in einem
+-- anderen, bekommt jenes ihn fuer diesen einen Klick geliehen. Ebenso, wenn es Gruppe oder Gilde nicht mehr gibt:
+-- Dann gilt Sagen, wie beim Oeffnen des Felds. Einen verborgenen Namen (Bosskampf) darf ein Addon nicht
+-- weitergeben; die Nachricht geht dann an niemanden statt an den Falschen.
 function T.before(_, which)
 	if which ~= "LeftButton" then return end
 	local box, first, plain = K.box(), DEFAULT_CHAT_FRAME.editBox, K.plain

@@ -3,7 +3,7 @@
 Aufruf (aus dem Projektordner oder von ueberall):
     C:\\Claude\\tools\\office\\.venv\\Scripts\\python.exe -I -X utf8 tools\\griffbild.py [--ansicht <Datei.png>]
 
-Selbst gezeichnet; Malweise, Farben und Zeichenmass kommen aus bilder.py daneben. Das Blatt ist 64 x 64 gross,
+Selbst gezeichnet; Malweise, Farben und Zeichenmass kommen aus malen.py daneben. Das Blatt ist 64 x 64 gross,
 weil das Spiel Zweierpotenzen verlangt; das Bild liegt links oben in 48 x 48, aussen bleibt ein Pixel frei.
 --ansicht schreibt dazu ein PNG."""
 import argparse
@@ -13,7 +13,7 @@ import sys
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # mit -I liegt der eigene Ordner nicht im Suchpfad
-from bilder import GOLD, WURZEL, ZELLE, Bild, dreh, kapsel  # noqa: E402
+from malen import GOLD, WURZEL, ZELLE, Bild, dreh, kapsel  # noqa: E402
 
 ZIEL = os.path.join(WURZEL, "Griff.tga")
 BLATT = 64

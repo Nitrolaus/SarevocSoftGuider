@@ -1,5 +1,14 @@
 # Änderungen
 
+## 1.51.0 - 2027-01-02
+- Neu: Die Emote- und Textknöpfe am Chat haben eine zweite Reihe. Dazugekommen sind klatschen, zwinkern, weinen und neun Texte wie "Wartet bitte kurz.", "Brauche bitte Heilung." oder "Achtung, da kommen noch welche!". Die untere Reihe bleibt, wie sie war.
+- Neu: Die Leiste lässt sich verschieben. Links vor der oberen Reihe steht dafür ein goldenes Pfeilkreuz, das immer zu sehen ist. Zieh daran, und beide Reihen gehen mit. Die Stelle bleibt gespeichert. Ein Rechtsklick auf das Pfeilkreuz öffnet das Fenster zum Festlegen, und dort setzt du die Leiste auch wieder an den Chat. Im Kampf lässt das Spiel kein Verschieben zu.
+- Neu: Die Flagge neben dem Pfeilkreuz schaltet die Textknöpfe zwischen Deutsch und Englisch um, auch im Kampf. Senden sie Englisch, steht unter der Maus zusätzlich, was der Text auf Deutsch heißt.
+- Im Fenster zum Festlegen (Rechtsklick auf ein Bild) gibt es jetzt zwei Textfelder, eines für Deutsch und eines für Englisch, dazu zwei neue Bilder zur Auswahl: Stopp und Pokal.
+- Was du schon selbst festgelegt hast, bleibt erhalten. Zu einem eigenen deutschen Text fehlt zunächst das Englische. Bis du es einträgst, geht er auch unter der englischen Flagge auf Deutsch hinaus.
+- Technik: `Texte.lua` ist in drei Dateien aufgeteilt (`Texte.lua`, `Textleiste.lua`, `Textfenster.lua`). Geprüft im Nachbau mit dem Klick- und Makrocode des Spiels. Im Spiel ist diese Fassung noch nicht gelaufen.
+- Update: Diese Fassung bringt neue Dateien mit, ein /reload reicht nicht. Beende WoW ganz, ersetze den Ordner `SarevocSoftGuider` und starte WoW neu. Der Preisholer ist unverändert (1.3.0).
+
 ## 1.50.2 - 2027-01-02
 - Behoben: Der Pfeil im Dungeon fand im Spiel keinen Standort, es blieb bei "Standort wird gesucht". In einem Besuch von über zwei Stunden gelang keine einzige Ortung.
 - Sehr wahrscheinlich lag es an einer Angabe des Spiels, die vorher niemand nachgemessen hatte: wie breit der Rahmen der Zielmarke ist. Daraus rechnete der SoftGuider aus, wie weit die Marke vom Bildschirmrand entfernt bleibt. Stimmt dieser Abstand nicht fast genau, passt keine Rechnung. Jetzt liest er ihn an den Marken selbst ab, auch auf anderen Bildschirmen.

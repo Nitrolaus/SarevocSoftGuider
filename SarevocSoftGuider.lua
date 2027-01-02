@@ -8738,7 +8738,7 @@ local function settingsChanged()
 	if Find.dungeonRefresh then Find.dungeonRefresh() end -- Dungeonbesuch.lua
 	if Find.Menu.marksRefresh then Find.Menu.marksRefresh() end -- Zeichen.lua
 	if Find.Menu.chanRefresh then Find.Menu.chanRefresh() end -- Chat.lua
-	if Find.Menu.textRefresh then Find.Menu.textRefresh() end -- Texte.lua
+	if Find.Menu.textRefresh then Find.Menu.textRefresh() end -- Textleiste.lua
 	if Find.Menu.notesRefresh then Find.Menu.notesRefresh() end -- Melder.lua
 end
 
@@ -8831,7 +8831,10 @@ local GENERAL = {
 		tip = "Zeigt am Chatfenster kleine Knöpfe für Sagen, Gruppe, Schlachtzug, Gilde, Flüstern und deine nummerierten Kanäle, jeden in der Farbe seines Kanals. Ein Klick stellt das Eingabefeld um und öffnet es. Betrittst du eine Gruppe, geht deine nächste Nachricht dorthin, nach dem Verlassen wieder ins Sagen. Mit Rechtsklick auf einen Knopf wählst du aus, welche Knöpfe da sind, ob sie unten links oder oben rechts stehen, wie durchsichtig ihr Hintergrund ist und ob der Kanal mit der Gruppe wechselt.",
 		rec = "an" },
 	{ key = "textBar", label = "Emote- und Textknöpfe am Chatfenster",
-		tip = "Zeigt oben am Chatfenster rechts neben den Reitern bis zu 12 kleine Bilder. Ein Klick sendet das Emote oder den Text dahinter; unter der Maus steht, was und wohin. Rechtsklick auf ein Bild oder \"Bilder und Texte festlegen\" weiter unten: Bild und Text selbst wählen.",
+		tip = "Zeigt oben am Chatfenster rechts neben den Reitern zwei Reihen kleiner Bilder. Ein Klick sendet das "
+			.. "Emote oder den Text dahinter; unter der Maus steht, was und wohin. Am goldenen Pfeilkreuz ziehst du "
+			.. "die Leiste an einen anderen Platz, die Flagge wechselt zwischen deutschen und englischen Texten. Mit "
+			.. "Rechtsklick oder über \"Bilder und Texte festlegen\" weiter unten bestimmst du Bild und Text selbst.",
 		rec = "an" },
 	{ key = "ahRead", label = "Preise im Auktionshaus lesen",
 		tip = "Öffnest du das Auktionshaus, liest der SoftGuider im Hintergrund einmal alle Angebote, höchstens alle 15 Minuten. Er hält an, sobald du selbst suchst, kaufst oder verkaufst. Mit den Preisen rechnen der Tooltip, das Beutefenster, die Liste \"Beste Beute\" und die beiden Meldungen.",
@@ -9079,7 +9082,10 @@ local function buildSettings()
 	texts:SetSize(230, 24)
 	texts:SetPoint("TOPLEFT", content, "TOPLEFT", COLX[1], y - 2)
 	texts:SetText("Bilder und Texte festlegen ...")
-	texts:SetScript("OnClick", function() Find.Menu.openTexts() end)
+	texts:SetScript("OnClick", function()
+		if Find.Menu.openTexts then return Find.Menu.openTexts() end
+		say("important", "Für die Emote- und Textknöpfe fehlen neue Dateien. Starte WoW einmal ganz neu.")
+	end)
 	y = y - ROWH
 	label("Meldungen", 8, y - 8, 260)
 	local notes = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
@@ -9641,10 +9647,11 @@ setup:SetScript("OnEvent", function(_, event, name)
 	end
 end)
 
--- Ausfuhr fuer Zeichen.lua (haengt marksRefresh an), Chat.lua (haengt chanRefresh an), Texte.lua (haengt textRefresh und
--- openTexts an), Melder.lua (haengt openNotes, notesRefresh und startNotes an) und SarevocSoftGuider_Minimap.lua (Knopf am Minimap-Rand mit Menue; haengt toggleButton an): eine Tabelle im
--- Addon-Namespace, kein neues Top-Level-local, weil die Hauptfunktion nahe an der 200-local-Grenze ist. Die Funktionen tun,
--- was die Knoepfe der Knopfleiste tun.
+-- Ausfuhr fuer Zeichen.lua (haengt marksRefresh an), Chat.lua (haengt chanRefresh an), Textleiste.lua (haengt
+-- textRefresh an), Textfenster.lua (haengt openTexts an), Melder.lua (haengt openNotes, notesRefresh und startNotes an)
+-- und SarevocSoftGuider_Minimap.lua (Knopf am Minimap-Rand mit Menue; haengt toggleButton an): eine Tabelle im
+-- Addon-Namespace, kein neues Top-Level-local, weil die Hauptfunktion nahe an der 200-local-Grenze ist. Die Funktionen
+-- tun, was die Knoepfe der Knopfleiste tun.
 Find.Menu = {
 	originalActive = originalActive,
 	checkZone = checkZone,
@@ -9671,7 +9678,7 @@ Find.Menu = {
 	toggleMarks = function() S().markBar = not S().markBar; settingsChanged() end,
 	showChan = function() return S().chanBar and true or false end, -- Kanalknoepfe am Chatfenster (Chat.lua)
 	toggleChan = function() S().chanBar = not S().chanBar; settingsChanged() end,
-	showText = function() return S().textBar and true or false end, -- Emote- und Textknoepfe am Chatfenster (Texte.lua)
+	showText = function() return S().textBar and true or false end, -- Emote- und Textknoepfe (Textleiste.lua)
 	toggleText = function() S().textBar = not S().textBar; settingsChanged() end,
 	showQuest = function() return S().questChat and true or false end, -- Doppelklick in Questies Liste (Questklick.lua)
 	setOn = function(key, on) S()[key] = on; settingsChanged() end,

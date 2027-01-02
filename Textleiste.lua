@@ -1,9 +1,14 @@
--- Textleiste.lua (ab 1.51.0, vorher in Texte.lua): die Leiste mit den Emote- und Textknoepfen am Chatfenster, rechts neben den
--- Reitern. Jeder Knopf ist nur ein Bild; unter der Maus steht, was ein Klick sendet und wohin.
+-- Textleiste.lua (ab 1.51.0): die Leiste mit den Emote- und Textknoepfen, zwei Reihen kleiner Bilder. Unter der Maus
+-- steht, was ein Klick sendet und wohin. Vor der oberen Reihe sitzen zwei weitere Felder: der Griff, an dem sich die
+-- Leiste verschieben laesst, und die Flagge, die zwischen deutschen und englischen Texten umschaltet.
 --
--- Die Knoepfe sind gesichert. Bauen, zeigen, verschieben und neu belegen geht deshalb nur ausserhalb des Kampfes; was darin
--- geaendert wird, gilt danach. Ein- und ausgeschaltet wird ueber ns.Menu.showText (Hauptdatei, S().textBar). Was die Knoepfe
--- senden, steht in Texte.lua.
+-- Ab Werk steht die Leiste am Chatfenster, rechts neben den Reitern, und geht mit ihm mit. Einmal am Griff gezogen,
+-- bleibt sie, wo der Spieler sie hinstellt; zurueck an den Chat geht es im Fenster (Textfenster.lua).
+--
+-- Die Knoepfe sind gesichert. Bauen, zeigen, verschieben und neu belegen geht deshalb nur ausserhalb des Kampfes; was
+-- darin geaendert wird, gilt danach. Nur die Sprache wechselt auch im Kampf: Jeder Knopf traegt beide Texte bei sich,
+-- und die Flagge tauscht sie in gesichertem Code des Spiels aus (SWITCH). Ein- und ausgeschaltet wird die Leiste ueber
+-- ns.Menu.showText (Hauptdatei, S().textBar). Was die Knoepfe senden, steht in Texte.lua.
 -- Lizenz: GPLv3, siehe LICENSE.
 
 local _, ns = ...
@@ -14,28 +19,71 @@ local ev = CreateFrame("Frame")
 
 local function inFight() return InCombatLockdown() and true or false end
 
-function T.tip(b)
-	local text = strtrim(b:GetAttribute("*macrotext1")) -- was der Knopf wirklich sendet, auch wenn im Kampf Neues wartet
-	local line, c = T.where(text)
-	local over = K.up and K.bar:IsShown() and K.bar or T.bar -- die Kanalknoepfe koennen darueber stehen
-	GameTooltip:SetOwner(b, "ANCHOR_NONE")
+-- Der Platz, an den der Spieler die Leiste gezogen hat; nichts, solange sie am Chat steht.
+function T.spot()
+	local d = T.store("textLeiste")
+	if type(d.x) == "number" and type(d.y) == "number" then return d.x, d.y end
+end
+
+---------------------------------------------------------------- Hinweise
+
+-- Der Hinweis steht ueber der Leiste. Hat sie der Spieler in die obere Haelfte des Bildschirms gezogen, steht er
+-- darunter.
+local function tipAt(f)
+	local free = T.spot() ~= nil
+	GameTooltip:SetOwner(f, "ANCHOR_NONE")
 	GameTooltip:ClearAllPoints()
-	GameTooltip:SetPoint("BOTTOMRIGHT", over, "TOPRIGHT", 0, 4)
+	if free and (T.bar:GetTop() or 0) > UIParent:GetHeight() / 2 then
+		GameTooltip:SetPoint("TOPRIGHT", T.bar, "BOTTOMRIGHT", 0, -4)
+	else
+		local channels = not free and K.up and K.bar:IsShown() -- dann stehen die Kanalknoepfe darueber
+		GameTooltip:SetPoint("BOTTOMRIGHT", channels and K.bar or T.bar, "TOPRIGHT", 0, 4)
+	end
+end
+
+function T.tip(b)
+	local raw = b:GetAttribute("*macrotext1") -- was der Knopf wirklich sendet, auch wenn im Kampf Neues wartet
+	local text = strtrim(raw)
+	local line, c = T.where(text)
+	tipAt(b)
 	GameTooltip:AddLine(line, c.r, c.g, c.b)
 	GameTooltip:AddLine(text, 1, 1, 1, true)
+	if b.meaning and raw == b:GetAttribute("english") then
+		GameTooltip:AddLine("Heißt: " .. b.meaning, 0.65, 0.85, 1, true)
+	end
 	GameTooltip:AddLine("Klick: senden. Rechtsklick: ändern.", 0.7, 0.7, 0.7, true)
 	GameTooltip:Show()
 end
 
----------------------------------------------------------------- Leiste
+local function gripTip()
+	tipAt(T.grip)
+	GameTooltip:AddLine("Leiste verschieben", 1, 0.82, 0)
+	GameTooltip:AddLine("Linke Maustaste halten und ziehen. Beide Reihen gehen mit, die Stelle bleibt gespeichert.",
+		1, 1, 1, true)
+	if inFight() then GameTooltip:AddLine("Im Kampf ist das gesperrt.", 1, 0.5, 0.25, true) end
+	GameTooltip:AddLine("Rechtsklick: Bilder und Texte festlegen"
+		.. (T.spot() and " oder die Leiste wieder an den Chat setzen." or "."), 0.7, 0.7, 0.7, true)
+	GameTooltip:Show()
+end
 
-local function button(i)
-	local b = CreateFrame("Button", nil, T.bar, "SecureActionButtonTemplate")
+local function flagTip()
+	local now, other = "Deutsch", "Englisch"
+	if T.english() then now, other = other, now end
+	tipAt(T.flag)
+	GameTooltip:AddLine("Die Textknöpfe senden " .. now, 1, 0.82, 0)
+	GameTooltip:AddLine("Klick: auf " .. other .. " umschalten.", 1, 1, 1, true)
+	GameTooltip:AddLine("Emotes bleiben gleich. Rechtsklick: Bilder und Texte festlegen.", 0.7, 0.7, 0.7, true)
+	GameTooltip:Show()
+end
+
+---------------------------------------------------------------- Felder
+
+-- Ein Feld der Leiste: ein Bild, das unter der Maus leuchtet und beim Druecken dunkler wird.
+local function tile(template)
+	local b = CreateFrame("Button", nil, T.bar, template)
 	b:SetSize(T.SIZE, T.SIZE)
-	b:SetHitRectInsets(-T.GAP / 2, -T.GAP / 2, -T.GAP / 2, -T.GAP / 2) -- zwischen den Bildern faellt kein Klick in die Welt
-	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	b:SetAttribute("useOnKeyDown", false) -- sonst wartet der Client auf das Druecken und der Klick verpufft
-	b:SetAttribute("*type1", "macro") -- der Stern: auch mit Umschalt, Strg und Alt
+	local half = -T.GAP / 2 -- zwischen den Bildern faellt kein Klick in die Welt
+	b:SetHitRectInsets(half, half, half, half)
 	b.icon = b:CreateTexture(nil, "ARTWORK")
 	b.icon:SetAllPoints()
 	b.glow = b:CreateTexture(nil, "HIGHLIGHT")
@@ -44,8 +92,16 @@ local function button(i)
 	b.glow:SetAlpha(0.45)
 	b:SetScript("OnMouseDown", function() b.icon:SetVertexColor(0.65, 0.65, 0.65) end)
 	b:SetScript("OnMouseUp", function() b.icon:SetVertexColor(1, 1, 1) end)
-	b:SetScript("OnEnter", T.tip)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	return b
+end
+
+local function button(i)
+	local b = tile("SecureActionButtonTemplate")
+	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	b:SetAttribute("useOnKeyDown", false) -- sonst wartet der Client auf das Druecken und der Klick verpufft
+	b:SetAttribute("*type1", "macro") -- der Stern: auch mit Umschalt, Strg und Alt
+	b:SetScript("OnEnter", T.tip)
 	b:SetScript("PreClick", T.before)
 	b:SetScript("PostClick", function(_, which)
 		if which == "RightButton" then T.open(i) end
@@ -53,64 +109,189 @@ local function button(i)
 	return b
 end
 
+---------------------------------------------------------------- Griff
+
+local GRIP = "Interface\\AddOns\\SarevocSoftGuider\\Griff.tga" -- gezeichnet von tools/griffbild.py
+local GRIP_USED = 0.75 -- so viel des Blatts nimmt das Bild ein, von links oben
+
+local function dragStart()
+	if inFight() then gripTip(); return end -- der Hinweis sagt, warum nichts passiert
+	T.dragging = true
+	GameTooltip:Hide()
+	T.bar:StartMoving()
+end
+
+-- Gemerkt wird die rechte untere Ecke: Kommen Knoepfe dazu oder fallen weg, bleibt die untere Reihe stehen.
+function T.dragStop()
+	if not T.dragging then return end
+	T.dragging = nil
+	T.bar:StopMovingOrSizing()
+	T.bar:SetUserPlaced(false) -- den Platz merkt sich der SoftGuider, nicht der Client
+	local d = T.store("textLeiste")
+	d.x, d.y = T.bar:GetRight() or d.x, T.bar:GetBottom() or d.y
+	T.refresh()
+end
+
+-- Zurueck an den Chat.
+function T.home()
+	local d = T.store("textLeiste")
+	d.x, d.y = nil, nil
+	T.refresh()
+end
+
+local function buildGrip()
+	local grip = tile()
+	for _, t in ipairs({ grip.icon, grip.glow }) do
+		t:SetTexture(GRIP)
+		t:SetTexCoord(0, GRIP_USED, 0, GRIP_USED)
+	end
+	grip:RegisterForDrag("LeftButton")
+	grip:RegisterForClicks("RightButtonUp")
+	grip:SetScript("OnEnter", gripTip)
+	grip:SetScript("OnDragStart", dragStart)
+	grip:SetScript("OnDragStop", T.dragStop)
+	grip:SetScript("OnHide", T.dragStop) -- verschwindet die Oberflaeche beim Ziehen, kaeme OnDragStop nicht mehr
+	grip:SetScript("OnClick", function() T.open() end)
+	return grip
+end
+
+---------------------------------------------------------------- Flagge
+
+-- Laeuft gesichert im Client und darf deshalb auch im Kampf an die Knoepfe: wechselt die Sprache und legt jedem den
+-- passenden Text ein. Tabellen und eigene Funktionen sind in so einem Schnipsel nicht erlaubt.
+local SWITCH = [[
+	if button ~= "LeftButton" then return end
+	local english = not self:GetAttribute("en")
+	self:SetAttribute("en", english)
+	for i = 1, self:GetAttribute("places") do
+		local b = self:GetFrameRef("place" .. i)
+		b:SetAttribute("*macrotext1", b:GetAttribute(english and "english" or "german"))
+	end
+]]
+
+local function paintFlag()
+	local n = T.english() and T.FLAGS.english or T.FLAGS.german
+	T.paint(T.flag.icon, n)
+	T.paint(T.flag.glow, n)
+end
+
+-- Nach dem Klick: merkt sich, was SWITCH eingestellt hat, und zeigt es.
+local function switched(flag, which)
+	if which == "RightButton" then T.open(); return end
+	T.store("textLeiste").en = flag:GetAttribute("en") or nil
+	paintFlag()
+	flagTip()
+	if T.win and T.win:IsShown() then T.fill() end
+end
+
+local function buildFlag()
+	local flag = tile("SecureHandlerClickTemplate")
+	flag:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	flag:SetAttribute("_onclick", SWITCH)
+	flag:SetAttribute("places", #T.buttons)
+	for i, b in ipairs(T.buttons) do flag:SetFrameRef("place" .. i, b) end
+	flag:SetScript("OnEnter", flagTip)
+	flag:SetScript("PostClick", switched)
+	return flag
+end
+
+---------------------------------------------------------------- Platz
+
+-- Stellt eine Reihe rechtsbuendig auf, bottom ueber dem unteren Rand der Leiste. Was nicht in cols Spalten passt,
+-- bricht um, von links gefuellt. Liefert ihre Breite und ihre Oberkante.
+local function lay(list, cols, bottom)
+	local step = T.SIZE + T.GAP
+	local width, top = math.min(#list, cols) * step - T.GAP, bottom + math.ceil(#list / cols) * step - T.GAP
+	for i, f in ipairs(list) do
+		local x, y = (i - 1) % cols * step - width, top - math.floor((i - 1) / cols) * step
+		f:SetPoint("TOPLEFT", T.bar, "BOTTOMRIGHT", x, y)
+	end
+	return width, top
+end
+
+-- Stellt die Leiste auf: an ihren gemerkten Platz, sonst ueber den Chat, buendig mit dessen rechtem Rand und eine Zeile
+-- hoeher, wenn die Reiter bis zu ihr reichen. Woran gesicherte Knoepfe haengen, das sperrt der Client im Kampf mit. Die
+-- Leiste haengt deshalb nicht am Chatfenster, sondern steht an der Stelle, die hier ausgemessen wird. Liefert fuer die
+-- Kanalknoepfe ihre Oberkante ueber dem Chat, sonst nichts.
+function T.place(lower, upper)
+	local bar, bg, cols, up = T.bar, ChatFrame1Background, T.ROW, 0
+	local x, y = T.spot()
+	local free = x ~= nil
+	if not free then
+		x, y = bg:GetRight(), math.max(bg:GetTop() or 0, ChatFrame1EditBox:GetTop() or 0)
+		if not x then return end
+		cols = math.max(1, math.floor((bg:GetWidth() + T.GAP) / (T.SIZE + T.GAP))) -- so viele passen ueber den Chat
+	end
+	local width, top = lay(lower, cols, 0) -- ist sie leer, steht die obere ganz unten
+	local wide, edge = lay(upper, cols + 2, top + T.GAP) -- Griff und Flagge duerfen links ueberstehen
+	if not free then up = K.tabsEnd() > x - (#lower > 0 and width or wide) and 2 + K.TABS or 2 end
+	bar:SetSize(math.max(width, wide), edge)
+	bar:ClearAllPoints()
+	bar:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", x, y + up)
+	return not free and up + edge or nil
+end
+
+---------------------------------------------------------------- Aufbau und Auffrischen
+
 function T.build()
 	T.bar, T.buttons = CreateFrame("Frame", "SarevocSoftGuiderTexte", UIParent), {}
 	T.bar:SetFrameStrata("MEDIUM")
 	T.bar:SetFrameLevel(K.LEVEL)
+	T.bar:SetMovable(true)
+	T.bar:SetClampedToScreen(true)
 	for i = 1, T.MAX do T.buttons[i] = button(i) end
+	T.grip, T.flag = buildGrip(), buildFlag()
 	hooksecurefunc("FCFDock_CalculateTabSize", T.soon) -- laeuft, wenn sich an den Reitern etwas aendert
 	ChatFrame1:HookScript("OnSizeChanged", T.soon)
 	EventRegistry:RegisterCallback("EditMode.Exit", T.soon, T)
 end
 
--- In der Zeile der Reiter, buendig mit dem rechten Rand des Chats; reichen die Reiter bis hierher, eine Zeile hoeher. Woran
--- gesicherte Knoepfe haengen, das sperrt der Client im Kampf mit. Die Leiste haengt deshalb nicht am Chatfenster, sondern
--- steht an der Stelle, die hier ausgemessen wird. T.high ist ihre Oberkante ueber dem Chat, fuer die Kanalknoepfe.
-function T.place(list)
-	local bar, bg, step = T.bar, ChatFrame1Background, T.SIZE + T.GAP
-	local x, y = bg:GetRight(), math.max(bg:GetTop() or 0, ChatFrame1EditBox:GetTop() or 0)
-	if not x then return end
-	local per = math.max(1, math.floor((bg:GetWidth() + T.GAP) / step)) -- so viele passen in eine Reihe
-	local width, height = math.min(#list, per) * step - T.GAP, math.ceil(#list / per) * step - T.GAP
-	local up = K.tabsEnd() > x - width and 2 + K.TABS or 2
-	bar:SetSize(width, height)
-	bar:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", x, y + up)
-	for i, b in ipairs(list) do
-		b:SetPoint("TOPLEFT", bar, "TOPLEFT", (i - 1) % per * step, -math.floor((i - 1) / per) * step)
-	end
-	return up + height
+-- Gibt einem Knopf Bild, Texte und Bedeutung seines Platzes.
+local function assign(b, i)
+	local icon = T.get(i)
+	local german, english, meaning = T.sends(i)
+	b.meaning = meaning
+	b:SetAttribute("german", T.line(german))
+	b:SetAttribute("english", T.line(english))
+	b:SetAttribute("*macrotext1", T.line(T.english() and english or german))
+	T.paint(b.icon, icon)
+	T.paint(b.glow, icon)
 end
 
+-- T.high ist die Oberkante der Leiste ueber dem Chat; danach richten sich die Kanalknoepfe (Chat.lua).
 function T.show(on)
-	local list, high = {}, nil
+	local lower, upper, edge = {}, { T.grip, T.flag }, nil
 	for i, b in ipairs(T.buttons) do
-		local icon, text = T.get(i)
-		if text ~= "" then
-			list[#list + 1] = b
-			-- Zeilen mit # oder - am Anfang haelt das Spiel in einem Makro fuer Anmerkungen; ein Leerzeichen davor hilft
-			b:SetAttribute("*macrotext1", (text:gsub("^[#-]", " %0")))
-			T.paint(b.icon, icon)
-			T.paint(b.glow, icon)
+		local used = T.sends(i) ~= ""
+		if used then
+			table.insert(i > T.ROW and upper or lower, b)
+			assign(b, i)
 		end
-		b:SetShown(text ~= "")
+		b:SetShown(used)
 	end
-	on = on and #list > 0
-	if on then high = T.place(list) end
+	T.flag:SetAttribute("en", T.english())
+	paintFlag()
+	on = on and #lower + #upper > 2 -- ohne einen einzigen Knopf gibt es auch fuer Griff und Flagge nichts zu tun
+	if on then edge = T.place(lower, upper) end
 	T.bar:SetShown(on)
-	if high ~= T.high then
-		T.high = high
-		X.chanRefresh() -- stehen die Kanalknoepfe auch oben, ruecken sie darueber
+	if edge ~= T.high then
+		T.high = edge
+		X.chanRefresh()
 	end
 end
 
 function T.refresh()
+	if T.dragging then return end -- T.dragStop holt es nach
 	local on = X.showText and X.showText() and not (X.originalActive and X.originalActive()) and true or false
 	T.due = inFight() or nil
 	if not T.due then
 		if on and not T.bar then T.build() end
 		if T.bar then T.show(on) end
 	end
-	if T.win and T.win:IsShown() then T.fill() end
+	if T.win and T.win:IsShown() then
+		T.placeWin()
+		T.fill()
+	end
 end
 X.textRefresh = T.refresh
 
@@ -124,13 +305,15 @@ function T.soon()
 	end)
 end
 
-for _, name in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "UI_SCALE_CHANGED",
-	"DISPLAY_SIZE_CHANGED", "EDIT_MODE_LAYOUTS_UPDATED" }) do
+for _, name in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+	"UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED", "EDIT_MODE_LAYOUTS_UPDATED" }) do
 	ev:RegisterEvent(name)
 end
 ev:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGIN" then
 		T.refresh()
+	elseif event == "PLAYER_REGEN_DISABLED" then
+		T.dragStop() -- gleich danach sperrt der Client
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		if T.due then T.refresh() end
 	else

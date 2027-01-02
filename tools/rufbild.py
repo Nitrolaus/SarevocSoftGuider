@@ -3,7 +3,7 @@
 Aufruf (aus dem Projektordner oder von ueberall):
     C:\\Claude\\tools\\office\\.venv\\Scripts\\python.exe -I -X utf8 tools\\rufbild.py [--ansicht <Datei.png>]
 
-Selbst gezeichnet; Malweise, Farben und Zeichenmass kommen aus bilder.py daneben. Anders als bei Griff.tga fuellt
+Selbst gezeichnet; Malweise, Farben und Zeichenmass kommen aus malen.py daneben. Anders als bei Griff.tga fuellt
 das Bild das ganze Blatt von 64 x 64, denn die Symbolreihe zeigt Bilder ohne Ausschnitt; aussen bleiben zwei Pixel frei.
 --ansicht schreibt dazu ein PNG."""
 import argparse
@@ -13,7 +13,7 @@ import sys
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # mit -I liegt der eigene Ordner nicht im Suchpfad
-from bilder import GOLD, WURZEL, Bild, kapsel, kurve, zacken  # noqa: E402
+from malen import GOLD, WURZEL, Bild, kapsel, kurve, zacken  # noqa: E402
 
 ZIEL = os.path.join(WURZEL, "Ruf.tga")
 BLATT, LUFT = 64, 2
