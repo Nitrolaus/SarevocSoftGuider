@@ -48,6 +48,8 @@ Dungeonbesuch.lua
 Zeichen.lua
 Chat.lua
 Texte.lua
+Textleiste.lua
+Textfenster.lua
 Questklick.lua
 Melder.lua
 SarevocSoftGuider_Minimap.lua
