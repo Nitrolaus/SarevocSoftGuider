@@ -8831,10 +8831,10 @@ local GENERAL = {
 		tip = "Zeigt am Chatfenster kleine Knöpfe für Sagen, Gruppe, Schlachtzug, Gilde, Flüstern und deine nummerierten Kanäle, jeden in der Farbe seines Kanals. Ein Klick stellt das Eingabefeld um und öffnet es. Betrittst du eine Gruppe, geht deine nächste Nachricht dorthin, nach dem Verlassen wieder ins Sagen. Mit Rechtsklick auf einen Knopf wählst du aus, welche Knöpfe da sind, ob sie unten links oder oben rechts stehen, wie durchsichtig ihr Hintergrund ist und ob der Kanal mit der Gruppe wechselt.",
 		rec = "an" },
 	{ key = "textBar", label = "Emote- und Textknöpfe am Chatfenster",
-		tip = "Zeigt oben am Chatfenster rechts neben den Reitern zwei Reihen kleiner Bilder. Ein Klick sendet das "
-			.. "Emote oder den Text dahinter; unter der Maus steht, was und wohin. Am goldenen Pfeilkreuz ziehst du "
-			.. "die Leiste an einen anderen Platz, die Flagge wechselt zwischen deutschen und englischen Texten. Mit "
-			.. "Rechtsklick oder über \"Bilder und Texte festlegen\" weiter unten bestimmst du Bild und Text selbst.",
+		tip = "Zeigt oben am Chatfenster neben den Reitern kleine Bilder. Ein Klick sendet das Emote oder den Text "
+			.. "dahinter; unter der Maus steht, was und wohin. Welche du willst, hakst du weiter unten mit \"Emotes "
+			.. "auswählen\" an. Ein Rechtsklick auf ein Bild ändert Bild und Text, am goldenen Pfeilkreuz ziehst du "
+			.. "die Leiste an einen anderen Platz, und die Flagge wechselt zwischen Deutsch und Englisch.",
 		rec = "an" },
 	{ key = "ahRead", label = "Preise im Auktionshaus lesen",
 		tip = "Öffnest du das Auktionshaus, liest der SoftGuider im Hintergrund einmal alle Angebote, höchstens alle 15 Minuten. Er hält an, sobald du selbst suchst, kaufst oder verkaufst. Mit den Preisen rechnen der Tooltip, das Beutefenster, die Liste \"Beste Beute\" und die beiden Meldungen.",
@@ -9077,22 +9077,23 @@ local function buildSettings()
 		settingsChanged()
 	end, chatTip)
 	y = y - ROWH
-	label("Emote- und Textknöpfe", 8, y - 8, 260)
-	local texts = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
-	texts:SetSize(230, 24)
-	texts:SetPoint("TOPLEFT", content, "TOPLEFT", COLX[1], y - 2)
-	texts:SetText("Bilder und Texte festlegen ...")
-	texts:SetScript("OnClick", function()
-		if Find.Menu.openTexts then return Find.Menu.openTexts() end
+	local function opener(x, width, text, fn)
+		local b = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+		b:SetSize(width, 24)
+		b:SetPoint("TOPLEFT", content, "TOPLEFT", x, y - 2)
+		b:SetText(text)
+		b:SetScript("OnClick", fn)
+	end
+	local function openText(name)
+		if Find.Menu[name] then return Find.Menu[name]() end
 		say("important", "Für die Emote- und Textknöpfe fehlen neue Dateien. Starte WoW einmal ganz neu.")
-	end)
+	end
+	label("Emote- und Textknöpfe", 8, y - 8, 260)
+	opener(COLX[1], 170, "Emotes auswählen ...", function() openText("openEmotes") end)
+	opener(COLX[1] + 180, 230, "Bilder und Texte festlegen ...", function() openText("openTexts") end)
 	y = y - ROWH
 	label("Meldungen", 8, y - 8, 260)
-	local notes = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
-	notes:SetSize(230, 24)
-	notes:SetPoint("TOPLEFT", content, "TOPLEFT", COLX[1], y - 2)
-	notes:SetText("Grenzen und Platz festlegen ...")
-	notes:SetScript("OnClick", function()
+	opener(COLX[1], 230, "Grenzen und Platz festlegen ...", function()
 		-- Sonst verdeckt sie die Muster. Wer noch etwas zu uebernehmen hat, behaelt sie: Beim Ausblenden ginge es verloren.
 		if not InCombatLockdown() and not SettingsPanel:HasUnappliedSettings() then HideUIPanel(SettingsPanel) end
 		Find.Menu.openNotes()
@@ -9647,11 +9648,10 @@ setup:SetScript("OnEvent", function(_, event, name)
 	end
 end)
 
--- Ausfuhr fuer Zeichen.lua (haengt marksRefresh an), Chat.lua (haengt chanRefresh an), Textleiste.lua (haengt
--- textRefresh an), Textfenster.lua (haengt openTexts an), Melder.lua (haengt openNotes, notesRefresh und startNotes an)
--- und SarevocSoftGuider_Minimap.lua (Knopf am Minimap-Rand mit Menue; haengt toggleButton an): eine Tabelle im
--- Addon-Namespace, kein neues Top-Level-local, weil die Hauptfunktion nahe an der 200-local-Grenze ist. Die Funktionen
--- tun, was die Knoepfe der Knopfleiste tun.
+-- Ausfuhr fuer spaeter geladene Dateien, die hier ihre Funktionen anhaengen: Zeichen.lua (marksRefresh), Chat.lua
+-- (chanRefresh), Textleiste.lua (textRefresh), Textfenster.lua (openTexts), Emotefenster.lua (openEmotes und
+-- emoteRefresh), Melder.lua (openNotes, notesRefresh, startNotes), SarevocSoftGuider_Minimap.lua (toggleButton). Kein
+-- Top-Level-local: Die Hauptfunktion ist nahe an der 200-local-Grenze. Die Funktionen tun, was die Knopfleiste tut.
 Find.Menu = {
 	originalActive = originalActive,
 	checkZone = checkZone,

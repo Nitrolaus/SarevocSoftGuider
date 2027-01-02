@@ -31,6 +31,7 @@ $dateien = 'SarevocSoftGuider.toc', 'MobData.lua', 'Beute.lua', 'Preise.lua', 'N
     'Ortung.lua', 'Dungeonkarte.lua', 'Laufrichtung.lua', 'Flugpunktwahl.lua', 'Verfolgung.lua', 'Dungeonlauf.lua',
     'Dungeonziele.lua', 'Dungeonwahl.lua', 'Dungeonpfeil.lua', 'Dungeonbesuch.lua',
     'Zeichen.lua', 'Chat.lua', 'Texte.lua', 'Textleiste.lua', 'Textfenster.lua',
+    'Emotes.lua', 'Emotefenster.lua',
     'Questklick.lua', 'Melder.lua', 'Bilder.tga', 'Griff.tga', 'Ruf.tga', 'SarevocSoftGuider_Minimap.lua',
     'LICENSE', 'THIRD-PARTY-NOTICES.md', 'README.md'
 $dist = Join-Path $root 'dist'

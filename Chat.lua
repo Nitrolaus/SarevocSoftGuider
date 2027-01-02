@@ -597,7 +597,7 @@ function K.toggleWin()
 		K.win.value = K.win:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	end
 	if K.win:IsShown() then K.win:Hide(); return end
-	if X.texte and X.texte.win then X.texte.win:Hide() end
+	if X.texte and X.texte.close then X.texte.close() end
 	GameTooltip:Hide()
 	K.fillWin()
 	K.placeWin()

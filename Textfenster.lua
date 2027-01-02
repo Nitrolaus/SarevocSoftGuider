@@ -1,49 +1,51 @@
 -- Textfenster.lua (ab 1.51.0): das Fenster, in dem der Spieler Bild und Text der Emote- und Textknoepfe festlegt, den
 -- Text auf Deutsch und auf Englisch. Es oeffnet sich mit Rechtsklick auf die Leiste oder aus den Einstellungen. Jede
--- Aenderung gilt sofort, im Kampf gleich danach. Plaetze und Befehle stehen in Texte.lua, die Leiste in Textleiste.lua.
+-- Aenderung gilt sofort, im Kampf gleich danach. Plaetze und Befehle stehen in Texte.lua, die Leiste in Textleiste.lua;
+-- welche Knoepfe es gibt, hakt der Spieler in der Liste an (Emotefenster.lua).
 -- Lizenz: GPLv3, siehe LICENSE.
 
 local _, ns = ...
 local X = ns.Menu
 local K, T = X.kanal, X.texte -- Chat.lua, Texte.lua
 
--- Masse von oben nach unten; die Zeilen zum Anklicken stehen am unteren Rand.
-local WIDTH, HEIGHT, LINE = 320, 420, 20
+-- Von oben nach unten: der Titel, die Knoepfe der Leiste in keiner bis drei Reihen, dann w.body mit Textfeldern und
+-- Bildern, das mit den Reihen rueckt, und am unteren Rand die Zeilen zum Anklicken. CELL: Kante eines Felds.
+local WIDTH, TITLE, CELL, BODY, LINE = 320, 26, 25, 300, 20
 local GREY, GOLD, RED = { r = 0.7, g = 0.7, b = 0.7 }, { r = 1, g = 0.82, b = 0 }, { r = 1, g = 0.3, b = 0.3 }
 
 ---------------------------------------------------------------- Bauteile
 
--- Anklickbare Bilder in Reihen zu cols; das gewaehlte steht auf Gold. p = { from, to: Nummern der Bilder in list, cols,
--- cell, size: Kante von Feld und Bild, x, y: Ecke der ersten Reihe, click(i), name(i): Text unter der Maus }.
-local function pictures(list, p)
-	for i = p.from, p.to do
-		local b = CreateFrame("Button", nil, T.win)
-		list[i] = b
-		local col, line = (i - p.from) % p.cols, math.floor((i - p.from) / p.cols)
-		b:SetSize(p.cell, p.cell)
-		b:SetPoint("TOPLEFT", T.win, "TOPLEFT", p.x + col * p.cell, p.y - line * p.cell)
-		b.mark = b:CreateTexture(nil, "BACKGROUND")
-		b.mark:SetAllPoints()
-		b.mark:SetColorTexture(0.94, 0.78, 0.27, 0.45)
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints()
-		hl:SetColorTexture(1, 1, 1, 0.12)
-		b.icon = b:CreateTexture(nil, "ARTWORK")
-		b.icon:SetSize(p.size, p.size)
-		b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
-		b:SetScript("OnClick", function() p.click(i) end)
-		b:SetScript("OnEnter", function()
-			GameTooltip:SetOwner(b, "ANCHOR_TOP")
-			GameTooltip:AddLine(p.name(i), 1, 1, 1)
-			GameTooltip:Show()
-		end)
-		b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	end
+-- Ein anklickbares Bild; das gewaehlte steht auf Gold. name() liefert den Text unter der Maus.
+local function picture(parent, click, name)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(CELL, CELL)
+	b.mark = b:CreateTexture(nil, "BACKGROUND")
+	b.mark:SetAllPoints()
+	b.mark:SetColorTexture(0.94, 0.78, 0.27, 0.45)
+	local hl = b:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(1, 1, 1, 0.12)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetSize(T.SIZE, T.SIZE)
+	b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+	b:SetScript("OnClick", click)
+	b:SetScript("OnEnter", function()
+		GameTooltip:SetOwner(b, "ANCHOR_TOP")
+		GameTooltip:AddLine(name(), 1, 1, 1)
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	return b
 end
 
-local function label(font, y, text)
-	local fs = T.win:CreateFontString(nil, "OVERLAY", font)
-	fs:SetPoint("TOPLEFT", T.win, "TOPLEFT", 10, y)
+-- Setzt ein Bild in seine Spalte und Zeile, beide ab 0 gezaehlt; y ist die Oberkante der ersten Zeile.
+local function put(b, col, line, y)
+	b:SetPoint("TOPLEFT", b:GetParent(), "TOPLEFT", 10 + col * CELL, y - line * CELL)
+end
+
+local function label(parent, font, y, text)
+	local fs = parent:CreateFontString(nil, "OVERLAY", font)
+	fs:SetPoint("TOPLEFT", parent, "TOPLEFT", 10, y)
 	fs:SetWidth(300)
 	fs:SetJustifyH("LEFT")
 	fs:SetText(text)
@@ -51,11 +53,11 @@ local function label(font, y, text)
 end
 
 -- Ein Textfeld mit Ueberschrift; typed(text) laeuft, wenn der Spieler darin schreibt.
-local function field(y, title, typed)
-	label("GameFontHighlight", y, title)
-	local e = CreateFrame("EditBox", nil, T.win, "InputBoxTemplate")
+local function field(parent, y, title, typed)
+	label(parent, "GameFontHighlight", y, title)
+	local e = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
 	e:SetSize(292, 20)
-	e:SetPoint("TOPLEFT", T.win, "TOPLEFT", 16, y - 16)
+	e:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y - 16)
 	e:SetAutoFocus(false)
 	e:SetMaxBytes(255) -- 254 Byte: 255 fasst eine Nachricht, eines bleibt fuer das Leerzeichen in T.line
 	e:SetScript("OnTextChanged", function(_, byHand)
@@ -94,13 +96,21 @@ local function unknown(...)
 	end
 end
 
+-- Warum ein Platz mit Text keinen Knopf hat, sonst nichts.
+local function missing(i)
+	if T.hidden(i) then return "Abgewählt: In der Liste fehlt der Haken, deshalb gibt es keinen Knopf." end
+	local last = T.shown()[T.BUTTONS]
+	if last and i > last then return "Die Leiste ist voll. Dieser Knopf passt nicht mehr darauf." end
+end
+
 -- Der Hinweis unter den Textfeldern und seine Farbe.
 function T.note()
 	if T.due then return "Im Kampf gesperrt. Der Knopf ändert sich gleich danach.", GOLD end
 	local german, english = T.sends(T.slot)
 	if german == "" then return "Leer: Für diesen Platz gibt es keinen Knopf.", GREY end
-	local wrong = unknown(german, english)
+	local wrong, gone = unknown(german, english), missing(T.slot)
 	if wrong then return wrong, RED end
+	if gone then return gone, GOLD end
 	local _, text = T.get(T.slot)
 	if text == "" then return "Ohne deutschen Text geht immer der englische hinaus.", GREY end
 	local now = T.english() and english or german
@@ -108,21 +118,34 @@ function T.note()
 	return "Geht in den Kanal, der gerade eingestellt ist.", GREY
 end
 
-function T.fill()
-	local w, free = T.win, T.spot() ~= nil
-	local icon, _, english = T.get(T.slot)
-	for i, b in ipairs(w.slots) do
-		T.paint(b.icon, (T.get(i)))
-		b.icon:SetAlpha(T.sends(i) == "" and 0.25 or 1)
-		b.mark:SetShown(i == T.slot)
+-- Zeigt die Knoepfe der Leiste, angeordnet wie dort: die ersten zwoelf in der untersten Reihe. Liefert die Zahl der
+-- Reihen.
+local function fillSlots(w)
+	local places = T.shown()
+	local rows = math.ceil(math.min(#places, T.BUTTONS) / T.ROW)
+	for k, b in ipairs(w.slots) do
+		b.place = places[k]
+		b:SetShown(b.place ~= nil)
+		if b.place then
+			put(b, (k - 1) % T.ROW, rows - math.ceil(k / T.ROW), -TITLE)
+			T.paint(b.icon, (T.get(b.place)))
+			b.mark:SetShown(b.place == T.slot)
+		end
 	end
+	return rows
+end
+
+function T.fill()
+	local w, free, rows = T.win, T.spot() ~= nil, fillSlots(T.win)
+	local icon, _, english = T.get(T.slot)
+	w.body:SetPoint("TOPLEFT", w, "TOPLEFT", 0, -TITLE - rows * CELL)
 	for i, b in ipairs(w.icons) do b.mark:SetShown(i == icon) end
 	if not w.english:HasFocus() then w.english:SetText(english) end -- geht und kommt ab Werk mit dem deutschen Text
 	local note, c = T.note()
 	w.note:SetText(note)
 	w.note:SetTextColor(c.r, c.g, c.b)
 	w.home:SetShown(free)
-	w:SetHeight(free and HEIGHT + LINE or HEIGHT)
+	w:SetHeight(TITLE + rows * CELL + BODY + (free and 6 or 5) * LINE + 8)
 end
 
 -- Waehlt den Platz, den das Fenster bearbeitet.
@@ -136,38 +159,44 @@ end
 
 ---------------------------------------------------------------- Aufbau
 
--- Die Plaetze, angeordnet wie auf der Leiste. Unter der Maus steht der Text auf Deutsch, soweit bekannt.
+-- Unter der Maus steht der Text auf Deutsch, soweit bekannt.
 local function buildSlots(w)
 	w.slots = {}
-	for _, r in ipairs({ { 1, T.ROW, -51 }, { T.ROW + 1, T.MAX, -26 } }) do
-		pictures(w.slots, { from = r[1], to = r[2], cols = T.ROW, cell = 25, size = T.SIZE, x = 10, y = r[3],
-			click = T.pick, name = function(i)
-				local german, _, meaning = T.sends(i)
-				return german ~= "" and (meaning or german) or "Freier Platz"
-			end })
+	for k = 1, T.BUTTONS do
+		local b
+		b = picture(w, function() T.pick(b.place) end, function()
+			local german, _, meaning = T.sends(b.place)
+			return meaning or german
+		end)
+		w.slots[k] = b
 	end
 end
 
-local function buildIcons(w)
+local function buildIcons(w, y)
 	w.icons = {}
-	pictures(w.icons, { from = 1, to = #T.NAMES, cols = 9, cell = 33, size = 28, x = 11, y = -197,
-		click = function(i)
+	for i, name in ipairs(T.NAMES) do
+		local b = picture(w.body, function()
 			local _, text, _, own = T.get(T.slot)
 			T.set(T.slot, i, text, own)
-		end, name = function(i) return T.NAMES[i] end })
-	for i, b in ipairs(w.icons) do T.paint(b.icon, i) end
+		end, function() return name end)
+		put(b, (i - 1) % T.ROW, math.floor((i - 1) / T.ROW), y)
+		T.paint(b.icon, i)
+		w.icons[i] = b
+	end
 end
 
 local function buildRows(w)
-	w.home = row(4, "Leiste wieder an den Chat setzen", T.home)
-	w.clear = row(3, "Diesen Platz leeren", function()
+	w.home = row(5, "Leiste wieder an den Chat setzen", T.home)
+	w.clear = row(4, "Diesen Platz leeren", function()
 		T.set(T.slot, (T.get(T.slot)), "", "")
 		T.pick(T.slot)
 	end)
-	w.reset = row(2, "Diesen Platz wie ab Werk", function()
+	w.reset = row(3, "Diesen Platz wie ab Werk", function()
 		T.set(T.slot, T.FACTORY[T.slot][1], T.FACTORY[T.slot][2])
 		T.pick(T.slot)
 	end)
+	w.choose = row(2, "Emotes und Texte auswählen ...", function() X.openEmotes() end)
+	w.choose:SetShown(X.openEmotes ~= nil) -- nach einem Update ohne Neustart kennt der Client die Datei noch nicht
 	w.more = row(1, "Alle Einstellungen ...", function() w:Hide(); X.openSettings() end)
 	w.close = row(0, "Schließen", function() w:Hide() end)
 end
@@ -175,32 +204,52 @@ end
 function T.buildWin()
 	local w = K.window("SarevocSoftGuiderTexteFenster", WIDTH)
 	T.win = w
-	label("GameFontNormal", -8, "Emote- und Textknöpfe")
+	label(w, "GameFontNormal", -8, "Emote- und Textknöpfe")
 	buildSlots(w)
-	w.text = field(-84, "Deutsch, oder ein Emote wie /winken:", function(text)
+	w.body = CreateFrame("Frame", nil, w)
+	w.body:SetSize(WIDTH, BODY)
+	w.text = field(w.body, -8, "Deutsch, oder ein Emote wie /winken:", function(text)
 		local icon, _, _, own = T.get(T.slot)
 		T.set(T.slot, icon, text, own)
 	end)
-	w.english = field(-126, "Englisch (leer: wie Deutsch):", function(english)
+	w.english = field(w.body, -50, "Englisch (leer: wie Deutsch):", function(english)
 		local icon, text = T.get(T.slot)
 		T.set(T.slot, icon, text, english)
 	end)
-	w.note = label("GameFontHighlightSmall", -167, "")
+	w.note = label(w.body, "GameFontHighlightSmall", -91, "")
 	w.note:SetMaxLines(2) -- darunter fangen die Bilder an
-	buildIcons(w)
+	buildIcons(w, -121)
 	buildRows(w)
 end
 
--- Neben die Leiste, auf die Seite mit mehr Platz; gab es sie noch nie, in die Mitte.
+-- Ueber oder unter die Leiste, wo mehr Platz ist. Reicht er auf einem niedrigen Bildschirm fuer beides nicht, daneben;
+-- gab es die Leiste noch nie, in die Mitte. Gerechnet wird mit der Hoehe aus T.fill.
 function T.placeWin()
-	local w, top = T.win, T.bar and T.bar:GetTop()
+	local w, bar, gap = T.win, T.bar, 4
 	w:ClearAllPoints()
-	if not top then
+	if not (bar and bar:GetTop()) then
 		w:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-	elseif top > UIParent:GetHeight() / 2 then
-		w:SetPoint("TOPRIGHT", T.bar, "BOTTOMRIGHT", 0, -4)
+		return
+	end
+	local over, under = UIParent:GetHeight() - bar:GetTop(), bar:GetBottom()
+	if math.max(over, under) >= w:GetHeight() + gap then
+		if under > over then
+			w:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -gap)
+		else
+			w:SetPoint("BOTTOMRIGHT", bar, "TOPRIGHT", 0, gap)
+		end
+	elseif bar:GetLeft() > UIParent:GetWidth() - bar:GetRight() then
+		w:SetPoint("BOTTOMRIGHT", bar, "BOTTOMLEFT", -gap, 0)
 	else
-		w:SetPoint("BOTTOMRIGHT", T.bar, "TOPRIGHT", 0, 4)
+		w:SetPoint("BOTTOMLEFT", bar, "BOTTOMRIGHT", gap, 0)
+	end
+end
+
+-- Von den Fenstern am Chat - Kanaele, dieses und die Liste - ist immer nur eines offen. Die Liste steht hinten: Ihre
+-- Datei fehlt nach einem Update ohne Neustart.
+function T.close()
+	for _, part in ipairs({ K, T, X.emotes }) do
+		if part.win then part.win:Hide() end
 	end
 end
 
@@ -210,9 +259,10 @@ function T.open(i)
 	local w = T.win
 	if w:IsShown() and (not i or i == T.slot) then w:Hide(); return end
 	GameTooltip:Hide()
-	if K.win then K.win:Hide() end
-	T.placeWin()
+	T.close()
+	local last = T.slot and T.sends(T.slot) ~= "" and T.slot -- sonst ist er inzwischen leer
 	w:Show()
-	T.pick(i or T.slot or 1)
+	T.pick(i or last or T.shown()[1] or 1)
+	T.placeWin()
 end
 X.openTexts = T.open

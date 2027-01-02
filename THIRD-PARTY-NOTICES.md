@@ -79,6 +79,12 @@ Nichts aus dem Addon ForeverLevelingBiS ist enthalten oder kopiert. `Bewertung.l
 - Wozu: Die Schnittstelle des Spiels nennt einem Addon die Werte eines Teils ohne seine Verzauberung.
 - Erzeugt von `tools\verzauberungen.py` (nicht von Hand geändert).
 
+## Einteilung der Emotes - Angaben aus den Tabellen des Spiels
+
+- Quelle: die Tabellen `EmotesText`, `EmotesTextSound` und `Emotes` des Spiels World of Warcraft (Blizzard Entertainment), Fassung 1.60.1.71619, gelesen über https://wago.tools
+- Was daraus stammt (in `Emotes.lua`, Tabelle `E.GROUPS`): zu 59 Emotes die Kennung, etwa `WAVE`, und die Gruppe, in der es steht: mit Stimme, mit Bewegung oder nur Text im Chat. Die Namen in der Liste und die Bilder sind eigene. Die Sätze der Emotes, ihre Töne und die Tabellen selbst sind nicht enthalten.
+- Wozu: Die Liste zum Anhaken ordnet die Emotes danach, was die Figur dabei tut.
+
 ## Auktionspreise aus dem Netz - Data by Umbral Market
 
 - Quelle: Umbral Market, WoW Forever Price API (https://umbralmarket.com/forever, Beschreibung: https://github.com/umbral-market/wow-forever-price-api), ein privater Dienst, der Blizzards Auktionsdaten aufbereitet

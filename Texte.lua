@@ -1,6 +1,7 @@
 -- Texte.lua (ab 1.38.0): was die Emote- und Textknoepfe am Chatfenster senden. Hier stehen die Plaetze mit Bild und
 -- Text in beiden Sprachen, das Erkennen der Befehle und der geliehene Kanal beim Klick. Die Leiste selbst baut
--- Textleiste.lua, das Fenster zum Aendern Textfenster.lua; alle drei teilen sich die Tabelle T (ns.Menu.texte).
+-- Textleiste.lua, das Fenster zum Aendern Textfenster.lua; alle drei teilen sich die Tabelle T (ns.Menu.texte). Was
+-- davon auf der Leiste steht, hakt der Spieler in einer Liste an (Emotes.lua, Emotefenster.lua).
 --
 -- Im Bosskampf sperrt der Client Nachrichten, die ein Addon sendet. Deshalb ist jeder Knopf ein SecureActionButton
 -- mit einer Makrozeile, und gesendet wird vom Spiel selbst. Ein Text ohne Schraegstrich geht dabei in den Kanal des
@@ -14,11 +15,12 @@ ns.Menu = ns.Menu or {}
 
 local X = ns.Menu
 local K = X.kanal -- Chat.lua
--- SIZE: Kantenlaenge eines Bilds, GAP: Abstand, MAX: Zahl der Plaetze, ROW: so viele davon stehen in der unteren Reihe.
-local T = { SIZE = 22, GAP = 3, MAX = 24, ROW = 12 }
+-- SIZE: Kantenlaenge eines Bilds, GAP: Abstand, ROW: Knoepfe je Reihe, BUTTONS: so viele fasst die Leiste, MAX: Zahl
+-- der Plaetze. Ein abgewaehlter Text behaelt seinen Platz, deshalb gibt es mehr Plaetze als Knoepfe.
+local T = { SIZE = 22, GAP = 3, ROW = 12, BUTTONS = 36, MAX = 60 }
 X.texte = T
 
--- Bilder.tga: 512 x 256 Punkte, darin von links oben 8 Bilder je Reihe zu 48 x 48. Gemerkt wird die Nummer eines
+-- Bilder.tga: 512 x 512 Punkte, darin von links oben 8 Bilder je Reihe zu 48 x 48. Gemerkt wird die Nummer eines
 -- Bilds, neue kommen deshalb nur hinten dazu. Die zwei Flaggen liegen auf den letzten Feldern des Blatts und stehen
 -- nicht zur Wahl.
 T.FILE = "Interface\\AddOns\\SarevocSoftGuider\\Bilder.tga"
@@ -26,17 +28,23 @@ T.NAMES = { "Lächeln", "Lachen", "Zwinkern", "Kuss", "Weinen", "Wütend", "Stau
 	"Winken", "Daumen hoch", "Klatschen", "Herz", "Musik", "Jubel", "Zauberhut", "Pfeil",
 	"Sprechblase", "Frage", "Ausruf", "Haken", "Kreuz", "Uhr", "Krug", "Stern",
 	"Schwerter", "Schild", "Heilung", "Mana", "Totenkopf", "Münzen", "Brot", "Portal",
-	"Stopp", "Pokal" }
-T.FLAGS = { german = 39, english = 40 }
+	"Stopp", "Pokal", "Sonne", "Mond", "Haus", "Geschenk", "Herzaugen", "Clown",
+	"Nicken", "Kopfschütteln", "Huhn", "Lokomotive", "Wolke", "Pfeifen", "Seufzen", "Gähnen",
+	"Langeweile", "Rettungsring", "Pflaster", "Leerer Trank", "Sanduhr", "Zielscheibe", "Flamme", "Stiefel",
+	"Salut", "Bizeps", "Zeigehand", "Löwe", "Gefaltete Hände", "Knien", "Hocker", "Keule",
+	"Schüchtern", "Achselzucken", "Zunge", "Weiße Fahne", "Krone", "Umarmen", "Strahlen", "Bedauern",
+	"Stirnklatschen", "Glühbirne", "Abklatschen" }
+T.FLAGS = { german = 79, english = 80 }
+T.BUBBLE = 17 -- das Bild eines neuen Texts, bis der Spieler ein anderes waehlt
 
--- Ab Werk je Platz: Bild, deutscher Text, englischer Text. Emotes uebersetzt das Spiel selbst. Der letzte Platz
+-- Ab Werk je Platz: Bild, deutscher Text, englischer Text. Emotes uebersetzt das Spiel selbst. Der letzte davon
 -- bittet um einfaches Englisch und hat deshalb keinen deutschen Text; sein vierter Wert sagt, was der englische
--- heisst.
+-- heisst. Die uebrigen Plaetze sind frei.
 T.FACTORY = {
 	{ 9, "/winken" }, { 12, "/danken" }, { 2, "/lachen" }, { 13, "/tanzen" }, { 14, "/jubeln" }, { 15, "/verbeugen" },
 	{ 17, "Hallo zusammen!", "Hi everyone!" },
 	{ 20, "Bin bereit.", "I'm ready." },
-	{ 28, "Brauche kurz Mana.", "Need mana, one moment please." },
+	{ 28, "Mana knapp.", "Low on mana." },
 	{ 22, "Bin gleich wieder da.", "Be right back." },
 	{ 24, "Glückwunsch!", "Congrats!" },
 	{ 10, "Danke für die Gruppe, bis bald!", "Thanks for the group, see you!" },
@@ -52,11 +60,12 @@ T.FACTORY = {
 	{ 18, "", "My English is not great, simple words please.",
 		"Mein Englisch ist nicht so gut, bitte einfache Worte." },
 }
+for i = #T.FACTORY + 1, T.MAX do T.FACTORY[i] = { T.BUBBLE, "" } end
 
 -- Merker, fuer das Konto, in SarevocSoftGuiderDB[key]:
--- texte[Platz] = { icon, text, en }, nur wo ein Platz von ab Werk abweicht. text ist der deutsche Text. en, der
---   englische, fehlt, solange der Spieler keinen eigenen schreibt. Sind beide leer, ist der Platz frei, und sein
---   Knopf fehlt.
+-- texte[Platz] = { icon, text, en, off }, nur wo ein Platz von ab Werk abweicht. text ist der deutsche Text. en, der
+--   englische, fehlt, solange der Spieler keinen eigenen schreibt. Sind beide leer, ist der Platz frei. off ist wahr,
+--   solange der Spieler ihn abgewaehlt hat: Bild und Text bleiben, der Knopf fehlt.
 -- textLeiste = { x, y, en }: x und y sind die rechte untere Ecke der frei gestellten Leiste; ohne sie steht sie am
 --   Chat. en ist wahr, solange die Knoepfe Englisch senden.
 function T.store(key)
@@ -82,12 +91,13 @@ function T.get(i)
 	return T.NAMES[e.icon] and e.icon or f[1], text, own or translation(i, text), own
 end
 
--- Ohne en richtet sich der englische Text nach dem deutschen.
+-- Ohne en richtet sich der englische Text nach dem deutschen. Ein abgewaehlter Platz bleibt es, auch wenn sich sein
+-- Text aendert.
 function T.set(i, icon, text, en)
-	local f = T.FACTORY[i]
+	local f, off = T.FACTORY[i], T.hidden(i) or nil
 	if en == translation(i, text) then en = nil end
-	local factory = icon == f[1] and text == f[2] and not en
-	T.store("texte")[i] = not factory and { icon = icon, text = text, en = en } or nil
+	local factory = icon == f[1] and text == f[2] and not en and not off
+	T.store("texte")[i] = not factory and { icon = icon, text = text, en = en, off = off } or nil
 	T.refresh()
 end
 
@@ -101,6 +111,36 @@ function T.sends(i)
 	return text, en, text ~= en and text or nil
 end
 
+-- Ob der Spieler einen Platz abgewaehlt hat. Ein leerer zaehlt nicht: Was dort neu hinkommt, bekommt einen Knopf.
+function T.hidden(i)
+	local e = T.store("texte")[i]
+	return type(e) == "table" and e.off == true and T.sends(i) ~= ""
+end
+
+function T.hide(i, off)
+	local d = T.store("texte")
+	local e = type(d[i]) == "table" and d[i] or {}
+	e.off = off or nil
+	d[i] = next(e) ~= nil and e or nil
+	T.refresh()
+end
+
+-- Die Plaetze mit Knopf, in der Reihenfolge der Leiste. Sind es mehr als T.BUTTONS, fehlen die letzten.
+function T.shown()
+	local list = {}
+	for i = 1, T.MAX do
+		if T.sends(i) ~= "" and not T.hidden(i) then list[#list + 1] = i end
+	end
+	return list
+end
+
+-- Der erste freie Platz, nichts, wenn alle belegt sind.
+function T.free()
+	for i = 1, T.MAX do
+		if T.sends(i) == "" then return i end
+	end
+end
+
 function T.english() return T.store("textLeiste").en == true end
 
 -- Zeilen mit # oder - am Anfang haelt das Spiel in einem Makro fuer Anmerkungen; ein Leerzeichen davor hilft.
@@ -109,7 +149,7 @@ function T.line(text) return (text:gsub("^[#-]", " %0")) end
 function T.paint(t, n)
 	local x, y = (n - 1) % 8 * 48, math.floor((n - 1) / 8) * 48
 	t:SetTexture(T.FILE)
-	t:SetTexCoord(x / 512, (x + 48) / 512, y / 256, (y + 48) / 256)
+	t:SetTexCoord(x / 512, (x + 48) / 512, y / 512, (y + 48) / 512)
 end
 
 ---------------------------------------------------------------- Befehle

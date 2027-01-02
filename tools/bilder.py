@@ -4,9 +4,10 @@ Aufruf (aus dem Projektordner oder von ueberall):
     C:\\Claude\\tools\\office\\.venv\\Scripts\\python.exe -I -X utf8 tools\\bilder.py [--ansicht <Datei.png>]
 
 Alles hier ist selbst gezeichnet; Farben, Formen und Malweise stehen in malen.py.
-Das Blatt ist 512 x 256 gross, 8 Felder nebeneinander, 5 Reihen, jedes 48 x 48 (die uebrige Flaeche bleibt leer).
+Das Blatt ist 512 x 512 gross, 8 Felder nebeneinander, 10 Reihen, jedes 48 x 48 (die uebrige Flaeche bleibt leer).
 Die Reihenfolge in BILDER ist die Nummer, die Texte.lua speichert: Neue Bilder kommen hinten an, umsortiert wird nie.
-Die Flaggen liegen auf den letzten zwei Feldern, dazwischen ist noch Platz.
+Die Bilder ab Nummer 35 stehen in bilder_emotes.py. Die Flaggen liegen auf den letzten zwei Feldern,
+dazwischen ist noch Platz.
 --ansicht schreibt dazu eine vergroesserte Ansicht mit Namen."""
 import argparse
 import math
@@ -16,11 +17,12 @@ import sys
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # mit -I liegt der eigene Ordner nicht im Suchpfad
+from bilder_emotes import BILDER as EMOTES  # noqa: E402
 from malen import (BLAU, GOLD, GRUEN, HAUT, ROT, STAHL, STRICH, WEISS, WURZEL, ZELLE, augen, Bild, bogen, dreh,
                    gesicht, hand, herz, kapsel, kasten, kurve, lege, oval, strich, tropfen, zacken)  # noqa: E402
 
 ZIEL = os.path.join(WURZEL, "Bilder.tga")
-SPALTEN, REIHEN, BLATT = 8, 5, (512, 256)
+SPALTEN, REIHEN, BLATT = 8, 10, (512, 512)
 
 
 # ---------------------------------------------------------------- Die Bilder
@@ -338,8 +340,8 @@ BILDER = [
     ("Schwerter", schwerter), ("Schild", schild), ("Heilung", heilung), ("Mana", mana),
     ("Totenkopf", schaedel), ("Münzen", muenze), ("Brot", brot), ("Portal", portal),
     ("Stopp", stopp), ("Pokal", pokal),
-]
-FLAGGEN = {39: flagge_de, 40: flagge_en}  # T.FLAGS in Texte.lua
+] + EMOTES
+FLAGGEN = {79: flagge_de, 80: flagge_en}  # T.FLAGS in Texte.lua
 
 
 def blatt():

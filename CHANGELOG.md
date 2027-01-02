@@ -1,5 +1,14 @@
 # Änderungen
 
+## 1.52.0 - 2027-01-02
+- Neu: Welche Emotes und Texte auf der Leiste am Chat stehen, hakst du jetzt in einer Liste an. Sie öffnet sich in den Einstellungen mit "Emotes auswählen ..." oder nach einem Rechtsklick auf ein Bild der Leiste mit "Emotes und Texte auswählen ...". Jeder Haken gilt sofort, im Kampf gleich danach.
+- Zur Wahl stehen 59 Emotes, geordnet danach, was deine Figur dabei tut: 30 mit Stimme, 21 mit Bewegung und 8, die nur als Zeile im Chat erscheinen. Daneben stehen deine Texte. Nimmst du bei einem Text den Haken weg, bleiben sein Bild und sein Wortlaut erhalten. "Eigener Text ..." legt einen neuen an.
+- Auf die Leiste passen jetzt 36 Knöpfe, zwölf je Reihe. Was du abwählst oder leerst, hinterlässt keine Lücke mehr, die übrigen rücken auf.
+- Im Fenster für Bild und Text stehen 75 statt 34 Bilder zur Wahl. Auf niedrigen Bildschirmen stellt es sich neben die Leiste, statt sie zu verdecken.
+- Geändert: Der Text am Tropfen lautet ab Werk "Mana knapp." und auf Englisch "Low on mana.". Hast du ihn selbst umgeschrieben, bleibt deiner.
+- Technik: Zwei neue Dateien, `Emotes.lua` und `Emotefenster.lua`. Geprüft im Nachbau mit dem Klick- und Makrocode des Spiels, jedes der 59 Emotes wurde dort einmal gesendet. Im Spiel ist diese Fassung noch nicht gelaufen.
+- Update: Diese Fassung bringt neue Dateien mit, ein /reload reicht nicht. Beende WoW ganz, ersetze den Ordner `SarevocSoftGuider` und starte WoW neu. Der Preisholer ist unverändert (1.3.0).
+
 ## 1.51.0 - 2027-01-02
 - Neu: Die Emote- und Textknöpfe am Chat haben eine zweite Reihe. Dazugekommen sind klatschen, zwinkern, weinen und neun Texte wie "Wartet bitte kurz.", "Brauche bitte Heilung." oder "Achtung, da kommen noch welche!". Die untere Reihe bleibt, wie sie war.
 - Neu: Die Leiste lässt sich verschieben. Links vor der oberen Reihe steht dafür ein goldenes Pfeilkreuz, das immer zu sehen ist. Zieh daran, und beide Reihen gehen mit. Die Stelle bleibt gespeichert. Ein Rechtsklick auf das Pfeilkreuz öffnet das Fenster zum Festlegen, und dort setzt du die Leiste auch wieder an den Chat. Im Kampf lässt das Spiel kein Verschieben zu.
